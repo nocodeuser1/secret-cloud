@@ -18,6 +18,7 @@ Anyone who opens it enters a first and last name once. From then on every highli
 | `content/plan.json` | the copy, block by block, with stable ids (source of truth) |
 | `content/PLAN.md` | the same plan as plain markdown |
 | `content/drafts/` | the three angle drafts the plan was synthesized from |
+| `docs/HANDOFF.md` | where the project stands and what is next: start here when picking it up |
 | `docs/BRAINSTORM-DIGEST.md` | what was said on the call, condensed |
 | `docs/DESIGN-BRIEF.md` | the visual direction |
 | `docs/REVIEW-LAYER-SPEC.md` | how the review layer behaves and the page contract it relies on |

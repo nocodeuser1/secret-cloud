@@ -1240,6 +1240,7 @@ ${symbols}
         <aside class="about" aria-label="About this page">
           <p>${esc(meta.about)}</p>
           <p class="about-meta">${meta.writtenBy ? `Written by ${esc(meta.writtenBy)} · ` : "Drafted "}${esc(longDate(meta.date))} · <a href="#marks">How to leave notes</a></p>
+          <a class="hero-portal" href="experience/">Enter the living map draft &#8594;</a>
         </aside>
       </div>
       ${heroRings}
@@ -1250,7 +1251,7 @@ ${plan.sections.map(renderSection).join("\n\n")}
 
   <footer class="foot">
     <p>${esc(meta.title)} · a plan before the build · notes are read before anything is built</p>
-    <p><a href="https://github.com/nocodeuser1/secret-cloud">Source and schema on GitHub</a></p>
+    <p><a href="experience/">Living map draft</a> · <a href="https://github.com/nocodeuser1/secret-cloud">Source and schema on GitHub</a></p>
   </footer>
 </div>
 

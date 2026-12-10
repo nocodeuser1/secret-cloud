@@ -114,11 +114,6 @@ The QR code is the invitation, so the thing it is printed on carries the mood. T
 
 A listener can reply to whoever set up the soundscape. Nothing in the app announces itself as religious. So a reply is just a reply. And when someone feels the presence of God, their testimony comes in the same way.
 
-> It's all under the cover.  
-> on the call
-
-That is why the cover matters. The public app never preaches. The place does the talking, and the curators choose what to say. My gloss: lead with a label and the people you are looking for stay on the path. Under the cover, they walk off it, hear something, and write back.
-
 ### Monthly drops and the archive
 
 Once a space is designed, you can drop a new experience into the same park every month. People keep coming back, and a place becomes a habit. A city might love it because it brings people to the park.

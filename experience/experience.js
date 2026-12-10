@@ -995,9 +995,60 @@
   var realmReadout = document.getElementById("realm-readout");
   var jumpGuthrieBtn = document.getElementById("jump-guthrie");
   var jumpMyGroundBtn = document.getElementById("jump-my-ground");
+  var startWalkBtn = document.getElementById("start-walk-btn");
+  var startWalkStatus = document.getElementById("start-walk-status");
+  var startWalkCta = document.getElementById("start-walk-cta");
 
   var wayButtons = Array.prototype.slice.call(document.querySelectorAll(".way-btn"));
   var realmButtons = Array.prototype.slice.call(document.querySelectorAll(".realm-btn"));
+
+  var pendingTrailheadStart = false;
+  var gpsWatchId = null;
+
+  var fpInstrument = window.createFirstPersonInstrument
+    ? window.createFirstPersonInstrument({
+        getPosition: function () {
+          return { lat: cam.lat, lon: cam.lon };
+        },
+        setPosition: function (lat, lon) {
+          cam.lat = lat;
+          cam.lon = lon;
+        },
+        updateAudio: function (audioList, stoneHush) {
+          sound.updateSpatial(audioList, stoneHush);
+        },
+        onReturnToSky: function () {
+          cam.zoom = 18.6;
+          flyTo(cam.lat, cam.lon, 17.95, 1800);
+        }
+      })
+    : null;
+
+  function launchTrailheadFirstPerson() {
+    if (!fpInstrument || fpInstrument.isActive()) return;
+    pendingTrailheadStart = false;
+    setDrifting(false);
+    flyTo(chapters[0].lat, chapters[0].lon, 18.72, 1020);
+    fpInstrument.enterFromTrailhead(chapters[1] || chapters[0]);
+  }
+
+  if (startWalkBtn) {
+    startWalkBtn.addEventListener("click", function () {
+      sound.init();
+      var th = chapters[0];
+      var dist = distanceMeters(cam.lat, cam.lon, th.lat, th.lon);
+      if (dist <= 62) {
+        launchTrailheadFirstPerson();
+      } else {
+        setDrifting(false);
+        pendingTrailheadStart = true;
+        updateNarrativeDom(th);
+        state.chapterIdx = 0;
+        updateChapterButtons();
+        flyTo(th.lat, th.lon, 18.1, 1350);
+      }
+    });
+  }
 
   function updateNarrativeDom(item) {
     if (!item) return;
@@ -1031,12 +1082,14 @@
   wayButtons.forEach(function (btn, idx) {
     btn.addEventListener("click", function () {
       sound.init();
+      pendingTrailheadStart = false;
       selectChapter(idx, false, 3200);
     });
   });
 
   driftBtn.addEventListener("click", function () {
     sound.init();
+    pendingTrailheadStart = false;
     var next = !state.drifting;
     setDrifting(next);
     if (next) {
@@ -1096,6 +1149,10 @@
   }
 
   jumpGuthrieBtn.addEventListener("click", function () {
+    if (gpsWatchId !== null && navigator.geolocation) {
+      navigator.geolocation.clearWatch(gpsWatchId);
+      gpsWatchId = null;
+    }
     jumpGuthrieBtn.setAttribute("aria-pressed", "true");
     jumpMyGroundBtn.setAttribute("aria-pressed", "false");
     resetGround({ lat: GUTHRIE_ORIGIN.lat, lon: GUTHRIE_ORIGIN.lon, name: GUTHRIE_ORIGIN.name }, false);
@@ -1110,6 +1167,17 @@
         jumpMyGroundBtn.setAttribute("aria-pressed", "true");
         jumpGuthrieBtn.setAttribute("aria-pressed", "false");
         resetGround({ lat: pos.coords.latitude, lon: pos.coords.longitude, name: "Your Ground" }, true);
+        if (gpsWatchId !== null) navigator.geolocation.clearWatch(gpsWatchId);
+        gpsWatchId = navigator.geolocation.watchPosition(
+          function (livePos) {
+            if (fpInstrument && fpInstrument.isActive()) {
+              cam.lat = livePos.coords.latitude;
+              cam.lon = livePos.coords.longitude;
+            }
+          },
+          function () {},
+          { enableHighAccuracy: true, maximumAge: 2000 }
+        );
       },
       function () {
         jumpMyGroundBtn.textContent = "GPS unavailable";
@@ -1286,6 +1354,16 @@
     var dt = Math.min(0.05, (now - lastFrame) / 1000);
     lastFrame = now;
     var tSec = now * 0.001;
+    var allDrops = chapters.concat(plantedDrops);
+    var fpActive = fpInstrument && fpInstrument.isActive();
+
+    // If locked in First-Person Street / Wrist Instrument mode (past initial aerial dive), run solely FP engine
+    if (fpActive && document.body.classList.contains("is-fp")) {
+      fpInstrument.update(now, dt, allDrops);
+      coordReadout.textContent = formatCoord(cam.lat, cam.lon);
+      window.requestAnimationFrame(frame);
+      return;
+    }
 
     // 1. Update camera physics / guided Drift spline
     if (state.flight) {
@@ -1295,10 +1373,10 @@
       cam.lat = lerp(state.flight.sLat, state.flight.tLat, ease);
       cam.lon = lerp(state.flight.sLon, state.flight.tLon, ease);
       // Slight parabolic zoom breath on longer flights
-      var arc = Math.sin(u * Math.PI) * 0.18;
+      var arc = fpActive ? 0 : Math.sin(u * Math.PI) * 0.18;
       cam.zoom = clamp(lerp(state.flight.sZoom, state.flight.tZoom, ease) - arc, MIN_ZOOM, MAX_ZOOM);
       if (u >= 1) state.flight = null;
-    } else if (state.entered) {
+    } else if (state.entered && !fpActive) {
       // Keyboard WASD / Arrows gentle walking
       var keyDx = (state.keys.arrowright || state.keys.d ? 1 : 0) - (state.keys.arrowleft || state.keys.a ? 1 : 0);
       var keyDy = (state.keys.arrowdown || state.keys.s ? 1 : 0) - (state.keys.arrowup || state.keys.w ? 1 : 0);
@@ -1332,10 +1410,28 @@
           selectChapter(nextIdx, true, 4800);
         }
       }
-    } else {
+    } else if (!fpActive) {
       // Pre-entry high cloud drift above Guthrie
       cam.lon += Math.cos(tSec * 0.15) * 0.000004;
       cam.lat += Math.sin(tSec * 0.12) * 0.000003;
+    }
+
+    // Check Trailhead physical proximity gate
+    if (state.entered && !fpActive && chapters[0] && startWalkBtn) {
+      var thDistM = distanceMeters(cam.lat, cam.lon, chapters[0].lat, chapters[0].lon);
+      var thFt = Math.round(thDistM * 3.28084);
+      var inZone = thDistM <= 58;
+      startWalkBtn.classList.toggle("is-ready", inZone);
+      if (inZone) {
+        startWalkStatus.textContent = "In Trailhead Zone (" + thFt + " ft)";
+        startWalkCta.textContent = "Start Walk";
+        if (pendingTrailheadStart && thDistM <= 24) {
+          launchTrailheadFirstPerson();
+        }
+      } else {
+        startWalkStatus.textContent = "Trailhead " + thFt + " ft";
+        startWalkCta.textContent = "Approach & Start";
+      }
     }
 
     // Smoothly morph visual alchemy realm
@@ -1371,7 +1467,6 @@
 
     // 2. Evaluate all geographic drops (screen positions, acoustic gain, stereo pan)
     var mPerPx = metersPerPixel(cam.lat, cam.zoom);
-    var allDrops = chapters.concat(plantedDrops);
     var activeDropMetrics = [];
     var strongestDrop = null;
     var strongestGain = 0.08;
@@ -1417,7 +1512,7 @@
       }
     }
 
-    if (strongestDrop && !state.drifting) {
+    if (strongestDrop && !state.drifting && !fpActive) {
       updateNarrativeDom(strongestDrop);
       var cIdx = chapters.indexOf(strongestDrop);
       if (cIdx > -1 && cIdx !== state.chapterIdx) {
@@ -1426,11 +1521,12 @@
       }
     }
 
-    sound.updateSpatial(activeDropMetrics, stoneHush);
+    if (!fpActive) {
+      sound.updateSpatial(activeDropMetrics, stoneHush);
+    }
 
     // 3. Render Real Satellite Earth + WebGL Alchemy Shader
     var earthRaster = earth.render(cam.lat, cam.lon, cam.zoom, now);
-    // Cloud veil is thick high in the sky (z ~ 15) and parts gently as you descend into the trees
     var altVeil = clamp(0.26 + (17.9 - cam.zoom) * 0.24, 0.14, 0.88);
     if (!state.entered) altVeil = 0.78;
 
@@ -1454,6 +1550,11 @@
 
     // 4. Render Fluid 2D Overlay (Spores, Calligraphic Wake, Harmonic Rings & Whispers)
     drawWhisperOverlay(tSec, dt, relCamX, relCamY, z18Scale, activeDropMetrics);
+
+    // During initial 1.05s aerial dive, cross-fade FP street view on top
+    if (fpActive) {
+      fpInstrument.update(now, dt, allDrops);
+    }
 
     window.requestAnimationFrame(frame);
   }

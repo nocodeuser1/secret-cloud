@@ -656,21 +656,522 @@ body.is-gliding .hud-bottom {
   color: var(--fg-faint);
 }
 
+/* --------------------------------------------------------------------------
+   6. Trailhead Proximity Start Gate & Aerial Dive Perspective
+   -------------------------------------------------------------------------- */
+.trailhead-gate {
+  pointer-events: auto;
+  display: flex;
+  align-items: center;
+}
+
+.start-walk-btn {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.52rem;
+  min-height: 38px;
+  padding: 0.42rem 1.05rem;
+  border: 1px solid var(--hairline-strong);
+  border-radius: 999px;
+  background: var(--veil-strong);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  color: var(--fg-soft);
+  font-family: var(--font-mono);
+  font-size: 0.68rem;
+  letter-spacing: 0.13em;
+  text-transform: uppercase;
+  cursor: pointer;
+  transition: transform 0.25s ease, border-color 0.25s ease, background 0.25s ease, color 0.25s ease, box-shadow 0.25s ease;
+}
+
+.start-walk-btn.is-ready {
+  border-color: var(--accent);
+  color: var(--fg);
+  box-shadow: 0 0 24px rgba(235, 182, 91, 0.22);
+}
+
+.start-walk-btn:hover,
+.start-walk-btn:focus-visible {
+  transform: translateY(-1px);
+  border-color: var(--accent);
+  color: var(--fg);
+  background: rgba(235, 182, 91, 0.16);
+  outline: none;
+}
+
+.start-walk-ping {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--fg-faint);
+  transition: background 0.25s ease, box-shadow 0.25s ease;
+}
+
+.start-walk-btn.is-ready .start-walk-ping {
+  background: var(--jade);
+  box-shadow: 0 0 9px var(--jade);
+}
+
+.start-walk-cta {
+  color: var(--accent);
+  font-weight: 500;
+}
+
+.start-walk-sep {
+  opacity: 0.45;
+}
+
+/* Aerial 3D dive perspective when descending into street-level view */
+.world-stage {
+  transform-origin: 50% 56%;
+  transition: transform 1.15s cubic-bezier(0.32, 0, 0.2, 1), filter 1.15s ease;
+}
+
+body.is-diving .world-stage {
+  transform: perspective(900px) rotateX(56deg) scale(1.75);
+  filter: blur(2.5px) brightness(0.85);
+}
+
+body.is-diving .hud-top,
+body.is-diving .hud-bottom,
+body.is-fp .hud-top,
+body.is-fp .hud-bottom {
+  opacity: 0;
+  pointer-events: none;
+}
+
+/* In first-person instrument view, hide the aerial alchemy button and keep mute discreet */
+body.is-fp #lens-toggle,
+body.is-fp #lens-panel {
+  display: none !important;
+}
+
+body.is-fp .lens-corner {
+  z-index: 26;
+  right: max(18px, calc(env(safe-area-inset-right, 0px) + 16px));
+  bottom: max(18px, calc(env(safe-area-inset-bottom, 0px) + 16px));
+}
+
+/* --------------------------------------------------------------------------
+   7. First-Person Street -> Gloved Wrist -> Fullscreen Inner-Bezel Device
+   -------------------------------------------------------------------------- */
+.fp-layer {
+  position: fixed;
+  inset: 0;
+  z-index: 18;
+  width: 100vw;
+  height: 100vh;
+  height: 100dvh;
+  overflow: hidden;
+  touch-action: none;
+  background: #060b0f;
+}
+
+.ar-video {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.street-bg-canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+
+.wrist-rig {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  perspective: 1000px;
+  pointer-events: none;
+}
+
+.device-window {
+  position: relative;
+  pointer-events: auto;
+  overflow: visible;
+  background: #05090c;
+  box-shadow: 0 28px 70px rgba(0, 0, 0, 0.78);
+  will-change: width, height, transform, border-radius;
+}
+
+.device-canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+  border-radius: inherit;
+  cursor: grab;
+}
+
+.device-canvas:active {
+  cursor: grabbing;
+}
+
+/* Outer gunmetal/brass wrist housing (sits outside device-window so it sweeps off-screen at 100vw x 100dvh) */
+.wrist-chassis {
+  position: absolute;
+  inset: -14px;
+  z-index: -1;
+  border-radius: 38px;
+  background: linear-gradient(145deg, #27343d 0%, #11181d 48%, #090d10 100%);
+  border: 1.5px solid rgba(235, 182, 91, 0.32);
+  box-shadow:
+    inset 0 1px 2px rgba(255, 255, 255, 0.16),
+    0 24px 60px rgba(0, 0, 0, 0.85);
+  pointer-events: none;
+  transition: opacity 0.25s ease;
+}
+
+.wrist-crown {
+  position: absolute;
+  right: -9px;
+  top: 26%;
+  width: 9px;
+  height: 36px;
+  border-radius: 2px 4px 4px 2px;
+  background: repeating-linear-gradient(
+    to bottom,
+    #c89643 0px,
+    #c89643 2px,
+    #6e501f 2px,
+    #6e501f 4px
+  );
+  border: 1px solid rgba(255, 222, 160, 0.45);
+}
+
+.wrist-lug {
+  position: absolute;
+  left: 50%;
+  width: 44%;
+  height: 10px;
+  transform: translateX(-50%);
+  background: #12191e;
+  border: 1px solid rgba(239, 234, 224, 0.15);
+  border-radius: 3px;
+}
+
+.wrist-lug-top { top: -8px; }
+.wrist-lug-bot { bottom: -8px; }
+
+/* Gloved forearms/cuffs & outer rim finger grips (gender-neutral, zero skin, anchored outside device-window) */
+.wrist-limb {
+  position: absolute;
+  z-index: -2;
+  width: 340px;
+  height: 585px;
+  pointer-events: none;
+}
+
+.wrist-limb-left {
+  right: calc(100% - 76px);
+  top: calc(100% - 140px);
+}
+
+.wrist-limb-right {
+  left: calc(100% - 62px);
+  top: calc(100% - 165px);
+}
+
+.wrist-grip {
+  position: absolute;
+  z-index: 5;
+  top: 14%;
+  height: 72%;
+  width: 58px;
+  pointer-events: none;
+}
+
+.wrist-grip-left {
+  right: calc(100% - 5px);
+}
+
+.wrist-grip-right {
+  left: calc(100% - 5px);
+}
+
+.fp-layer.is-locked .wrist-chassis,
+.fp-layer.is-locked .wrist-limb,
+.fp-layer.is-locked .wrist-grip {
+  opacity: 0;
+  visibility: hidden;
+}
+
+/* --------------------------------------------------------------------------
+   8. Fullscreen Inner Bezel (The Phone's Inner Border IS the Instrument)
+   -------------------------------------------------------------------------- */
+.device-bezel {
+  position: absolute;
+  inset: 7px;
+  z-index: 6;
+  border-radius: 22px;
+  border: 1px solid rgba(235, 182, 91, 0.26);
+  box-shadow: inset 0 0 0 1px rgba(102, 205, 178, 0.08);
+  pointer-events: none;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  padding:
+    max(10px, env(safe-area-inset-top, 10px))
+    max(12px, env(safe-area-inset-right, 12px))
+    max(12px, env(safe-area-inset-bottom, 12px))
+    max(12px, env(safe-area-inset-left, 12px));
+  opacity: 0;
+  transition: opacity 0.45s ease;
+}
+
+.fp-layer.is-bezel-ready .device-bezel {
+  opacity: 1;
+}
+
+/* Etched corner reticles */
+.bezel-corner {
+  position: absolute;
+  width: 14px;
+  height: 14px;
+  border-color: rgba(235, 182, 91, 0.62);
+  border-style: solid;
+  pointer-events: none;
+}
+
+.bezel-tl { top: -1px; left: -1px; border-width: 2px 0 0 2px; border-top-left-radius: 22px; }
+.bezel-tr { top: -1px; right: -1px; border-width: 2px 2px 0 0; border-top-right-radius: 22px; }
+.bezel-bl { bottom: -1px; left: -1px; border-width: 0 0 2px 2px; border-bottom-left-radius: 22px; }
+.bezel-br { bottom: -1px; right: -1px; border-width: 0 2px 2px 0; border-bottom-right-radius: 22px; }
+
+.bezel-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+
+.bezel-btn,
+.bezel-seg,
+.micro-pill,
+.walk-pedal {
+  pointer-events: auto;
+}
+
+.bezel-btn {
+  min-height: 34px;
+  padding: 0.25rem 0.72rem;
+  border: 1px solid rgba(239, 234, 224, 0.22);
+  border-radius: 999px;
+  background: rgba(8, 14, 18, 0.64);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  color: #efeae0;
+  font-family: var(--font-mono);
+  font-size: 0.66rem;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  cursor: pointer;
+  transition: border-color 0.2s ease, background 0.2s ease;
+}
+
+.bezel-btn:hover,
+.bezel-btn:focus-visible {
+  border-color: #ebb65b;
+  background: rgba(235, 182, 91, 0.16);
+  outline: none;
+}
+
+.bezel-compass {
+  padding: 0.24rem 0.7rem;
+  border-radius: 999px;
+  background: rgba(8, 14, 18, 0.55);
+  border: 1px solid rgba(239, 234, 224, 0.14);
+  font-family: var(--font-mono);
+  font-size: 0.66rem;
+  letter-spacing: 0.14em;
+  font-variant-numeric: tabular-nums;
+  color: #ebb65b;
+}
+
+.bezel-seg {
+  display: inline-flex;
+  padding: 2px;
+  border-radius: 999px;
+  border: 1px solid rgba(239, 234, 224, 0.22);
+  background: rgba(8, 14, 18, 0.68);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+}
+
+.seg-btn {
+  min-height: 30px;
+  padding: 0.2rem 0.68rem;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: rgba(239, 234, 224, 0.65);
+  font-family: var(--font-mono);
+  font-size: 0.65rem;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  cursor: pointer;
+  transition: color 0.2s ease, background 0.2s ease;
+}
+
+.seg-btn[aria-pressed="true"] {
+  background: #ebb65b;
+  color: #080e12;
+  font-weight: 500;
+}
+
+.bezel-sub {
+  position: absolute;
+  top: calc(max(10px, env(safe-area-inset-top, 10px)) + 42px);
+  right: max(12px, env(safe-area-inset-right, 12px));
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 0.38rem;
+}
+
+.micro-pill {
+  min-height: 28px;
+  padding: 0.18rem 0.58rem;
+  border: 1px solid rgba(239, 234, 224, 0.18);
+  border-radius: 999px;
+  background: rgba(8, 14, 18, 0.56);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  color: rgba(239, 234, 224, 0.74);
+  font-family: var(--font-mono);
+  font-size: 0.62rem;
+  letter-spacing: 0.09em;
+  text-transform: uppercase;
+  cursor: pointer;
+  transition: border-color 0.2s ease, color 0.2s ease, background 0.2s ease;
+}
+
+.micro-pill:hover,
+.micro-pill:focus-visible {
+  border-color: rgba(235, 182, 91, 0.6);
+  color: #efeae0;
+  outline: none;
+}
+
+.micro-pill[aria-pressed="true"] {
+  border-color: #66cdb2;
+  color: #66cdb2;
+  background: rgba(102, 205, 178, 0.14);
+}
+
+.bezel-bottom {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.45rem;
+  margin-inline: auto;
+  max-width: min(24rem, calc(100% - 88px));
+  text-align: center;
+}
+
+.signal-strip {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 0.42rem;
+  padding: 0.26rem 0.72rem;
+  border-radius: 999px;
+  background: rgba(8, 14, 18, 0.62);
+  border: 1px solid rgba(239, 234, 224, 0.14);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  font-family: var(--font-mono);
+  font-size: 0.64rem;
+  letter-spacing: 0.11em;
+  text-transform: uppercase;
+  color: #efeae0;
+}
+
+.signal-name { color: #ebb65b; font-weight: 500; }
+.signal-dist { font-variant-numeric: tabular-nums; color: rgba(239, 234, 224, 0.85); }
+.signal-warmth { color: #66cdb2; }
+.signal-dot { opacity: 0.4; }
+
+.walk-pedal {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-height: 38px;
+  padding: 0.35rem 1.05rem;
+  border: 1px solid rgba(235, 182, 91, 0.45);
+  border-radius: 999px;
+  background: rgba(8, 14, 18, 0.72);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  color: #efeae0;
+  font-family: var(--font-mono);
+  font-size: 0.66rem;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  cursor: pointer;
+  touch-action: none;
+  transition: transform 0.16s ease, background 0.2s ease, border-color 0.2s ease;
+}
+
+.walk-pedal:hover,
+.walk-pedal.is-walking {
+  background: rgba(235, 182, 91, 0.2);
+  border-color: #ebb65b;
+}
+
+.walk-pedal.is-walking {
+  transform: scale(0.98);
+}
+
+.walk-pedal-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #ebb65b;
+  box-shadow: 0 0 8px #ebb65b;
+}
+
 /* Mobile fine-tuning */
 @media (max-width: 599px) {
   .telemetry-alt {
     display: none;
   }
   .hud-bottom {
-    gap: 0.5rem;
+    gap: 0.45rem;
   }
   .place-line {
-    font-size: 0.9rem;
-    line-height: 1.38;
+    font-size: 0.88rem;
+    line-height: 1.36;
   }
   .way-btn {
     width: 27px;
     height: 27px;
     font-size: 0.62rem;
   }
+  .start-walk-btn {
+    padding: 0.38rem 0.85rem;
+    font-size: 0.64rem;
+  }
+  .bezel-compass {
+    display: none;
+  }
+  .bezel-bottom {
+    max-width: calc(100% - 56px);
+  }
+  .signal-strip {
+    font-size: 0.6rem;
+    padding: 0.22rem 0.55rem;
+  }
 }
+

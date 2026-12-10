@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="robots" content="noindex, nofollow">
   <title>The Secret Cloud · Living Earth Journey</title>
-  <meta name="description" content="An interactive ethereal sound and visual journey overlaying real geographical Earth imagery in real time.">
+  <meta name="description" content="An interactive ethereal sound and visual journey overlaying real geographical Earth imagery and first-person AR sound-light guidance.">
   <meta name="theme-color" content="#080e12">
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23ebb65b' stroke-width='1.8'%3E%3Ccircle cx='12' cy='12' r='9'/%3E%3Ccircle cx='12' cy='12' r='5'/%3E%3Ccircle cx='12' cy='12' r='1.8' fill='%23ebb65b'/%3E%3C/svg%3E">
   <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -15,6 +15,7 @@
 </head>
 <body class="is-threshold">
 
+  <!-- Aerial Living Earth Stage -->
   <main id="world-stage" class="world-stage" aria-label="Interactive living Earth soundscape">
     <canvas id="alchemy-canvas"></canvas>
     <canvas id="whisper-canvas"></canvas>
@@ -28,7 +29,7 @@
     <div class="threshold-inner">
       <p class="threshold-coords">The Secret Cloud · 35.8690° N, 97.4269° W · Guthrie</p>
       <h1 id="threshold-heading" class="threshold-title">A sound hidden <em>in the real ground</em></h1>
-      <p class="threshold-poem">Real satellite Earth beneath an ethereal living veil. Drift through the park or wander anywhere off the path to part the clouds with your ears.</p>
+      <p class="threshold-poem">Real satellite Earth beneath an ethereal living veil. Descend to the trailhead, raise the field instrument on your wrist, and follow the light of the sound.</p>
       <button type="button" id="enter-field-btn" class="enter-btn">
         <svg class="enter-rings" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true">
           <circle cx="12" cy="12" r="10" stroke-dasharray="2 3"/>
@@ -37,12 +38,12 @@
         </svg>
         <span>Descend into the field</span>
       </button>
-      <p class="threshold-hint">Headphones or sound on · drag to roam · double-tap ground to plant a drop</p>
+      <p class="threshold-hint">Headphones or sound on · start at trailhead for first-person instrument view</p>
     </div>
   </section>
 
-  <!-- Minimal top telemetry -->
-  <header class="hud-top">
+  <!-- Minimal top telemetry (Aerial) -->
+  <header id="aerial-hud-top" class="hud-top">
     <a id="back-to-plan" class="back-link" href="../">&#8592; Plan</a>
     <div id="live-telemetry" class="telemetry">
       <span class="telemetry-dot" aria-hidden="true"></span>
@@ -51,12 +52,21 @@
     </div>
   </header>
 
-  <!-- Poetic place breath + constellation chapters -->
-  <section class="hud-bottom" aria-label="Journey narrative">
+  <!-- Poetic place breath + Trailhead Start trigger + Constellation chapters (Aerial) -->
+  <section id="aerial-hud-bottom" class="hud-bottom" aria-label="Journey narrative">
     <div id="place-whisper" class="place-whisper" aria-live="polite">
       <p id="place-eyebrow" class="place-eyebrow">I · THE TRAILHEAD</p>
       <h2 id="place-name" class="place-name">Mineral Wells Park, Guthrie</h2>
       <p id="place-line" class="place-line">Gravel and dry leaves by the post. Off to the southwest, one low chord keeps opening through the trees.</p>
+    </div>
+
+    <div class="trailhead-gate">
+      <button type="button" id="start-walk-btn" class="start-walk-btn is-ready">
+        <span class="start-walk-ping" aria-hidden="true"></span>
+        <span id="start-walk-status" class="start-walk-status">In Trailhead Zone</span>
+        <span class="start-walk-sep" aria-hidden="true">·</span>
+        <span id="start-walk-cta" class="start-walk-cta">Start Walk</span>
+      </button>
     </div>
 
     <nav class="constellation" aria-label="Journey chapters">
@@ -71,6 +81,152 @@
         <span id="drift-label">Drift</span>
       </button>
     </nav>
+  </section>
+
+  <!-- First-Person Street -> Gloved Wrist -> Fullscreen Inner-Bezel Instrument Layer -->
+  <section id="fp-layer" class="fp-layer" aria-label="First-person acoustic field instrument" hidden>
+    <!-- Live camera video source for AR mode (composited & graded onto device-canvas) -->
+    <video id="ar-video" class="ar-video" playsinline muted autoplay hidden></video>
+
+    <!-- First-person street-level park surroundings visible before and during wrist lift -->
+    <canvas id="street-bg-canvas" class="street-bg-canvas"></canvas>
+
+    <!-- Wrist & Instrument Rig: lifts up in gloved hands, then zooms so inner bezel locks to screen border -->
+    <div id="wrist-rig" class="wrist-rig">
+      <div id="device-window" class="device-window">
+
+        <!-- Outer instrument hardware chassis (sweeps outside viewport when zoomed fullscreen) -->
+        <div class="wrist-chassis" aria-hidden="true">
+          <span class="wrist-crown"></span>
+          <span class="wrist-lug wrist-lug-top"></span>
+          <span class="wrist-lug wrist-lug-bot"></span>
+        </div>
+
+        <!-- Left gloved wrist, sleeve cuff & woven field strap (gender-neutral, zero skin/body) -->
+        <svg class="wrist-limb wrist-limb-left" viewBox="0 0 360 620" fill="none" aria-hidden="true">
+          <defs>
+            <linearGradient id="wl-cuff" x1="0.1" y1="0" x2="0.9" y2="1">
+              <stop offset="0%" stop-color="#1c2730"/>
+              <stop offset="55%" stop-color="#0e1419"/>
+              <stop offset="100%" stop-color="#070b0e"/>
+            </linearGradient>
+            <linearGradient id="wl-glove" x1="0.85" y1="0.05" x2="0.15" y2="0.85">
+              <stop offset="0%" stop-color="#2a3942"/>
+              <stop offset="48%" stop-color="#161e24"/>
+              <stop offset="100%" stop-color="#0c1115"/>
+            </linearGradient>
+            <linearGradient id="wl-rim" x1="1" y1="0.2" x2="0" y2="0.7">
+              <stop offset="0%" stop-color="#ebb65b" stop-opacity="0.55"/>
+              <stop offset="45%" stop-color="#66cdb2" stop-opacity="0.22"/>
+              <stop offset="100%" stop-color="#0c1115" stop-opacity="0"/>
+            </linearGradient>
+          </defs>
+          <!-- Weatherproof dark field jacket forearm sleeve entering from off-screen bottom-left -->
+          <path d="M-40 620 L132 258 C154 242 214 256 244 288 L156 620 Z" fill="url(#wl-cuff)"/>
+          <path d="M126 270 C158 256 212 268 240 296" stroke="#2d3e4a" stroke-width="3" stroke-linecap="round"/>
+          <path d="M118 288 C154 274 208 286 235 314" stroke="#18222a" stroke-width="2" stroke-dasharray="4 5"/>
+          <!-- Gloved wrist & palm base under the instrument -->
+          <path d="M148 272 C172 210 212 132 258 96 C292 72 332 82 346 126 L332 262 C302 292 256 306 226 296 Z" fill="url(#wl-glove)"/>
+          <!-- Woven dark olive-slate instrument wrist strap + matte buckle -->
+          <path d="M162 224 C198 206 262 220 302 258 L286 292 C246 254 184 242 148 258 Z" fill="#131b1c" stroke="#29383a" stroke-width="1.5"/>
+          <rect x="208" y="224" width="32" height="22" rx="3" transform="rotate(18 224 235)" fill="#0d1317" stroke="#475b63" stroke-width="1.5"/>
+          <!-- Screen light spill onto gloved wrist -->
+          <path d="M158 264 C182 204 218 132 262 98 C294 75 330 85 344 126 L330 256 Z" fill="url(#wl-rim)"/>
+        </svg>
+
+        <!-- Right gloved hand & cuff steadying the instrument's outer right edge -->
+        <svg class="wrist-limb wrist-limb-right" viewBox="0 0 360 620" fill="none" aria-hidden="true">
+          <defs>
+            <linearGradient id="wr-cuff" x1="0.8" y1="0" x2="0.2" y2="1">
+              <stop offset="0%" stop-color="#1a252e"/>
+              <stop offset="60%" stop-color="#0d1318"/>
+              <stop offset="100%" stop-color="#060a0d"/>
+            </linearGradient>
+            <linearGradient id="wr-glove" x1="0.1" y1="0.15" x2="0.85" y2="0.85">
+              <stop offset="0%" stop-color="#2c3b44"/>
+              <stop offset="45%" stop-color="#161f25"/>
+              <stop offset="100%" stop-color="#0b1014"/>
+            </linearGradient>
+            <linearGradient id="wr-rim" x1="0" y1="0.25" x2="1" y2="0.75">
+              <stop offset="0%" stop-color="#ebb65b" stop-opacity="0.52"/>
+              <stop offset="45%" stop-color="#66cdb2" stop-opacity="0.2"/>
+              <stop offset="100%" stop-color="#0b1014" stop-opacity="0"/>
+            </linearGradient>
+          </defs>
+          <!-- Right jacket sleeve cuff entering from bottom-right -->
+          <path d="M196 620 L118 326 C146 294 206 282 238 302 L396 620 Z" fill="url(#wr-cuff)"/>
+          <path d="M122 336 C152 308 206 298 236 314" stroke="#2b3b46" stroke-width="3" stroke-linecap="round"/>
+          <!-- Right gloved hand silhouette reaching up to tilt the housing -->
+          <path d="M22 142 C46 112 94 118 124 156 L198 278 C216 306 206 334 172 342 L114 334 C76 296 36 244 16 196 Z" fill="url(#wr-glove)"/>
+          <path d="M22 142 C46 112 94 118 124 156 L198 278 L114 334 C76 296 36 244 16 196 Z" fill="url(#wr-rim)"/>
+        </svg>
+
+        <!-- Live Instrument Display Canvas (AR Camera + 3D Sound Light + Acoustic Radar) -->
+        <canvas id="device-canvas" class="device-canvas"></canvas>
+
+        <!-- Gloved Thumb & Fingertips gripping the outer housing rim (never blocking inner glass, sweep off-screen on zoom) -->
+        <svg class="wrist-grip wrist-grip-left" viewBox="0 0 80 260" fill="none" aria-hidden="true">
+          <!-- Left gloved thumb & curled finger ridges hugging outer left bezel -->
+          <path d="M62 34 C24 36 10 66 16 102 C22 132 44 148 66 144 Z" fill="#182228" stroke="#ebb65b" stroke-opacity="0.38" stroke-width="1.2"/>
+          <path d="M64 162 C32 164 20 186 24 212 C28 232 46 242 66 238 Z" fill="#141d22" stroke="#66cdb2" stroke-opacity="0.28" stroke-width="1"/>
+        </svg>
+        <svg class="wrist-grip wrist-grip-right" viewBox="0 0 84 260" fill="none" aria-hidden="true">
+          <!-- Right gloved index finger & thumb steadying the brass crown and right rim -->
+          <path d="M18 42 C54 38 70 60 66 90 C62 114 42 126 16 122 Z" fill="#19232a" stroke="#ebb65b" stroke-opacity="0.42" stroke-width="1.2"/>
+          <path d="M16 154 C52 152 72 178 66 212 C60 238 38 248 14 240 Z" fill="#151e24" stroke="#66cdb2" stroke-opacity="0.28" stroke-width="1.1"/>
+        </svg>
+
+        <!-- Inner Bezel Hardware Border & Instrument Controls (becomes the phone/screen inner border at fullscreen) -->
+        <div id="device-bezel" class="device-bezel">
+          <span class="bezel-corner bezel-tl" aria-hidden="true"></span>
+          <span class="bezel-corner bezel-tr" aria-hidden="true"></span>
+          <span class="bezel-corner bezel-bl" aria-hidden="true"></span>
+          <span class="bezel-corner bezel-br" aria-hidden="true"></span>
+
+          <!-- Top Inner Bezel Rail -->
+          <div class="bezel-top">
+            <button type="button" id="fp-exit-sky" class="bezel-btn" title="Zoom back out to aerial Earth map">
+              <span>&#8593; Sky</span>
+            </button>
+
+            <div id="fp-heading-readout" class="bezel-compass" aria-label="Current heading">
+              <span id="fp-heading-text">225° SW</span>
+            </div>
+
+            <div class="bezel-seg" role="group" aria-label="View mode">
+              <button type="button" id="mode-ar-btn" class="seg-btn" aria-pressed="true" title="AR camera overlay with sound light and radar">AR Lens</button>
+              <button type="button" id="mode-device-btn" class="seg-btn" aria-pressed="false" title="Non-AR device mode: pure radar and 3D light">Device</button>
+            </div>
+          </div>
+
+          <!-- Optional Live Camera & Sensor Micro-Controls -->
+          <div id="bezel-sub" class="bezel-sub">
+            <button type="button" id="ar-cam-btn" class="micro-pill" aria-pressed="false" title="Blend real live camera feed behind AR sound light">&#9673; Live Camera</button>
+            <button type="button" id="ar-flip-btn" class="micro-pill" hidden title="Switch camera lens">&#8634; Flip Lens</button>
+            <button type="button" id="fp-compass-btn" class="micro-pill" aria-pressed="false" title="Use phone compass/gyroscope orientation">&#9678; Motion</button>
+          </div>
+
+          <!-- Bottom Inner Bezel Rail (Signal Readout + Walk Control) -->
+          <div class="bezel-bottom">
+            <div class="signal-strip" aria-live="polite">
+              <span id="fp-target-name" class="signal-name">CREEK PAD</span>
+              <span class="signal-dot" aria-hidden="true">·</span>
+              <span id="fp-target-dist" class="signal-dist">84 FT</span>
+              <span class="signal-dot" aria-hidden="true">·</span>
+              <span id="fp-target-warmth" class="signal-warmth">TURN TOWARD LIGHT</span>
+            </div>
+
+            <div class="walk-controls">
+              <button type="button" id="fp-walk-btn" class="walk-pedal" aria-label="Hold to walk forward toward the sound">
+                <span class="walk-pedal-dot" aria-hidden="true"></span>
+                <span id="fp-walk-label">Hold to walk forward</span>
+              </button>
+            </div>
+          </div>
+        </div>
+
+      </div>
+    </div>
   </section>
 
   <!-- Functionality added last: single discreet corner lens -->
@@ -105,7 +261,7 @@
         </div>
       </div>
 
-      <p class="lens-note">Drag to wander freely · scroll or pinch altitude · double-tap anywhere on Earth to plant a sound drop.</p>
+      <p class="lens-note">Drag to wander · scroll or pinch altitude · double-tap ground to plant a sound drop · press Start Walk at the trailhead.</p>
     </div>
 
     <div class="lens-fab-row">
@@ -130,6 +286,7 @@
     </div>
   </aside>
 
+  <script src="instrument.js"></script>
   <script src="experience.js"></script>
 </body>
 </html>

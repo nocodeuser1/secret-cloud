@@ -1411,26 +1411,36 @@
       var deg = Math.round((((fp.heading * 180) / Math.PI) % 360 + 360) % 360);
       headingText.textContent = (deg < 10 ? "00" : deg < 100 ? "0" : "") + deg + "° " + cardinalFromDeg(deg);
 
-      // Update live proximity telemetry strip
+      // Update live proximity telemetry strip (driven by experience/guide-content.js hints)
       if (metrics.guide) {
         var g = metrics.guide;
         fp.tunedDrop = g.ref;
+        var guideHints = (window.SECRET_CLOUD_GUIDE && window.SECRET_CLOUD_GUIDE.hints) || {};
         targetNameEl.textContent = g.ref.label.toUpperCase();
-        targetDistEl.textContent = Math.round(g.distM * 3.28084) + " FT";
+        var bDeg = Math.round((((g.bearing * 180) / Math.PI) % 360 + 360) % 360);
+        targetDistEl.textContent = Math.round(g.distM * 3.28084) + " FT " + cardinalFromDeg(bDeg);
         var absDeg = Math.abs((g.relAngle * 180) / Math.PI);
-        var insideRing = g.distM <= (g.ref.outerM || 46) * 0.96;
+        var innerM = g.ref.innerM || 14;
+        var outerM = Math.max(innerM + 2, g.ref.outerM || 46);
+        var insideRing = g.distM <= outerM * 0.96;
         if (proximityStrip) proximityStrip.classList.toggle("is-inside", insideRing);
 
         if (metrics.perfectSpot) {
-          targetWarmthEl.textContent = "PERFECT SPOT · STEREO LOCK";
-        } else if (g.distM <= (g.ref.innerM || 14)) {
-          targetWarmthEl.textContent = "SANCTUARY · 0 dB";
+          targetWarmthEl.textContent = guideHints.proxPerfect || "\u2726 Perfect Spot · full stereo mix aligned around you";
+        } else if (g.distM <= innerM) {
+          targetWarmthEl.textContent = guideHints.proxSanctuary || "In 0 dB sanctuary · tap Shape or Play along";
         } else if (insideRing) {
-          targetWarmthEl.textContent = "IN AREA · SWELLING";
-        } else if (absDeg < 16) {
-          targetWarmthEl.textContent = "AHEAD · WALK IN";
+          var tNorm = clamp((g.distM - innerM) / Math.max(1, outerM - innerM), 0, 1);
+          var approxDb = Math.max(-22, Math.min(-1, Math.round(-22 * Math.pow(tNorm, 0.92))));
+          var swellTpl = guideHints.proxSwelling || "Music swelling ({db} dB) · walk deeper or tap Play";
+          targetWarmthEl.textContent = swellTpl.replace("{db}", String(approxDb));
+        } else if (absDeg < 18) {
+          targetWarmthEl.textContent = guideHints.proxAhead || "Straight ahead · walk forward as sound fades in";
         } else {
-          targetWarmthEl.textContent = "TURN " + (g.relAngle < 0 ? "LEFT " : "RIGHT ") + Math.round(absDeg) + "°";
+          var turnTpl = guideHints.proxTurn || "Turn {dir} {deg}° toward the glowing stem";
+          targetWarmthEl.textContent = turnTpl
+            .replace("{dir}", g.relAngle < 0 ? "left" : "right")
+            .replace("{deg}", String(Math.round(absDeg)));
         }
       }
 
@@ -1932,7 +1942,7 @@
         ctx.textAlign = "center";
         ctx.fillStyle = "rgba(248, 228, 184, 0.78)";
         ctx.fillText(
-          (PITCH_VOICINGS[p.pitchIdx].label + " · GRAIN " + Math.round(p.granular) + "% · SWIPE WAVE TO MODULATE").toUpperCase(),
+          (PITCH_VOICINGS[p.pitchIdx].label + " · GRAIN " + Math.round(p.granular) + "% · SWIPE WAVE TO SHAPE SOUND").toUpperCase(),
           cx,
           hoverY + r * 1.16
         );

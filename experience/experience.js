@@ -1797,10 +1797,12 @@
   var presetKellenBtn = document.getElementById("preset-kellen");
   var bootRegBtns = Array.prototype.slice.call(document.querySelectorAll(".boot-reg-btn"));
   var enterBtn = document.getElementById("enter-field-btn");
+  var bootGuideBtn = document.getElementById("boot-guide-btn");
   var bootScanQrBtn = document.getElementById("boot-scan-qr-btn");
 
   var regionPickerBtn = document.getElementById("region-picker-btn");
   var activeRegionLabel = document.getElementById("active-region-label");
+  var openGuideBtn = document.getElementById("open-guide-btn");
   var triadCrestBtn = document.getElementById("triad-crest");
   var triadGems = [
     document.getElementById("triad-gem-0"),
@@ -1811,6 +1813,7 @@
 
   var gpsModeBtn = document.getElementById("gps-mode-btn");
   var gpsModeLabel = document.getElementById("gps-mode-label");
+  var fpWalkBtn = document.getElementById("fp-walk-btn");
   var soundToggle = document.getElementById("sound-toggle");
   var soundIconOn = document.getElementById("sound-icon-on");
   var soundIconOff = document.getElementById("sound-icon-off");
@@ -1838,6 +1841,7 @@
   var playOctBtn = document.getElementById("play-oct-btn");
   var playLatchBtn = document.getElementById("play-latch-btn");
   var playWeaveBtn = document.getElementById("play-weave-btn");
+  var playRibbonHint = document.getElementById("play-ribbon-hint");
   var weaveProgressBar = document.getElementById("weave-progress-bar");
   var playGrainSlider = document.getElementById("play-grain-slider");
   var playGrainVal = document.getElementById("play-grain-val");
@@ -1886,6 +1890,23 @@
   var closeQrModalBtn = document.getElementById("close-qr-modal");
   var qrJumpBeaconBtn = document.getElementById("qr-jump-beacon-btn");
 
+  // Illustrated Field Guide Zine Modal DOM (driven by experience/guide-content.js)
+  var fieldGuideModal = document.getElementById("field-guide-modal");
+  var guideCardEl = document.getElementById("guide-card");
+  var guideStampEl = document.getElementById("guide-stamp");
+  var guideEditionEl = document.getElementById("guide-edition");
+  var closeGuideBtn = document.getElementById("close-guide-btn");
+  var guideSkipLabelEl = document.getElementById("guide-skip-label");
+  var guideTabsEl = document.getElementById("guide-tabs");
+  var guideArtPlateEl = document.getElementById("guide-art-plate");
+  var guideEyebrowEl = document.getElementById("guide-eyebrow");
+  var guideTitleEl = document.getElementById("guide-title");
+  var guideLeadEl = document.getElementById("guide-lead");
+  var guideBodyListEl = document.getElementById("guide-body-list");
+  var guidePrevBtn = document.getElementById("guide-prev-btn");
+  var guideDotsEl = document.getElementById("guide-dots");
+  var guideNextBtn = document.getElementById("guide-next-btn");
+
   // Platform-specific boot defaults
   loginHandleInput.value = state.walkerName;
   if (bootSensorModeEl) {
@@ -1910,6 +1931,7 @@
   // --- Traveler Park-Discovery Push Notification (#park-arrival-banner) ---
   function showParkArrivalNotification(opts) {
     if (!arrivalBanner) return;
+    if (fieldGuideModal && !fieldGuideModal.hidden) return;
     state.pendingArrivalRegion = opts.region || null;
     if (arrivalEyebrow) arrivalEyebrow.textContent = opts.eyebrow || "THE SECRET CLOUD · SOUNDSCAPE NEARBY";
     if (arrivalTitle) arrivalTitle.textContent = opts.title || "Guthrie · Mineral Wells Park";
@@ -1933,6 +1955,7 @@
 
   function syncBootArrivalBanner() {
     if (state.entered) return;
+    if (fieldGuideModal && !fieldGuideModal.hidden) return;
     if (state.bootChoice === "my-gps") {
       showParkArrivalNotification({
         eyebrow: "THE SECRET CLOUD · SOUNDSCAPE NEARBY",
@@ -1956,7 +1979,7 @@
     }
   }
 
-  // Slide in the Traveler Park-Discovery Notification gently on arrival
+  // Slide in the Traveler Park-Discovery Notification gently on arrival (unless first-visit Field Guide is open)
   setTimeout(syncBootArrivalBanner, 420);
 
   if (arrivalDismissBtn) {
@@ -2153,7 +2176,13 @@
       triadCrestBtn.classList.toggle("is-complete", litCount >= 3);
     }
     if (triadLabelEl) {
-      triadLabelEl.textContent = state.inPerfectSpot ? "Aligned" : litCount >= 3 ? "Perfect Spot" : "Triad";
+      triadLabelEl.textContent = state.inPerfectSpot
+        ? "Perfect Spot \u2726"
+        : litCount >= 3
+          ? "Perfect Spot \u2192"
+          : litCount > 0
+            ? litCount + "/3 Stems"
+            : "Walk 3 Stems";
     }
   }
 
@@ -2502,6 +2531,12 @@
     }
   }
 
+  function syncStepButtonVisibility() {
+    if (fpWalkBtn) {
+      fpWalkBtn.hidden = Boolean(state.gpsLive);
+    }
+  }
+
   function setGpsLive(on, anchorWhereIStand) {
     if (!on) {
       state.gpsLive = false;
@@ -2511,17 +2546,20 @@
       }
       gpsModeBtn.setAttribute("aria-pressed", "false");
       gpsModeLabel.textContent = "GPS";
+      syncStepButtonVisibility();
       return;
     }
 
     state.gpsLive = true;
     gpsModeBtn.setAttribute("aria-pressed", "true");
     gpsModeLabel.textContent = "GPS On";
+    syncStepButtonVisibility();
 
     if (!navigator.geolocation) {
       gpsModeLabel.textContent = "Sim Walk";
       gpsModeBtn.setAttribute("aria-pressed", "false");
       state.gpsLive = false;
+      syncStepButtonVisibility();
       return;
     }
 
@@ -2535,6 +2573,7 @@
         state.gpsLive = true;
         gpsModeBtn.setAttribute("aria-pressed", "true");
         gpsModeLabel.textContent = "GPS Live";
+        syncStepButtonVisibility();
         var lat = pos.coords.latitude;
         var lon = pos.coords.longitude;
         checkNearbyParksGeofence(lat, lon);
@@ -2550,6 +2589,7 @@
         state.gpsLive = false;
         gpsModeBtn.setAttribute("aria-pressed", "false");
         gpsModeLabel.textContent = "GPS";
+        syncStepButtonVisibility();
       },
       { enableHighAccuracy: true, maximumAge: 1500, timeout: 10000 }
     );
@@ -2638,6 +2678,22 @@
     }
   }
 
+  function syncPlayRibbonHint() {
+    if (!playRibbonHint) return;
+    var hints = (window.SECRET_CLOUD_GUIDE && window.SECRET_CLOUD_GUIDE.hints) || {};
+    var isRec = state.weaveMode === "recording" || state.weaveMode === "armed";
+    playRibbonHint.classList.toggle("is-recording", isRec);
+    if (state.weaveMode === "recording") {
+      playRibbonHint.textContent = hints.ribbonRecording || "Weaving your melody into these trees... tap \u25CF Weaving to lock loop early";
+    } else if (state.weaveMode === "armed") {
+      playRibbonHint.textContent = hints.ribbonArmed || "Touch any note plate to begin a 7.5s phrase anchored to this exact GPS spot...";
+    } else if (state.playLatch) {
+      playRibbonHint.textContent = hints.ribbonHold || "Hold is active · tap plates to latch or release a hands-free chord drone while walking";
+    } else {
+      playRibbonHint.textContent = hints.ribbonIdle || "Touch or glide to chime in (always in key) · Slide higher for shimmer · Tap \u25CF Weave to leave a loop here";
+    }
+  }
+
   function syncWeaveButtonUi() {
     if (!playWeaveBtn) return;
     var loops = state.region.ghostLoops || [];
@@ -2656,6 +2712,7 @@
       playWeaveBtn.textContent = userLoops > 0 ? "\u2726 Woven (" + loops.length + ")" : "\u25CF Weave";
       if (weaveProgressBar) weaveProgressBar.style.width = "0%";
     }
+    syncPlayRibbonHint();
   }
 
   function armGhostLoopWeaver() {
@@ -2825,6 +2882,7 @@
       });
       latchedDegrees.clear();
     }
+    syncPlayRibbonHint();
   });
 
   playGrainSlider.addEventListener("input", function () {
@@ -2926,8 +2984,14 @@
   };
 
   window.addEventListener("keydown", function (e) {
-    if (!state.entered || e.repeat) return;
     if (document.activeElement && document.activeElement.tagName === "INPUT") return;
+    if (fieldGuideModal && !fieldGuideModal.hidden) return;
+    if ((e.key === "?" || (e.key === "/" && e.shiftKey)) && !e.repeat) {
+      e.preventDefault();
+      if (fieldGuideApi) fieldGuideApi.open(0);
+      return;
+    }
+    if (!state.entered || e.repeat) return;
     var k = e.key.toLowerCase();
     if (Object.prototype.hasOwnProperty.call(KEY_TO_DEGREE, k)) {
       var degIdx = KEY_TO_DEGREE[k];
@@ -3439,7 +3503,7 @@
       } else if (veiled) {
         st.textContent = dir;
       } else if (inRing) {
-        st.textContent = "Modulate";
+        st.textContent = "Shape";
       } else {
         st.textContent = "Point " + dir;
       }
@@ -3500,6 +3564,352 @@
     }
     if (showDrop) focusOrApproachDrop(showDrop);
   });
+
+  // ---------------------------------------------------------------------------
+  // 9B. Illustrated Field Guide Zine Controller (100% driven by guide-content.js)
+  // ---------------------------------------------------------------------------
+  var GUIDE_SEEN_KEY = "secret_cloud_guide_seen";
+
+  function buildGuideArtSvg(artKey) {
+    if (artKey === "triad") {
+      return (
+        '<svg viewBox="0 0 360 116" fill="none" xmlns="http://www.w3.org/2000/svg">' +
+          '<path d="M12 96 Q95 76 180 92 T348 84" stroke="rgba(239,233,220,0.12)" stroke-dasharray="3 4"/>' +
+          '<circle class="guide-pulse" cx="142" cy="54" r="36" stroke="#64cbb0" stroke-opacity="0.72" stroke-width="1.3"/>' +
+          '<circle cx="142" cy="54" r="14" stroke="#64cbb0" stroke-opacity="0.35" stroke-dasharray="2 3"/>' +
+          '<circle cx="142" cy="54" r="3" fill="#64cbb0"/>' +
+          '<circle class="guide-pulse" cx="204" cy="50" r="36" stroke="#ebb65b" stroke-opacity="0.75" stroke-width="1.3"/>' +
+          '<circle cx="204" cy="50" r="14" stroke="#ebb65b" stroke-opacity="0.35" stroke-dasharray="2 3"/>' +
+          '<circle cx="204" cy="50" r="3" fill="#ebb65b"/>' +
+          '<circle class="guide-pulse" cx="174" cy="76" r="33" stroke="#e2845c" stroke-opacity="0.72" stroke-width="1.3"/>' +
+          '<circle cx="174" cy="76" r="3" fill="#e2845c"/>' +
+          '<polygon class="guide-float" points="174,50 181,58 174,66 167,58" fill="#ffe7ad" stroke="#ebb65b" stroke-width="1.2"/>' +
+          '<text x="174" y="106" text-anchor="middle" fill="#f8e4b8" font-family="DM Mono, monospace" font-size="8.5" letter-spacing="1.4">\u2726 THE PERFECT SPOT (STEREO LOCK)</text>' +
+          '<g opacity="0.88">' +
+            '<polygon points="292,45 298,53 295,64 289,64 286,53" stroke="#e2845c" stroke-width="1.2" fill="rgba(226,132,92,0.18)"/>' +
+            '<circle cx="292" cy="55" r="16" stroke="#e2845c" stroke-opacity="0.45" stroke-dasharray="2 3"/>' +
+            '<text x="292" y="81" text-anchor="middle" fill="rgba(239,233,220,0.72)" font-family="DM Mono, monospace" font-size="7.5" letter-spacing="1">QUIET STONE</text>' +
+          '</g>' +
+        '</svg>'
+      );
+    }
+    if (artKey === "weave") {
+      var strings = "";
+      var notes = ["D", "E", "F#", "A", "B", "C#", "E"];
+      for (var i = 0; i < 7; i++) {
+        var sx = 34 + i * 21;
+        var active = i === 2 || i === 4;
+        strings +=
+          '<line x1="' + sx + '" y1="22" x2="' + sx + '" y2="90" stroke="' + (active ? "#ebb65b" : "rgba(100,203,176,0.38)") + '" stroke-width="' + (active ? "1.8" : "1.1") + '"/>' +
+          (active ? '<circle class="guide-pulse" cx="' + sx + '" cy="' + (i === 2 ? 46 : 38) + '" r="6" stroke="#ffe7ad" stroke-width="1.2"/>' : "") +
+          '<text x="' + sx + '" y="102" text-anchor="middle" fill="' + (active ? "#f8e4b8" : "rgba(239,233,220,0.58)") + '" font-family="DM Mono, monospace" font-size="7.5">' + notes[i] + '</text>';
+      }
+      return (
+        '<svg viewBox="0 0 360 116" fill="none" xmlns="http://www.w3.org/2000/svg">' +
+          '<rect x="20" y="16" width="154" height="78" rx="8" stroke="rgba(235,182,91,0.36)" fill="rgba(6,13,17,0.7)"/>' +
+          strings +
+          '<path d="M180 52 C206 34, 226 36, 250 48" stroke="#64cbb0" stroke-opacity="0.65" stroke-dasharray="3 3"/>' +
+          '<path d="M278 96 V50 M278 66 L263 52 M278 58 L294 44" stroke="rgba(235,182,91,0.58)" stroke-width="1.6" stroke-linecap="round"/>' +
+          '<ellipse class="guide-pulse" cx="278" cy="54" rx="44" ry="20" stroke="#64cbb0" stroke-opacity="0.65" stroke-width="1.2" stroke-dasharray="3 4"/>' +
+          '<circle class="guide-float" cx="244" cy="48" r="3.2" fill="#9ff2db"/>' +
+          '<circle class="guide-float" cx="284" cy="34" r="3.6" fill="#ffe3a3"/>' +
+          '<circle class="guide-float" cx="314" cy="58" r="2.8" fill="#64cbb0"/>' +
+          '<text x="278" y="103" text-anchor="middle" fill="#8ce7cf" font-family="DM Mono, monospace" font-size="7.8" letter-spacing="1.1">7.5S FIREFLY GPS LOOP</text>' +
+        '</svg>'
+      );
+    }
+    if (artKey === "legend") {
+      return (
+        '<svg viewBox="0 0 360 116" fill="none" xmlns="http://www.w3.org/2000/svg">' +
+          '<rect x="74" y="10" width="212" height="96" rx="13" stroke="rgba(235,182,91,0.62)" stroke-width="1.3" fill="rgba(6,12,16,0.82)"/>' +
+          '<rect x="84" y="18" width="56" height="13" rx="6.5" stroke="rgba(100,203,176,0.55)" fill="rgba(100,203,176,0.12)"/>' +
+          '<text x="112" y="27" text-anchor="middle" fill="#8ce7cf" font-family="DM Mono, monospace" font-size="6.8">PARK \u25BE</text>' +
+          '<rect x="196" y="18" width="62" height="13" rx="6.5" stroke="rgba(235,182,91,0.48)"/>' +
+          '<text x="227" y="27" text-anchor="middle" fill="#f8e4b8" font-family="DM Mono, monospace" font-size="6.4">WORLD|RADAR</text>' +
+          '<circle cx="270" cy="24.5" r="6.5" stroke="#ebb65b"/>' +
+          '<text x="270" y="27.2" text-anchor="middle" fill="#ebb65b" font-family="Fraunces, serif" font-style="italic" font-size="8.5">?</text>' +
+          '<circle class="guide-pulse" cx="180" cy="53" r="16" stroke="rgba(100,203,176,0.58)" stroke-dasharray="2 3"/>' +
+          '<circle cx="180" cy="53" r="4" fill="#ebb65b"/>' +
+          '<rect x="86" y="73" width="188" height="12" rx="6" stroke="rgba(235,182,91,0.3)"/>' +
+          '<text x="142" y="81.5" text-anchor="middle" fill="rgba(239,233,220,0.78)" font-family="DM Mono, monospace" font-size="6.2">DISTANCE &amp; SWELL</text>' +
+          '<text x="248" y="81.5" text-anchor="middle" fill="#ebb65b" font-family="DM Mono, monospace" font-size="6.4">SHAPE</text>' +
+          '<rect x="86" y="88" width="188" height="13" rx="6.5" stroke="rgba(235,182,91,0.45)" fill="rgba(235,182,91,0.09)"/>' +
+          '<text x="180" y="96.8" text-anchor="middle" fill="#f8eed9" font-family="DM Mono, monospace" font-size="6.2" letter-spacing="0.8">HORIZON · GROUND · PLAY · +DROP · ECHOES</text>' +
+        '</svg>'
+      );
+    }
+    // Default: "arrival" plate (park trees + topographic rings + traveler notification wave)
+    return (
+      '<svg viewBox="0 0 360 116" fill="none" xmlns="http://www.w3.org/2000/svg">' +
+        '<path d="M8 94 Q88 74 178 88 T352 80" stroke="rgba(100,203,176,0.28)" stroke-width="1.1"/>' +
+        '<path d="M8 104 Q108 86 196 98 T352 92" stroke="rgba(235,182,91,0.2)" stroke-dasharray="3 4"/>' +
+        '<g stroke="rgba(100,203,176,0.48)" stroke-width="1.2" stroke-linecap="round">' +
+          '<path d="M56 90 V58 M56 64 L44 76 M56 54 L46 66 M56 64 L68 76 M56 54 L66 66"/>' +
+          '<path d="M84 92 V66 M84 70 L75 80 M84 70 L93 80"/>' +
+          '<path d="M282 88 V54 M282 60 L269 73 M282 50 L271 62 M282 60 L295 73 M282 50 L293 62"/>' +
+          '<path d="M312 91 V64 M312 68 L302 79 M312 68 L322 79"/>' +
+        '</g>' +
+        '<circle class="guide-pulse" cx="180" cy="56" r="44" stroke="rgba(100,203,176,0.36)" stroke-width="1.1" stroke-dasharray="3 4"/>' +
+        '<circle class="guide-pulse" cx="180" cy="56" r="28" stroke="rgba(235,182,91,0.62)" stroke-width="1.3"/>' +
+        '<rect x="167" y="36" width="26" height="40" rx="5" fill="rgba(7,14,18,0.94)" stroke="#ebb65b" stroke-width="1.4"/>' +
+        '<circle cx="180" cy="54" r="4.2" fill="#64cbb0"/>' +
+        '<circle class="guide-float" cx="136" cy="42" r="2.4" fill="#ebb65b"/>' +
+        '<circle class="guide-float" cx="226" cy="38" r="2.6" fill="#8ce7cf"/>' +
+        '<text x="180" y="106" text-anchor="middle" fill="#8ce7cf" font-family="DM Mono, monospace" font-size="8" letter-spacing="1.3">SOUNDSCAPE NEARBY · TAP TO WALK IN</text>' +
+      '</svg>'
+    );
+  }
+
+  function createFieldGuideController() {
+    var cfg = window.SECRET_CLOUD_GUIDE;
+    if (!cfg || !Array.isArray(cfg.pages) || !cfg.pages.length || !fieldGuideModal) {
+      return null;
+    }
+
+    var pages = cfg.pages;
+    var header = cfg.header || {};
+    var pageIdx = 0;
+    var tabButtons = [];
+    var dotEls = [];
+
+    if (guideStampEl && header.stamp) guideStampEl.textContent = header.stamp;
+    if (guideEditionEl && header.edition) guideEditionEl.textContent = header.edition;
+    if (guideSkipLabelEl && header.skipLabel) guideSkipLabelEl.textContent = header.skipLabel;
+
+    // Build chapter tabs & page indicator dots dynamically from guide-content.js
+    if (guideTabsEl) {
+      guideTabsEl.innerHTML = "";
+      pages.forEach(function (pg, idx) {
+        var btn = document.createElement("button");
+        btn.type = "button";
+        btn.className = "guide-tab";
+        btn.textContent = pg.tab || ("0" + (idx + 1));
+        btn.addEventListener("click", function () {
+          renderPage(idx);
+        });
+        guideTabsEl.appendChild(btn);
+        tabButtons.push(btn);
+      });
+    }
+
+    if (guideDotsEl) {
+      guideDotsEl.innerHTML = "";
+      pages.forEach(function (_, idx) {
+        var dot = document.createElement("span");
+        dot.className = "guide-dot";
+        dot.dataset.idx = String(idx);
+        guideDotsEl.appendChild(dot);
+        dotEls.push(dot);
+      });
+    }
+
+    function markSeen() {
+      try {
+        localStorage.setItem(GUIDE_SEEN_KEY, String(cfg.version || "1"));
+      } catch (_) {}
+    }
+
+    function renderPage(nextIdx) {
+      pageIdx = clamp(nextIdx, 0, pages.length - 1);
+      var pg = pages[pageIdx];
+
+      tabButtons.forEach(function (b, i) {
+        var active = i === pageIdx;
+        b.classList.toggle("is-active", active);
+        b.setAttribute("aria-current", active ? "step" : "false");
+      });
+      dotEls.forEach(function (d, i) {
+        d.classList.toggle("is-active", i === pageIdx);
+      });
+
+      if (guideArtPlateEl) {
+        guideArtPlateEl.innerHTML = buildGuideArtSvg(pg.art || pg.id);
+      }
+      if (guideEyebrowEl) guideEyebrowEl.textContent = pg.eyebrow || "";
+      if (guideTitleEl) guideTitleEl.innerHTML = pg.title || "";
+      if (guideLeadEl) guideLeadEl.textContent = pg.lead || "";
+
+      if (guideBodyListEl) {
+        guideBodyListEl.innerHTML = "";
+        if (Array.isArray(pg.steps) && pg.steps.length) {
+          pg.steps.forEach(function (st, sIdx) {
+            var row = document.createElement("div");
+            row.className = "guide-step-row";
+
+            var num = document.createElement("span");
+            num.className = "guide-step-num";
+            num.textContent = String(sIdx + 1);
+
+            var copy = document.createElement("div");
+            copy.className = "guide-step-copy";
+
+            var kicker = document.createElement("span");
+            kicker.className = "guide-step-kicker";
+            kicker.textContent = st.kicker || "";
+
+            var txt = document.createElement("p");
+            txt.className = "guide-step-text";
+            txt.textContent = st.text || "";
+
+            copy.appendChild(kicker);
+            copy.appendChild(txt);
+            row.appendChild(num);
+            row.appendChild(copy);
+            guideBodyListEl.appendChild(row);
+          });
+        } else if (Array.isArray(pg.legend) && pg.legend.length) {
+          var grid = document.createElement("div");
+          grid.className = "guide-legend-grid";
+          pg.legend.forEach(function (item) {
+            var card = document.createElement("div");
+            card.className = "guide-legend-card";
+
+            var badge = document.createElement("span");
+            badge.className = "guide-legend-badge";
+            badge.textContent = item.badge || "";
+
+            var desc = document.createElement("p");
+            desc.className = "guide-legend-desc";
+            desc.textContent = item.desc || "";
+
+            card.appendChild(badge);
+            card.appendChild(desc);
+            grid.appendChild(card);
+          });
+          guideBodyListEl.appendChild(grid);
+        }
+      }
+
+      if (guidePrevBtn) {
+        guidePrevBtn.disabled = pageIdx === 0;
+        guidePrevBtn.textContent = header.prevLabel || "\u2190 Back";
+      }
+      if (guideNextBtn) {
+        var isLast = pageIdx === pages.length - 1;
+        if (isLast) {
+          guideNextBtn.textContent = state.entered
+            ? (header.finishInsideAppLabel || "\u2726 Back to Instrument")
+            : (header.finishBeforeEntryLabel || "\u2726 Tune In & Enter Soundscape");
+        } else {
+          guideNextBtn.textContent = header.nextLabel || "Next \u2192";
+        }
+      }
+    }
+
+    function openGuide(startIdx) {
+      hideParkArrivalNotification();
+      renderPage(typeof startIdx === "number" ? startIdx : 0);
+      fieldGuideModal.hidden = false;
+    }
+
+    function closeGuide(enterDirectly) {
+      markSeen();
+      fieldGuideModal.hidden = true;
+      if (enterDirectly && !state.entered && enterBtn) {
+        // Trigger inside the synchronous user click gesture so iOS Motion + GPS + Web Audio unlock cleanly
+        enterBtn.click();
+        return;
+      }
+      if (!state.entered) {
+        setTimeout(syncBootArrivalBanner, 320);
+      }
+    }
+
+    if (closeGuideBtn) {
+      closeGuideBtn.addEventListener("click", function () {
+        closeGuide(false);
+      });
+    }
+
+    fieldGuideModal.addEventListener("click", function (e) {
+      if (e.target === fieldGuideModal) {
+        closeGuide(false);
+      }
+    });
+
+    if (guidePrevBtn) {
+      guidePrevBtn.addEventListener("click", function () {
+        if (pageIdx > 0) renderPage(pageIdx - 1);
+      });
+    }
+
+    if (guideNextBtn) {
+      guideNextBtn.addEventListener("click", function () {
+        if (pageIdx < pages.length - 1) {
+          renderPage(pageIdx + 1);
+        } else {
+          closeGuide(!state.entered);
+        }
+      });
+    }
+
+    if (bootGuideBtn) {
+      bootGuideBtn.addEventListener("click", function () {
+        openGuide(0);
+      });
+    }
+
+    if (openGuideBtn) {
+      openGuideBtn.addEventListener("click", function () {
+        openGuide(0);
+      });
+    }
+
+    // Horizontal swipe navigation on mobile & touch devices
+    if (guideCardEl) {
+      var swipeStartX = null;
+      var swipeStartY = null;
+      guideCardEl.addEventListener("pointerdown", function (e) {
+        swipeStartX = e.clientX;
+        swipeStartY = e.clientY;
+      });
+      guideCardEl.addEventListener("pointerup", function (e) {
+        if (swipeStartX === null) return;
+        var dx = e.clientX - swipeStartX;
+        var dy = e.clientY - swipeStartY;
+        swipeStartX = null;
+        swipeStartY = null;
+        if (Math.abs(dx) > 46 && Math.abs(dx) > Math.abs(dy) * 1.35) {
+          if (dx < 0 && pageIdx < pages.length - 1) renderPage(pageIdx + 1);
+          else if (dx > 0 && pageIdx > 0) renderPage(pageIdx - 1);
+        }
+      });
+    }
+
+    // Keyboard navigation while Field Guide is open
+    window.addEventListener("keydown", function (e) {
+      if (fieldGuideModal.hidden) return;
+      if (e.key === "Escape") {
+        e.preventDefault();
+        closeGuide(false);
+      } else if (e.key === "ArrowRight") {
+        e.preventDefault();
+        if (pageIdx < pages.length - 1) renderPage(pageIdx + 1);
+      } else if (e.key === "ArrowLeft") {
+        e.preventDefault();
+        if (pageIdx > 0) renderPage(pageIdx - 1);
+      }
+    });
+
+    // Auto-open on first visit (or whenever guide-content.js `version` is bumped, or `?guide=1`)
+    var forceGuide = window.location.search.indexOf("guide=1") !== -1;
+    var seenVersion = null;
+    try {
+      seenVersion = localStorage.getItem(GUIDE_SEEN_KEY);
+    } catch (_) {}
+    if (forceGuide || (cfg.autoShowOnFirstVisit && seenVersion !== String(cfg.version))) {
+      openGuide(0);
+    }
+
+    return {
+      open: openGuide,
+      close: function () { closeGuide(false); }
+    };
+  }
+
+  var fieldGuideApi = createFieldGuideController();
+  syncStepButtonVisibility();
+  syncPlayRibbonHint();
 
   // ---------------------------------------------------------------------------
   // 10. Ground Topology Interaction (Shared Heading Orbit, Pinch Zoom & Scouting)

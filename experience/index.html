@@ -103,7 +103,8 @@
         </button>
 
         <div class="pass-footer-links">
-          <button type="button" id="boot-scan-qr-btn" class="pass-link-btn">&#9635; Secret-Show QR Invite</button>
+          <button type="button" id="boot-guide-btn" class="pass-link-btn pass-link-accent">&#10022; How It Works · Field Guide</button>
+          <button type="button" id="boot-scan-qr-btn" class="pass-link-btn">&#9635; Show QR Card</button>
           <a class="pass-link-btn" href="../">&#8592; Plan Zine</a>
         </div>
       </div>
@@ -170,8 +171,8 @@
 
       <div class="top-right-controls">
         <div id="optical-mode-seg" class="bezel-seg" role="group" aria-label="Optical display mode">
-          <button type="button" id="mode-ar-btn" class="seg-btn" aria-pressed="true" title="World & light overlay">World</button>
-          <button type="button" id="mode-device-btn" class="seg-btn" aria-pressed="false" title="Pure obsidian instrument mode">Device</button>
+          <button type="button" id="mode-ar-btn" class="seg-btn" aria-pressed="true" title="Living satellite canopy & light overlay">World</button>
+          <button type="button" id="mode-device-btn" class="seg-btn" aria-pressed="false" title="Pure dark contour radar mode">Radar</button>
         </div>
 
         <button type="button" id="sound-toggle" class="icon-bezel-btn" aria-pressed="true" aria-label="Mute or unmute spatial audio" title="Toggle audio">
@@ -185,18 +186,20 @@
             <path d="M22 9l-6 6M16 9l6 6"/>
           </svg>
         </button>
+
+        <button type="button" id="open-guide-btn" class="icon-bezel-btn guide-bezel-btn" aria-label="Open Field Guide instructions" title="How It Works · Field Guide">?</button>
       </div>
     </div>
 
     <!-- Harmonic Triad Crest + Native Sensor & Optional AR Camera Strip -->
     <div id="bezel-sub" class="bezel-sub">
-      <button type="button" id="triad-crest" class="micro-pill triad-pill" title="Awaken the 3 spatial stems to find The Perfect Spot">
+      <button type="button" id="triad-crest" class="micro-pill triad-pill" title="Walk through the 3 spatial stems to align The Perfect Spot">
         <span class="triad-gems" aria-hidden="true">
           <span id="triad-gem-0" class="triad-gem"></span>
           <span id="triad-gem-1" class="triad-gem"></span>
           <span id="triad-gem-2" class="triad-gem"></span>
         </span>
-        <span id="triad-label">Triad</span>
+        <span id="triad-label">Walk 3 Stems</span>
       </button>
 
       <div class="sensor-pills-right">
@@ -278,6 +281,9 @@
           </label>
         </div>
 
+        <!-- Inline coaching whisper (content driven by experience/guide-content.js) -->
+        <p id="play-ribbon-hint" class="play-ribbon-hint">Touch or glide to chime in (always in key) · Slide higher for shimmer · Tap &#9679; Weave to leave a loop here</p>
+
         <!-- Multi-Touch Polyphonic Cymatic Harmonic Ribbon (X = Scale Degree, Y = Filter & Shimmer) -->
         <div class="ribbon-wrap">
           <span id="weave-progress-bar" class="weave-progress-bar" aria-hidden="true"></span>
@@ -286,7 +292,7 @@
       </div>
 
       <!-- ==================================================================
-           3B. IN-PLACE STEM MODULATOR & STONES DRAWER (#encounter-panel)
+           3B. IN-PLACE STEM SHAPER & STONES DRAWER (#encounter-panel)
            Shape the placed drop right where you stand or leave a quiet stone
            ================================================================== -->
       <div id="encounter-panel" class="encounter-panel" hidden>
@@ -297,15 +303,15 @@
           </div>
           <div class="enc-head-right">
             <div class="enc-tabs" role="tablist">
-              <button type="button" id="enc-tab-sculpt" class="enc-tab is-active" role="tab" aria-selected="true">Modulate</button>
+              <button type="button" id="enc-tab-sculpt" class="enc-tab is-active" role="tab" aria-selected="true">Shape</button>
               <button type="button" id="enc-tab-stones" class="enc-tab" role="tab" aria-selected="false">Stones (<span id="enc-stone-count">1</span>)</button>
             </div>
-            <button type="button" id="close-encounter-btn" class="sheet-close" aria-label="Close modulator">&#10005;</button>
+            <button type="button" id="close-encounter-btn" class="sheet-close" aria-label="Close stem shaper">&#10005;</button>
           </div>
         </div>
 
         <div id="enc-pane-sculpt" class="enc-pane">
-          <p class="enc-gesture-hint">Swipe the floating cymatic wave above or dial this drop's parameters in the field:</p>
+          <p class="enc-gesture-hint">Swipe the floating cymatic wave above or dial this drop's sound in the field:</p>
           <div class="enc-sliders-grid">
             <div class="enc-param">
               <label for="param-granular"><span>Microcosm Grain</span><span id="val-granular">48%</span></label>
@@ -341,22 +347,23 @@
         </div>
       </div>
 
-      <!-- Live Real-World Telemetry Strip -->
+      <!-- Live Real-World Telemetry Strip (2-Line Clear Guidance, Zero Truncation) -->
       <div id="telemetry-cradle" class="telemetry-cradle">
         <div id="proximity-strip" class="proximity-strip" aria-live="polite">
           <div class="prox-readout">
-            <span id="fp-target-name" class="signal-name">CREEK PAD</span>
-            <span class="signal-dot" aria-hidden="true">·</span>
-            <span id="fp-target-dist" class="signal-dist">62 FT</span>
-            <span class="signal-dot" aria-hidden="true">·</span>
-            <span id="fp-target-warmth" class="signal-warmth">TURN TOWARD LIGHT</span>
+            <div class="prox-top-line">
+              <span id="fp-target-name" class="signal-name">CREEK PAD</span>
+              <span class="signal-dot" aria-hidden="true">·</span>
+              <span id="fp-target-dist" class="signal-dist">62 FT SW</span>
+            </div>
+            <span id="fp-target-warmth" class="signal-warmth">Straight ahead · walk forward as sound fades in</span>
           </div>
           <div class="prox-actions">
-            <button type="button" id="open-modulate-btn" class="modulate-pill" title="Shape this drop's sound parameters or leave a stone">Modulate</button>
+            <button type="button" id="open-modulate-btn" class="modulate-pill" title="Shape this drop's sound parameters or read/leave a quiet stone">Shape</button>
             <button type="button" id="fp-walk-btn" class="stride-pill" title="Hold to step forward manually when scouting indoors">Step</button>
           </div>
         </div>
-        <p id="desktop-key-hint" class="desktop-key-hint" hidden>Arrows / WASD to walk · Drag to look · Keys 1-7 or Play tab to chime in on granular pad</p>
+        <p id="desktop-key-hint" class="desktop-key-hint" hidden>Arrows / WASD to walk · Drag to look · Keys 1-7 or Play tab to chime in · ? for Field Guide</p>
       </div>
 
       <!-- 5-Mode Musician's Real-World Field Dock -->
@@ -572,6 +579,42 @@
     </div>
   </div>
 
+  <!-- ========================================================================
+       7. ILLUSTRATED FIELD GUIDE ZINE MODAL (#field-guide-modal)
+       100% driven by experience/guide-content.js for effortless future edits!
+       ======================================================================== -->
+  <div id="field-guide-modal" class="guide-modal" role="dialog" aria-modal="true" aria-labelledby="guide-title" hidden>
+    <article id="guide-card" class="guide-zine-card">
+      <header class="guide-zine-head">
+        <div class="guide-head-meta">
+          <span id="guide-stamp" class="pass-stamp">THE SECRET CLOUD · FIELD GUIDE</span>
+          <span id="guide-edition" class="guide-edition">LIVING DRAFT · V1</span>
+        </div>
+        <button type="button" id="close-guide-btn" class="guide-skip-btn" aria-label="Close Field Guide">
+          <span id="guide-skip-label">Skip</span> &#10005;
+        </button>
+      </header>
+
+      <nav id="guide-tabs" class="guide-tabs" aria-label="Field guide chapters"></nav>
+
+      <div id="guide-art-plate" class="guide-art-plate" aria-hidden="true"></div>
+
+      <div class="guide-zine-content">
+        <p id="guide-eyebrow" class="guide-eyebrow">01 · ARRIVING AT ANY PARK</p>
+        <h2 id="guide-title" class="guide-title">Music hidden <em>in real trees</em></h2>
+        <p id="guide-lead" class="guide-lead"></p>
+        <div id="guide-body-list" class="guide-body-list"></div>
+      </div>
+
+      <footer class="guide-zine-foot">
+        <button type="button" id="guide-prev-btn" class="guide-nav-btn">&#8592; Back</button>
+        <div id="guide-dots" class="guide-dots" aria-hidden="true"></div>
+        <button type="button" id="guide-next-btn" class="guide-nav-btn guide-nav-primary">Next &#8594;</button>
+      </footer>
+    </article>
+  </div>
+
+  <script src="guide-content.js"></script>
   <script src="instrument.js"></script>
   <script src="experience.js"></script>
 </body>

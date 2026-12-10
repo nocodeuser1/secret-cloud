@@ -1,27 +1,49 @@
 /* ==========================================================================
-   The Secret Cloud — Mobile-First Real-World Field Walker & Soundscape Engine
+   The Secret Cloud — Musician's Real-World Field Instrument & Park Discovery
    (experience/experience.js)
    Features:
-     - Underground Club Pass & Region Frequency Boot Login (persisted locally)
-     - 3D Over-the-Shoulder Tilted Perspective Living Earth Overworld (exact
-       camera-ray inverse shared between WebGL satellite shader & 3D totems)
-     - Real-world GPS live walker tracking + Tap-Ground / Tap-Relic thumb walk
-     - Multi-Region Clouds (Guthrie Park, My Real GPS auto-spawner, Riverbend
-       Archive, and + Create New Region / + Plant Sound Relic with live 3D
-       Outer & Inner Radius Ring handles)
-     - Per-Object Sculptable Spatial Web Audio (Microcosm Granular Shimmer,
-       Analog Filter Warmth, Quantized Harmonic Voicing, dB Ring Curve, and
-       Dusk / Rain atmosphere layers)
+     - Traveler Park-Discovery Notification (#park-arrival-banner): senses
+       nearby park soundscapes via live GPS (or traveler preview) so people
+       visiting any park see "Soundscape Nearby · Tap here to enter"
+     - Welcoming Area-Entry Ceremony (#area-welcome-card + rising bioluminescent
+       spores + 2.8s gradual perceptual dB volume & lowpass warmth swell)
+     - Human Musical Activities in Real Ground:
+         1. 3-Petal Harmonic Triad Gathering -> assemble the stems with your
+            feet into The Perfect Spot to unveil the hidden Quiet Stone
+         2. Live-Play D Maj9 Ethereal Granular Ribbon + 6-second GPS-Anchored
+            Ghost-Loop Weaver ("Weave") leaving 3D Sound Fireflies in the trees
+     - Native Mobile GPS + Motion ON by default (AR Cam optional); Desktop
+       Arrow keys / WASD + Mouse + Keys 1-7 default
    ========================================================================== */
 (function () {
   "use strict";
 
   var TILE_SIZE = 256;
-  var STORAGE_KEY = "secret_cloud_field_v2";
+  var STORAGE_KEY = "secret_cloud_field_v4";
   var LISTENING_REACH_M = 36;
+  var GHOST_LOOP_RADIUS_M = 32;
+  var GHOST_LOOP_LEN_SEC = 7.5;
+  var GUTHRIE_LAT = 35.86898;
+  var GUTHRIE_LON = -97.42686;
   var TILE_URL = "https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}";
 
   var PITCH_SEMITONES = [-12, -7, -5, 0, 2, 4, 7, 9, 12];
+
+  // D Major 9 / Lydian Mistake-Free Harmonic Ribbon Plates
+  var RIBBON_DEGREES = [
+    { note: "D",        sub: "I",  freq: 146.83, hue: [100, 203, 176] },
+    { note: "E",        sub: "9",  freq: 164.81, hue: [124, 216, 186] },
+    { note: "F\u266F",  sub: "3",  freq: 185.00, hue: [235, 182, 91]  },
+    { note: "A",        sub: "5",  freq: 220.00, hue: [108, 210, 180] },
+    { note: "B",        sub: "6",  freq: 246.94, hue: [224, 194, 118] },
+    { note: "C\u266F",  sub: "7",  freq: 277.18, hue: [238, 176, 94]  },
+    { note: "D'",       sub: "8",  freq: 293.66, hue: [146, 230, 200] }
+  ];
+
+  var isMobile = Boolean(
+    (window.matchMedia && window.matchMedia("(pointer: coarse)").matches) ||
+    /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent || "")
+  );
 
   function clamp(v, lo, hi) {
     return v < lo ? lo : v > hi ? hi : v;
@@ -35,6 +57,12 @@
     while (a > Math.PI) a -= Math.PI * 2;
     while (a < -Math.PI) a += Math.PI * 2;
     return a;
+  }
+
+  function cardinalFromRad(rad) {
+    var deg = (((rad * 180) / Math.PI) % 360 + 360) % 360;
+    var dirs = ["N", "NE", "E", "SE", "S", "SW", "W", "NW"];
+    return dirs[Math.round(deg / 45) % 8];
   }
 
   function latLonToWorld(lat, lon, zoom) {
@@ -55,6 +83,12 @@
     return Math.hypot(dE, dN);
   }
 
+  function bearingRad(lat1, lon1, lat2, lon2) {
+    var dN = (lat2 - lat1) * 111320;
+    var dE = (lon2 - lon1) * 111320 * Math.cos(((lat1 + lat2) * 0.5 * Math.PI) / 180);
+    return Math.atan2(dE, dN);
+  }
+
   function offsetLatLon(lat, lon, eastM, northM) {
     var cosLat = Math.cos((lat * Math.PI) / 180);
     return {
@@ -64,11 +98,27 @@
   }
 
   // ---------------------------------------------------------------------------
-  // 1. Default Region Clouds & Dynamic "Spawn Around My Real GPS" Builder
+  // 1. Park Soundscape Regions & Pre-Seeded Woven Ghost Loops
   // ---------------------------------------------------------------------------
+  function makeSeededGhostLoop(lat, lon, author) {
+    var spot = offsetLatLon(lat, lon, -9, -22);
+    return {
+      id: "seed-loop-" + Math.round(Math.abs(lat * 1000)),
+      author: author || "Kellen",
+      lat: spot.lat,
+      lon: spot.lon,
+      notes: [
+        { offsetSec: 0.2, degreeIdx: 0, yNorm: 0.62, preset: "spores" },
+        { offsetSec: 1.6, degreeIdx: 2, yNorm: 0.72, preset: "spores" },
+        { offsetSec: 3.1, degreeIdx: 3, yNorm: 0.78, preset: "glass"  },
+        { offsetSec: 4.5, degreeIdx: 5, yNorm: 0.68, preset: "spores" }
+      ]
+    };
+  }
+
   function buildGuthrieRegion() {
-    var oLat = 35.86898;
-    var oLon = -97.42686;
+    var oLat = GUTHRIE_LAT;
+    var oLon = GUTHRIE_LON;
     var p0 = offsetLatLon(oLat, oLon, 8, 12);
     var p1 = offsetLatLon(oLat, oLon, -22, -18);
     var p2 = offsetLatLon(oLat, oLon, 18, -32);
@@ -79,9 +129,10 @@
     return {
       id: "guthrie",
       name: "Guthrie · Mineral Wells",
-      subtitle: "Monthly Drop · Oct Dusk",
+      subtitle: "Monthly Park Drop · Oct Dusk",
       originLat: oLat,
       originLon: oLon,
+      ghostLoops: [makeSeededGhostLoop(oLat, oLon, "Kellen")],
       drops: [
         {
           id: "g-post",
@@ -89,7 +140,7 @@
           eyebrow: "I · TRAILHEAD SIGN",
           title: "Timber Post Sign",
           label: "Trailhead Post",
-          line: "A small printed card zip-tied to the post. Dry leaves and a faint harmonic bell in the wind.",
+          line: "A small printed card zip-tied to the post. Dry leaves and a faint harmonic bell welcoming you off the gravel.",
           kind: "loop",
           stem: "breeze",
           lat: p0.lat,
@@ -99,16 +150,16 @@
           hue: [235, 182, 91],
           params: { granular: 34, warmth: 62, pitchIdx: 3 },
           stones: [
-            { text: "Followed the short link on the post. Put one earbud in and stepped off the gravel.", author: "Kellen", when: "Oct 19" }
+            { text: "Followed the short link on the post. Put one earbud in and stepped into the trees.", author: "Kellen", when: "Oct 19" }
           ]
         },
         {
           id: "g-creek",
           numeral: "II",
           eyebrow: "II · SOUNDSCAPE STEM",
-          title: "Cottonwood Creek Vessel",
-          label: "Creek Vessel",
-          line: "Two steps toward the water and the low Dmaj9 granular pad opens wider beneath the trees.",
+          title: "Cottonwood Creek Pad",
+          label: "Creek Pad",
+          line: "Walk toward the water as the low Dmaj9 granular pad swells gradually around you.",
           kind: "stem",
           stem: "pad",
           lat: p1.lat,
@@ -125,8 +176,8 @@
           id: "g-canopy",
           numeral: "III",
           eyebrow: "III · SOUNDSCAPE STEM",
-          title: "Hackberry Canopy Harp",
-          label: "Hackberry Voice",
+          title: "Hackberry Canopy Choir",
+          label: "Canopy Voice",
           line: "Long damp grass in the shade. A wordless singing voice weaves down from the hackberry crown.",
           kind: "stem",
           stem: "voice",
@@ -137,7 +188,7 @@
           hue: [128, 218, 186],
           params: { granular: 44, warmth: 68, pitchIdx: 3 },
           stones: [
-            { text: "Someone else walked through the trees listening at the exact same moment.", author: "Walker 04", when: "Saturday" }
+            { text: "Someone else walked through the trees listening at the exact same moment.", author: "Listener", when: "Saturday" }
           ]
         },
         {
@@ -145,7 +196,7 @@
           numeral: "IV",
           eyebrow: "IV · THE PERFECT SPOT STEM",
           title: "Outcrop Bowed String",
-          label: "Violin at the Rock",
+          label: "Outcrop String",
           line: "Stand between creek, canopy, and rock and the bowed violin locks the full stereo record mix into place.",
           kind: "stem",
           stem: "violin",
@@ -162,7 +213,7 @@
         {
           id: "g-stone",
           numeral: "V",
-          eyebrow: "V · TIGHT-RADIUS EASTER EGG",
+          eyebrow: "V · QUIET STONE · TIGHT RADIUS",
           title: "The Stone on the Rise",
           label: "The Stone",
           line: "Warm grey stone in the grass. Step beside it and the wide music hushes so a quiet close word can speak.",
@@ -176,16 +227,16 @@
           params: { granular: 64, warmth: 84, pitchIdx: 3 },
           stones: [
             { text: "Peace over the one who climbed the rise today. You were meant to find this quiet spot.", author: "Curator", when: "Planted" },
-            { text: "My hand was on the warm stone for five minutes. Needed this more than I knew.", author: "Walker 12", when: "Sunday" }
+            { text: "Stood by the warm stone for five minutes playing soft ninths into the wind.", author: "Listener", when: "Sunday" }
           ]
         },
         {
           id: "g-show",
           numeral: "VI",
-          eyebrow: "VI · SECRET SHOW BEACON",
+          eyebrow: "VI · SECRET SHOW INVITE RING",
           title: "Blanket Set in the Woods",
           label: "Dusk Show Ring",
-          line: "One iPad, granular guitar, and a blanket under the oaks. Check in inside this radius for the live tape.",
+          line: "One iPad, granular guitar, and a blanket under the oaks. Stand inside this radius to unlock the live tape.",
           kind: "show",
           stem: "custom",
           noteIdx: 2,
@@ -196,7 +247,7 @@
           hue: [226, 88, 62],
           params: { granular: 58, warmth: 74, pitchIdx: 5 },
           stones: [
-            { text: "Followed the black QR card from the coffee shop board. Unforgettable dusk set.", author: "Walker 09", when: "Last Month" }
+            { text: "Followed the plain black QR card from the coffee shop board. Unforgettable dusk set.", author: "Listener", when: "Last Month" }
           ]
         }
       ]
@@ -204,11 +255,11 @@
   }
 
   function buildAroundCenterRegion(id, name, subtitle, cLat, cLon) {
-    var d0 = offsetLatLon(cLat, cLon, 14, 16);
-    var d1 = offsetLatLon(cLat, cLon, -20, 14);
-    var d2 = offsetLatLon(cLat, cLon, -6, 28);
-    var d3 = offsetLatLon(cLat, cLon, 24, -18);
-    var d4 = offsetLatLon(cLat, cLon, -26, -24);
+    var d0 = offsetLatLon(cLat, cLon, 13, 15);
+    var d1 = offsetLatLon(cLat, cLon, -19, 13);
+    var d2 = offsetLatLon(cLat, cLon, -5, 27);
+    var d3 = offsetLatLon(cLat, cLon, 22, -17);
+    var d4 = offsetLatLon(cLat, cLon, -25, -22);
 
     return {
       id: id,
@@ -216,6 +267,7 @@
       subtitle: subtitle,
       originLat: cLat,
       originLon: cLon,
+      ghostLoops: [makeSeededGhostLoop(cLat, cLon, "Israel")],
       drops: [
         {
           id: id + "-1",
@@ -223,7 +275,7 @@
           eyebrow: "I · SOUNDSCAPE STEM",
           title: "Low Horizon Granular Pad",
           label: "Horizon Pad",
-          line: "Placed right on your local ground. Walk north-east to feel the warm foundation chord swell.",
+          line: "Anchored around where you stand. Walk north-east as the Dmaj9 foundation chord swells gently in.",
           kind: "stem",
           stem: "pad",
           lat: d0.lat,
@@ -232,7 +284,7 @@
           innerM: 13,
           hue: [100, 203, 176],
           params: { granular: 48, warmth: 70, pitchIdx: 3 },
-          stones: [{ text: "First stem anchored on this ground.", author: "Curator", when: "Live" }]
+          stones: [{ text: "Foundation pad tuned to real ground.", author: "Curator", when: "Live" }]
         },
         {
           id: id + "-2",
@@ -240,7 +292,7 @@
           eyebrow: "II · SOUNDSCAPE STEM",
           title: "Wind Choir Harmonic",
           label: "Wind Choir",
-          line: "Wordless vocal overtones drifting from the west side of your listening field.",
+          line: "Wordless vocal overtones drifting from the west side of your real-world listening field.",
           kind: "stem",
           stem: "voice",
           lat: d1.lat,
@@ -249,7 +301,7 @@
           innerM: 13,
           hue: [130, 218, 185],
           params: { granular: 42, warmth: 66, pitchIdx: 3 },
-          stones: [{ text: "Walk between Pad, Choir, and String to stand in the Perfect Spot.", author: "Curator", when: "Live" }]
+          stones: [{ text: "Walk between Pad, Choir, and String to find the Perfect Spot.", author: "Curator", when: "Live" }]
         },
         {
           id: id + "-3",
@@ -257,7 +309,7 @@
           eyebrow: "III · THE PERFECT SPOT STEM",
           title: "Resonant Bowed String",
           label: "Bowed String",
-          line: "Completes the stereo triad just ahead of your starting ground.",
+          line: "Completes the stereo triad ahead of you. Tap Chime In to weave your own melody into the trees.",
           kind: "stem",
           stem: "violin",
           lat: d2.lat,
@@ -266,15 +318,15 @@
           innerM: 13,
           hue: [242, 192, 102],
           params: { granular: 45, warmth: 76, pitchIdx: 3 },
-          stones: [{ text: "Swipe the floating string relic to shift its harmonic interval.", author: "Curator", when: "Live" }]
+          stones: [{ text: "Bowed overtones shimmering in D Lydian.", author: "Curator", when: "Live" }]
         },
         {
           id: id + "-4",
           numeral: "IV",
-          eyebrow: "IV · TIGHT-RADIUS EASTER EGG",
-          title: "Hidden Boundary Stone",
-          label: "Hidden Stone",
-          line: "Tight 65-foot radius. Attune two stems or walk right up to awaken its quiet spoken resonance.",
+          eyebrow: "IV · QUIET STONE · TIGHT RADIUS",
+          title: "Quiet Boundary Stone",
+          label: "Quiet Stone",
+          line: "Tight 65-foot radius. Step close and the wide stems hush so a quiet spoken note can breathe.",
           kind: "easter-egg",
           stem: "stone",
           lat: d3.lat,
@@ -283,15 +335,15 @@
           innerM: 6,
           hue: [232, 126, 88],
           params: { granular: 62, warmth: 84, pitchIdx: 3 },
-          stones: [{ text: "Stillness found right in your own neighborhood.", author: "Curator", when: "Hidden" }]
+          stones: [{ text: "Stillness found right on the path you walk.", author: "Curator", when: "Planted" }]
         },
         {
           id: id + "-5",
           numeral: "V",
-          eyebrow: "V · SECRET SHOW BEACON",
-          title: "Local Lantern Invite Ring",
-          label: "Show Beacon",
-          line: "Check in inside the crimson ring to test secret-show live set unlocking on your ground.",
+          eyebrow: "V · SECRET SHOW INVITE RING",
+          title: "Dusk Lantern Set Ring",
+          label: "Show Ring",
+          line: "Stand inside this ring during a secret show window to unlock the live set tape in Echoes.",
           kind: "show",
           stem: "custom",
           noteIdx: 4,
@@ -301,14 +353,14 @@
           innerM: 10,
           hue: [226, 88, 62],
           params: { granular: 56, warmth: 72, pitchIdx: 6 },
-          stones: [{ text: "Local show check-in ring ready.", author: "Band Account", when: "Tonight" }]
+          stones: [{ text: "Invite-only field session radius.", author: "Israel & Kellen", when: "Dusk" }]
         }
       ]
     };
   }
 
   // ---------------------------------------------------------------------------
-  // 2. Live Slippy-Map Satellite Earth Compositor (CORS-Clean + 512x512 Cache)
+  // 2. Live Slippy-Map Satellite Earth Compositor (Dirty-Checked 640x640 Cache)
   // ---------------------------------------------------------------------------
   function createEarthCompositor() {
     var sqCanvas = document.createElement("canvas");
@@ -441,8 +493,7 @@
   }
 
   // ---------------------------------------------------------------------------
-  // 3. 3D Over-the-Shoulder Perspective Living-Earth WebGL Shader
-  //    Shares exact camera projection with 2D 3D-Totems & Walker Avatar!
+  // 3. 3D Ground Topology Perspective Living-Earth WebGL Shader
   // ---------------------------------------------------------------------------
   var VERT_SRC = [
     "attribute vec2 a_pos;",
@@ -466,11 +517,14 @@
     "uniform float u_spanM;",
     "uniform float u_texStep;",
     "uniform float u_time;",
-    "uniform float u_atmo;",       // 0: twilight, 1: dusk, 2: rain, 3: paper zine
+    "uniform float u_atmo;",
     "uniform float u_dreamMix;",
+    "uniform float u_deviceMode;",
     "uniform float u_reachM;",
     "uniform float u_perfectGlow;",
-    "uniform vec4 u_drops[8];",    // x: eastM, y: northM, z: outerM, w: gain
+    "uniform float u_playEnergy;",
+    "uniform float u_welcomeBloom;",
+    "uniform vec4 u_drops[8];",
 
     "float hash(vec2 p) {",
     "  p = fract(p * vec2(123.34, 456.21));",
@@ -511,22 +565,24 @@
     "  float cosP = cos(u_pitch);",
     "  float denom = sinP - ny * cosP;",
 
-    "  bool isZine = u_atmo > 2.5;",
+    "  bool isZine = u_atmo > 2.5 && u_deviceMode < 0.5;",
     "  bool isRain = u_atmo > 1.5 && u_atmo <= 2.5;",
     "  bool isDusk = u_atmo > 0.5 && u_atmo <= 1.5;",
 
-    "  // Atmospheric horizon sky above tilted 3D Earth plane",
     "  vec3 skyTop = isZine ? vec3(0.89, 0.85, 0.77) : isDusk ? vec3(0.09, 0.05, 0.06) : isRain ? vec3(0.03, 0.06, 0.08) : vec3(0.02, 0.04, 0.06);",
     "  vec3 skyHor = isZine ? vec3(0.94, 0.91, 0.84) : isDusk ? vec3(0.28, 0.16, 0.11) : isRain ? vec3(0.11, 0.18, 0.22) : vec3(0.08, 0.18, 0.20);",
+    "  if (u_deviceMode > 0.5) {",
+    "    skyTop = vec3(0.012, 0.022, 0.030);",
+    "    skyHor = vec3(0.025, 0.065, 0.070);",
+    "  }",
     "  float skyGrad = clamp(-denom * 2.4, 0.0, 1.0);",
     "  vec3 skyCol = mix(skyHor, skyTop, pow(skyGrad, 0.7));",
 
-    "  // Subtle horizon aurora & pinpoint stars in dark realms",
     "  if (!isZine && denom < 0.06) {",
     "    float az = u_yaw + atan(nx);",
     "    float aur = fbm(vec2(az * 2.2 + u_time * 0.03, denom * 6.0));",
     "    vec3 aCol = isDusk ? vec3(0.92, 0.55, 0.28) : vec3(0.26, 0.74, 0.62);",
-    "    skyCol += smoothstep(0.45, 0.85, aur) * (1.0 - skyGrad) * aCol * 0.22;",
+    "    skyCol += smoothstep(0.45, 0.85, aur) * (1.0 - skyGrad) * aCol * (0.22 + u_playEnergy * 0.18 + u_welcomeBloom * 0.34);",
     "  }",
 
     "  if (denom <= 0.008) {",
@@ -534,7 +590,6 @@
     "    return;",
     "  }",
 
-    "  // Exact 3D ground intersection in meters relative to Walker Avatar",
     "  float Dz = u_camDist * sinP;",
     "  float Dy = u_camDist * cosP;",
     "  float tRay = Dz / denom;",
@@ -547,7 +602,6 @@
     "  float distFromWalker = length(vec2(eastM, northM));",
     "  float horizonFog = exp(-max(0.0, tRay - u_camDist * 0.4) * (0.0068 / max(0.35, sinP)));",
 
-    "  // Acoustic ground fields & wave rings in true 3D ground meters",
     "  float fieldGlow = 0.0;",
     "  float waveSum = 0.0;",
     "  for (int i = 0; i < 8; i++) {",
@@ -562,11 +616,9 @@
     "  }",
     "  fieldGlow = clamp(fieldGlow, 0.0, 1.5);",
 
-    "  // Walker's own Listening Action Ring glow on the ground",
     "  float walkerAura = exp(-distFromWalker * 0.065) * 0.42;",
     "  float reachBand = exp(-abs(distFromWalker - u_reachM) * 0.85) * 0.45;",
 
-    "  // Sample live 640x640 symmetric satellite Earth patch around Walker",
     "  vec2 flow = vec2(fbm(vec2(eastM, northM) * 0.025 + u_time * 0.03) - 0.5,",
     "                   fbm(vec2(eastM, northM) * 0.025 - u_time * 0.025 + 4.1) - 0.5);",
     "  vec2 baseUv = vec2(0.5 + eastM / u_spanM, 0.5 - northM / u_spanM);",
@@ -590,14 +642,15 @@
     "  float wake = clamp(fieldGlow * 0.75 + walkerAura, 0.0, 1.0);",
     "  vec3 groundCol;",
 
-    "  if (isZine) {",
-    "    // Risograph Paper Zine Overworld",
+    "  if (u_deviceMode > 0.5) {",
+    "    float iso = smoothstep(0.84, 0.99, 0.5 + 0.5 * cos(lum * 22.0 + distFromWalker * 0.25));",
+    "    groundCol = vec3(0.015, 0.028, 0.036) + (contour * 0.64 + iso * 0.28) * mix(vec3(0.22, 0.68, 0.58), vec3(0.92, 0.71, 0.36), wake);",
+    "  } else if (isZine) {",
     "    vec3 vellum = mix(vec3(0.84, 0.79, 0.69), vec3(0.95, 0.92, 0.85), smoothstep(0.12, 0.76, lum));",
     "    groundCol = mix(vellum, vec3(0.18, 0.44, 0.37), foliage * 0.72);",
     "    groundCol = mix(groundCol, vec3(0.70, 0.28, 0.14), contour * 0.52);",
     "    groundCol -= max(0.0, waveSum) * vec3(0.06, 0.14, 0.12) * 0.25;",
     "  } else if (isDusk) {",
-    "    // Dusk Version: warm amber & sienna twilight oil wash",
     "    vec3 dBase = mix(vec3(0.055, 0.042, 0.048), vec3(0.19, 0.13, 0.11), smoothstep(0.05, 0.68, lum));",
     "    vec3 dFoliage = mix(vec3(0.14, 0.22, 0.18), vec3(0.55, 0.42, 0.24), clamp(lum + nearGrain, 0.0, 1.0));",
     "    groundCol = mix(dBase, dFoliage, foliage * 0.75);",
@@ -605,7 +658,6 @@
     "    groundCol += contour * vec3(0.94, 0.68, 0.34) * (0.32 + 0.35 * wake);",
     "    groundCol += max(0.0, waveSum) * vec3(0.95, 0.68, 0.34) * 0.22;",
     "  } else if (isRain) {",
-    "    // Rain Version: wet slate-indigo ground + concentric raindrop ripples",
     "    vec3 rBase = mix(vec3(0.028, 0.052, 0.072), vec3(0.10, 0.17, 0.22), smoothstep(0.05, 0.65, lum));",
     "    groundCol = mix(rBase, vec3(0.09, 0.28, 0.28), foliage * 0.72);",
     "    float rainCell = hash(floor(vec2(eastM, northM) * 0.65));",
@@ -616,7 +668,6 @@
     "    groundCol += rainRing * vec3(0.55, 0.88, 0.92) * 0.48;",
     "    groundCol += max(0.0, waveSum) * vec3(0.38, 0.82, 0.78) * 0.2;",
     "  } else {",
-    "    // Default Nocturnal Photogravure & Bioluminescent Canopy",
     "    vec3 twBase = mix(vec3(0.030, 0.054, 0.070), vec3(0.11, 0.17, 0.19), smoothstep(0.05, 0.66, lum) + nearGrain);",
     "    vec3 twCanopy = mix(vec3(0.07, 0.22, 0.20), vec3(0.28, 0.68, 0.58), clamp(lum * 0.9 + 0.2, 0.0, 1.0));",
     "    groundCol = mix(twBase, twCanopy, foliage * (0.64 + 0.36 * wake));",
@@ -626,11 +677,17 @@
     "    groundCol += max(0.0, waveSum) * mix(vec3(0.38, 0.80, 0.68), vec3(0.92, 0.72, 0.36), 0.5) * 0.20;",
     "  }",
 
-    "  // SubtleListening Reach Ring shimmer & Perfect-Spot stereo convergence bloom",
-    "  groundCol += reachBand * (isZine ? vec3(0.15, 0.42, 0.35) * -0.25 : vec3(0.38, 0.82, 0.70) * 0.24);",
-    "  groundCol += u_perfectGlow * exp(-distFromWalker * 0.025) * vec3(0.42, 0.88, 0.74) * 0.24;",
+    "  if (u_playEnergy > 0.01 || u_welcomeBloom > 0.01) {",
+    "    float burst = max(u_playEnergy, u_welcomeBloom * 0.85);",
+    "    float playWave = smoothstep(0.45, 0.98, 0.5 + 0.5 * sin(distFromWalker * 0.85 - u_time * 5.6));",
+    "    groundCol += mix(vec3(0.39, 0.82, 0.70), vec3(0.92, 0.71, 0.36), playWave) * playWave * exp(-distFromWalker * 0.035) * burst * 0.45;",
+    "  }",
 
-    "  vec3 dreamy = mix(skyCol, mix(satRaw, groundCol, u_dreamMix), clamp(horizonFog, 0.0, 1.0));",
+    "  groundCol += reachBand * (isZine ? vec3(0.15, 0.42, 0.35) * -0.25 : vec3(0.38, 0.82, 0.70) * 0.24);",
+    "  groundCol += u_perfectGlow * exp(-distFromWalker * 0.025) * vec3(0.42, 0.88, 0.74) * 0.26;",
+
+    "  float effMix = u_deviceMode > 0.5 ? 1.0 : u_dreamMix;",
+    "  vec3 dreamy = mix(skyCol, mix(satRaw, groundCol, effMix), clamp(horizonFog, 0.0, 1.0));",
     "  gl_FragColor = vec4(clamp(dreamy, 0.0, 1.0), 1.0);",
     "}"
   ].join("\n");
@@ -644,7 +701,7 @@
       gl.shaderSource(sh, src);
       gl.compileShader(sh);
       if (!gl.getShaderParameter(sh, gl.COMPILE_STATUS)) {
-        console.warn("Overworld shader error:", gl.getShaderInfoLog(sh));
+        console.warn("Ground shader error:", gl.getShaderInfoLog(sh));
         return null;
       }
       return sh;
@@ -688,17 +745,19 @@
       time: gl.getUniformLocation(prog, "u_time"),
       atmo: gl.getUniformLocation(prog, "u_atmo"),
       dreamMix: gl.getUniformLocation(prog, "u_dreamMix"),
+      deviceMode: gl.getUniformLocation(prog, "u_deviceMode"),
       reachM: gl.getUniformLocation(prog, "u_reachM"),
       perfectGlow: gl.getUniformLocation(prog, "u_perfectGlow"),
+      playEnergy: gl.getUniformLocation(prog, "u_playEnergy"),
+      welcomeBloom: gl.getUniformLocation(prog, "u_welcomeBloom"),
       drops: gl.getUniformLocation(prog, "u_drops[0]")
     };
 
     var dropData = new Float32Array(32);
     var lastSeq = -1;
-    var scaleRatio = 1;
 
     function resize(vw, vh, dpr) {
-      scaleRatio = Math.min(dpr, 1.65);
+      var scaleRatio = Math.min(dpr, 1.65);
       canvas.width = Math.max(1, Math.round(vw * scaleRatio));
       canvas.height = Math.max(1, Math.round(vh * scaleRatio));
       gl.viewport(0, 0, canvas.width, canvas.height);
@@ -727,8 +786,11 @@
       gl.uniform1f(locs.time, u.time);
       gl.uniform1f(locs.atmo, u.atmo);
       gl.uniform1f(locs.dreamMix, u.dreamMix);
+      gl.uniform1f(locs.deviceMode, u.deviceMode || 0);
       gl.uniform1f(locs.reachM, LISTENING_REACH_M);
       gl.uniform1f(locs.perfectGlow, u.perfectGlow);
+      gl.uniform1f(locs.playEnergy, u.playEnergy || 0);
+      gl.uniform1f(locs.welcomeBloom, u.welcomeBloom || 0);
 
       dropData.fill(0);
       for (var i = 0; i < Math.min(8, u.drops.length); i++) {
@@ -747,16 +809,58 @@
   }
 
   // ---------------------------------------------------------------------------
-  // 4. Sculptable Spatial Web Audio Engine (Microcosm Grain + Filter + Pitch + Rain)
+  // 4. Gradual-Swell Spatial Audio + Granular Pad + Spatial Ghost-Loop Playback
   // ---------------------------------------------------------------------------
   function createSoundscape() {
     var ctx = null;
     var master = null;
     var grainBus = null;
+    var velvetConvolver = null;
+    var playDryOut = null;
+    var playHallOut = null;
+    var playGrainOut = null;
     var rainGain = null;
     var muted = false;
     var started = false;
     var dropVoices = new Map();
+    var lastSpatialAt = 0;
+
+    // Live-Play Polyphonic Synth State
+    var playVoicePreset = "pad";
+    var playOctave = 0;
+    var playGrainAmt = 0.68;
+    var playSpaceAmt = 0.76;
+    var activeNotes = new Map();
+    var grainClock = 0;
+
+    function buildVelvetImpulseBuffer(audioCtx) {
+      var dur = 3.0;
+      var len = Math.floor(audioCtx.sampleRate * dur);
+      var buf = audioCtx.createBuffer(2, len, audioCtx.sampleRate);
+      var L = buf.getChannelData(0);
+      var R = buf.getChannelData(1);
+      var lpL = 0;
+      var lpR = 0;
+      for (var i = 0; i < len; i++) {
+        var t = i / len;
+        var env = Math.pow(1 - t, 2.75) * (0.35 + 0.65 * Math.min(1, i / (audioCtx.sampleRate * 0.035)));
+        var nL = (Math.random() * 2 - 1) * env;
+        var nR = (Math.random() * 2 - 1) * env;
+        lpL = lpL * 0.62 + nL * 0.38;
+        lpR = lpR * 0.62 + nR * 0.38;
+        L[i] = lpL * 0.52;
+        R[i] = lpR * 0.52;
+      }
+      var taps = [0.019, 0.037, 0.063, 0.094];
+      for (var k = 0; k < taps.length; k++) {
+        var idx = Math.floor(taps[k] * audioCtx.sampleRate);
+        if (idx < len) {
+          L[idx] += (k % 2 === 0 ? 0.22 : -0.16) * (1 - k * 0.18);
+          R[idx] += (k % 2 === 0 ? -0.18 : 0.22) * (1 - k * 0.18);
+        }
+      }
+      return buf;
+    }
 
     function init() {
       if (started) {
@@ -766,44 +870,57 @@
       var AC = window.AudioContext || window.webkitAudioContext;
       if (!AC) return;
       ctx = new AC();
-      master = ctx.createGain();
-      master.gain.setValueAtTime(0.001, ctx.currentTime);
-      master.gain.exponentialRampToValueAtTime(muted ? 0.001 : 0.74, ctx.currentTime + 1.4);
 
-      // Microcosm-inspired multi-tap shimmering granular delay bus
+      master = ctx.createGain();
+      master.gain.setValueAtTime(0.0005, ctx.currentTime);
+      // Gradual 2.4-second master fade-in so entering never startles the ears
+      master.gain.exponentialRampToValueAtTime(muted ? 0.0005 : 0.78, ctx.currentTime + 2.4);
+
       grainBus = ctx.createGain();
       grainBus.gain.value = 0.85;
       var dL = ctx.createDelay(1.5);
       var dR = ctx.createDelay(1.5);
-      dL.delayTime.value = 0.31;
-      dR.delayTime.value = 0.47;
+      dL.delayTime.value = 0.27;
+      dR.delayTime.value = 0.43;
 
-      // Subtle LFO modulating delay grain time for shimmering chorus drift
       var grainLfo = ctx.createOscillator();
-      grainLfo.frequency.value = 0.23;
+      grainLfo.frequency.value = 0.24;
       var grainLfoG = ctx.createGain();
-      grainLfoG.gain.value = 0.012;
+      grainLfoG.gain.value = 0.013;
       grainLfo.connect(grainLfoG);
       grainLfoG.connect(dL.delayTime);
       grainLfo.start();
 
       var fb = ctx.createGain();
-      fb.gain.value = 0.42;
-      var shimmerHP = ctx.createBiquadFilter();
-      shimmerHP.type = "bandpass";
-      shimmerHP.frequency.value = 1350;
-      shimmerHP.Q.value = 0.85;
+      fb.gain.value = 0.44;
+      var shimmerBP = ctx.createBiquadFilter();
+      shimmerBP.type = "bandpass";
+      shimmerBP.frequency.value = 1420;
+      shimmerBP.Q.value = 0.82;
 
       grainBus.connect(dL);
       dL.connect(dR);
-      dR.connect(shimmerHP);
-      shimmerHP.connect(fb);
+      dR.connect(shimmerBP);
+      shimmerBP.connect(fb);
       fb.connect(dL);
-      shimmerHP.connect(master);
+      shimmerBP.connect(master);
+
+      velvetConvolver = ctx.createConvolver();
+      velvetConvolver.buffer = buildVelvetImpulseBuffer(ctx);
+
+      playDryOut = ctx.createGain();
+      playHallOut = ctx.createGain();
+      playGrainOut = ctx.createGain();
+      syncPlayMacros();
+
+      playDryOut.connect(master);
+      velvetConvolver.connect(playHallOut);
+      playHallOut.connect(master);
+      playGrainOut.connect(grainBus);
+      playGrainOut.connect(velvetConvolver);
 
       master.connect(ctx.destination);
 
-      // Optional Rain Version ambient layer
       rainGain = ctx.createGain();
       rainGain.gain.value = 0.0;
       var rLen = ctx.sampleRate * 2;
@@ -830,11 +947,324 @@
       started = true;
     }
 
+    function syncPlayMacros() {
+      if (!ctx || !playDryOut) return;
+      var now = ctx.currentTime;
+      playDryOut.gain.setTargetAtTime(0.46 - playSpaceAmt * 0.16, now, 0.06);
+      playHallOut.gain.setTargetAtTime(0.18 + playSpaceAmt * 0.95, now, 0.06);
+      playGrainOut.gain.setTargetAtTime(0.08 + playGrainAmt * 0.85, now, 0.06);
+    }
+
+    function startLiveNote(voiceKey, degreeIdx, yNorm) {
+      if (!started) init();
+      if (!ctx) return;
+      if (activeNotes.has(voiceKey)) {
+        updateLiveNote(voiceKey, yNorm);
+        return;
+      }
+
+      var deg = RIBBON_DEGREES[clamp(degreeIdx, 0, RIBBON_DEGREES.length - 1)];
+      var baseFreq = deg.freq * Math.pow(2, playOctave);
+      var now = ctx.currentTime;
+      var y = clamp(yNorm === undefined ? 0.58 : yNorm, 0.05, 1.0);
+
+      var filter = ctx.createBiquadFilter();
+      filter.type = "lowpass";
+      var cutoff = 280 + Math.pow(y, 1.45) * 3500;
+      filter.frequency.setValueAtTime(cutoff, now);
+      filter.Q.setValueAtTime(playVoicePreset === "glass" ? 2.6 : 1.35, now);
+
+      var panner = ctx.createStereoPanner ? ctx.createStereoPanner() : null;
+      if (panner) {
+        panner.pan.setValueAtTime(((degreeIdx / 6) - 0.5) * 0.52, now);
+      }
+
+      var env = ctx.createGain();
+      env.gain.setValueAtTime(0.0001, now);
+
+      if (panner) {
+        filter.connect(panner);
+        panner.connect(env);
+      } else {
+        filter.connect(env);
+      }
+      env.connect(playDryOut);
+      env.connect(velvetConvolver);
+      env.connect(playGrainOut);
+
+      var oscs = [];
+      var auxNodes = [];
+
+      if (playVoicePreset === "pad") {
+        [
+          { type: "triangle", mult: 1.0,    gain: 0.20 },
+          { type: "sawtooth", mult: 0.9962, gain: 0.10 },
+          { type: "triangle", mult: 1.0038, gain: 0.12 },
+          { type: "sine",     mult: 0.5,    gain: 0.13 },
+          { type: "sine",     mult: 2.0,    gain: 0.05 * y }
+        ].forEach(function (sp) {
+          var o = ctx.createOscillator();
+          o.type = sp.type;
+          o.frequency.setValueAtTime(baseFreq * sp.mult, now);
+          var g = ctx.createGain();
+          g.gain.setValueAtTime(sp.gain, now);
+          o.connect(g);
+          g.connect(filter);
+          o.start(now);
+          oscs.push(o);
+          auxNodes.push(g);
+        });
+        env.gain.exponentialRampToValueAtTime(0.32, now + 0.28);
+      } else if (playVoicePreset === "glass") {
+        var vib = ctx.createOscillator();
+        vib.frequency.setValueAtTime(4.7, now);
+        var vibG = ctx.createGain();
+        vibG.gain.setValueAtTime(0.01, now);
+        vibG.gain.linearRampToValueAtTime(baseFreq * 0.0075, now + 0.55);
+        vib.connect(vibG);
+        vib.start(now);
+        oscs.push(vib);
+        auxNodes.push(vibG);
+
+        [
+          { type: "sawtooth", mult: 1.0, gain: 0.13 },
+          { type: "sine",     mult: 2.0, gain: 0.14 },
+          { type: "sine",     mult: 3.0, gain: 0.055 }
+        ].forEach(function (sp) {
+          var o = ctx.createOscillator();
+          o.type = sp.type;
+          o.frequency.setValueAtTime(baseFreq * sp.mult, now);
+          vibG.connect(o.frequency);
+          var g = ctx.createGain();
+          g.gain.setValueAtTime(sp.gain, now);
+          o.connect(g);
+          g.connect(filter);
+          o.start(now);
+          oscs.push(o);
+          auxNodes.push(g);
+        });
+        env.gain.exponentialRampToValueAtTime(0.30, now + 0.42);
+      } else {
+        [
+          { type: "triangle", mult: 1.0,   gain: 0.24 },
+          { type: "sine",     mult: 2.0,   gain: 0.12 },
+          { type: "sine",     mult: 2.997, gain: 0.05 }
+        ].forEach(function (sp) {
+          var o = ctx.createOscillator();
+          o.type = sp.type;
+          o.frequency.setValueAtTime(baseFreq * sp.mult, now);
+          var g = ctx.createGain();
+          g.gain.setValueAtTime(sp.gain, now);
+          o.connect(g);
+          g.connect(filter);
+          o.start(now);
+          oscs.push(o);
+          auxNodes.push(g);
+        });
+        env.gain.exponentialRampToValueAtTime(0.38, now + 0.025);
+        env.gain.setTargetAtTime(0.11 + playGrainAmt * 0.10, now + 0.035, 0.26);
+        spawnMicroGrain(baseFreq, y, degreeIdx);
+      }
+
+      activeNotes.set(voiceKey, {
+        degreeIdx: degreeIdx,
+        baseFreq: baseFreq,
+        yNorm: y,
+        filter: filter,
+        panner: panner,
+        env: env,
+        oscs: oscs,
+        auxNodes: auxNodes
+      });
+    }
+
+    function updateLiveNote(voiceKey, yNorm, tiltShimmer) {
+      if (!ctx) return;
+      var v = activeNotes.get(voiceKey);
+      if (!v) return;
+      var y = clamp(yNorm, 0.05, 1.0);
+      v.yNorm = y;
+      var tiltBoost = (tiltShimmer === undefined ? 0.5 : tiltShimmer) - 0.5;
+      var effY = clamp(y + tiltBoost * 0.25, 0.05, 1.0);
+      var cutoff = 260 + Math.pow(effY, 1.45) * 3800;
+      v.filter.frequency.setTargetAtTime(cutoff, ctx.currentTime, 0.045);
+    }
+
+    function stopLiveNote(voiceKey) {
+      if (!ctx) return;
+      var v = activeNotes.get(voiceKey);
+      if (!v) return;
+      activeNotes.delete(voiceKey);
+
+      var now = ctx.currentTime;
+      var rel = playVoicePreset === "glass" ? 1.55 : playVoicePreset === "pad" ? 1.25 : 0.95;
+      try {
+        v.env.gain.cancelScheduledValues(now);
+        v.env.gain.setValueAtTime(Math.max(0.0001, v.env.gain.value), now);
+        v.env.gain.exponentialRampToValueAtTime(0.0001, now + rel);
+      } catch (_) {}
+
+      setTimeout(function () {
+        v.oscs.forEach(function (o) {
+          try { o.stop(); o.disconnect(); } catch (_) {}
+        });
+        v.auxNodes.forEach(function (n) {
+          try { n.disconnect(); } catch (_) {}
+        });
+        try { v.filter.disconnect(); } catch (_) {}
+        if (v.panner) {
+          try { v.panner.disconnect(); } catch (_) {}
+        }
+        try { v.env.disconnect(); } catch (_) {}
+      }, Math.round((rel + 0.12) * 1000));
+    }
+
+    function stopAllLiveNotes() {
+      Array.from(activeNotes.keys()).forEach(stopLiveNote);
+    }
+
+    // Spatialized playback for 3D GPS-anchored Ghost-Loop Sound Fireflies in the trees!
+    function playSpatialGhostNote(degreeIdx, yNorm, preset, gainScale, panVal) {
+      if (!started || !ctx || muted || gainScale < 0.02) return;
+      var deg = RIBBON_DEGREES[clamp(degreeIdx, 0, RIBBON_DEGREES.length - 1)];
+      var freq = deg.freq * 2; // Shimmering upper register so ghost loops float above bass pads
+      var now = ctx.currentTime;
+      var dur = preset === "glass" ? 1.15 : 0.78;
+
+      var o1 = ctx.createOscillator();
+      var o2 = ctx.createOscillator();
+      o1.type = preset === "glass" ? "sine" : "triangle";
+      o2.type = "sine";
+      o1.frequency.setValueAtTime(freq, now);
+      o2.frequency.setValueAtTime(freq * 1.4983, now);
+
+      var lp = ctx.createBiquadFilter();
+      lp.type = "lowpass";
+      lp.frequency.setValueAtTime(520 + clamp(yNorm, 0.1, 1) * 2400, now);
+
+      var g = ctx.createGain();
+      var peak = clamp(gainScale * 0.12, 0.005, 0.14);
+      g.gain.setValueAtTime(0.0001, now);
+      g.gain.linearRampToValueAtTime(peak, now + (preset === "glass" ? 0.22 : 0.035));
+      g.gain.exponentialRampToValueAtTime(0.0001, now + dur);
+
+      var g2 = ctx.createGain();
+      g2.gain.setValueAtTime(0.28, now);
+      o1.connect(lp);
+      o2.connect(g2);
+      g2.connect(lp);
+      lp.connect(g);
+
+      if (ctx.createStereoPanner) {
+        var pan = ctx.createStereoPanner();
+        pan.pan.setValueAtTime(clamp(panVal || 0, -0.92, 0.92), now);
+        g.connect(pan);
+        if (velvetConvolver) pan.connect(velvetConvolver);
+        pan.connect(grainBus);
+        setTimeout(function () {
+          try { o1.disconnect(); o2.disconnect(); g2.disconnect(); lp.disconnect(); g.disconnect(); pan.disconnect(); } catch (_) {}
+        }, Math.round((dur + 0.1) * 1000));
+      } else {
+        if (velvetConvolver) g.connect(velvetConvolver);
+        g.connect(grainBus);
+        setTimeout(function () {
+          try { o1.disconnect(); o2.disconnect(); g2.disconnect(); lp.disconnect(); g.disconnect(); } catch (_) {}
+        }, Math.round((dur + 0.1) * 1000));
+      }
+
+      o1.start(now);
+      o2.start(now);
+      o1.stop(now + dur + 0.04);
+      o2.stop(now + dur + 0.04);
+    }
+
+    // Soft, gradual welcoming breath swell when crossing into an area (never piercing!)
+    function playWelcomeBreath(freqs) {
+      if (!started) init();
+      if (!ctx || muted) return;
+      var now = ctx.currentTime;
+      freqs.forEach(function (f, i) {
+        var o = ctx.createOscillator();
+        o.type = "sine";
+        o.frequency.setValueAtTime(f, now + i * 0.12);
+        var g = ctx.createGain();
+        g.gain.setValueAtTime(0.0001, now + i * 0.12);
+        // Slow 0.45s breath swell in + long 1.7s tail into Velvet Hall
+        g.gain.linearRampToValueAtTime(0.065, now + i * 0.12 + 0.45);
+        g.gain.exponentialRampToValueAtTime(0.0001, now + i * 0.12 + 1.85);
+        o.connect(g);
+        if (velvetConvolver) g.connect(velvetConvolver);
+        g.connect(grainBus);
+        o.start(now + i * 0.12);
+        o.stop(now + i * 0.12 + 1.92);
+      });
+    }
+
+    function spawnMicroGrain(baseFreq, yNorm, degreeIdx) {
+      if (!ctx || muted || playGrainAmt < 0.04) return;
+      var now = ctx.currentTime;
+      var ratios = yNorm > 0.62 ? [1.0, 2.0, 2.0, 1.4983, 3.0] : [1.0, 2.0, 1.4983, 0.5];
+      var mult = ratios[Math.floor(Math.random() * ratios.length)];
+      var freq = clamp(baseFreq * mult, 95, 3600);
+      var dur = 0.11 + Math.random() * 0.13;
+
+      var osc = ctx.createOscillator();
+      osc.type = Math.random() > 0.35 ? "sine" : "triangle";
+      osc.frequency.setValueAtTime(freq * (1 + (Math.random() - 0.5) * 0.005), now);
+
+      var gEnv = ctx.createGain();
+      var peak = (0.035 + playGrainAmt * 0.095) * (0.65 + yNorm * 0.5);
+      gEnv.gain.setValueAtTime(0.0001, now);
+      gEnv.gain.linearRampToValueAtTime(peak, now + dur * 0.42);
+      gEnv.gain.exponentialRampToValueAtTime(0.0001, now + dur);
+
+      if (ctx.createStereoPanner) {
+        var pan = ctx.createStereoPanner();
+        var centerBias = ((degreeIdx || 3) / 6 - 0.5) * 0.35;
+        pan.pan.setValueAtTime(clamp(centerBias + (Math.random() * 2 - 1) * 0.78, -0.95, 0.95), now);
+        osc.connect(gEnv);
+        gEnv.connect(pan);
+        pan.connect(velvetConvolver);
+        pan.connect(grainBus);
+        setTimeout(function () {
+          try { osc.disconnect(); gEnv.disconnect(); pan.disconnect(); } catch (_) {}
+        }, Math.round((dur + 0.08) * 1000));
+      } else {
+        osc.connect(gEnv);
+        gEnv.connect(velvetConvolver);
+        gEnv.connect(grainBus);
+        setTimeout(function () {
+          try { osc.disconnect(); gEnv.disconnect(); } catch (_) {}
+        }, Math.round((dur + 0.08) * 1000));
+      }
+
+      osc.start(now);
+      osc.stop(now + dur + 0.02);
+    }
+
+    function stepGranularCloud(dt, tiltNorm) {
+      if (!started || !ctx || activeNotes.size === 0) return;
+      activeNotes.forEach(function (v, k) {
+        updateLiveNote(k, v.yNorm, tiltNorm);
+      });
+      if (playGrainAmt < 0.05) return;
+      grainClock += dt;
+      var interval = lerp(0.18, 0.042, playGrainAmt);
+      if (grainClock >= interval) {
+        grainClock = 0;
+        var list = Array.from(activeNotes.values());
+        var pick = list[Math.floor(Math.random() * list.length)];
+        if (pick) {
+          spawnMicroGrain(pick.baseFreq, pick.yNorm, pick.degreeIdx);
+        }
+      }
+    }
+
     function createVoiceForDrop(drop) {
       if (!ctx) return null;
       var filter = ctx.createBiquadFilter();
       filter.type = "lowpass";
-      filter.frequency.value = 1400;
+      filter.frequency.value = 320;
       filter.Q.value = 1.2;
 
       var panner = ctx.createStereoPanner ? ctx.createStereoPanner() : null;
@@ -899,7 +1329,7 @@
           o.type = idx < 2 ? "triangle" : "sine";
           o.frequency.value = f * (1 + (idx - 2) * 0.0018);
           var g = ctx.createGain();
-          g.gain.value = idx === 0 ? 0.16 : 0.085;
+          g.gain.value = idx === 0 ? 0.15 : 0.08;
           o.connect(g);
           g.connect(filter);
           o.start();
@@ -925,7 +1355,7 @@
           o.type = "sawtooth";
           o.frequency.value = f * (1 + idx * 0.002);
           var g = ctx.createGain();
-          g.gain.value = 0.08;
+          g.gain.value = 0.075;
           o.connect(g);
           g.connect(formant);
           o.start();
@@ -952,7 +1382,7 @@
           vibG.connect(o.frequency);
           vib.start();
           var g = ctx.createGain();
-          g.gain.value = idx === 0 ? 0.095 : 0.035;
+          g.gain.value = idx === 0 ? 0.09 : 0.035;
           o.connect(g);
           g.connect(body);
           o.start();
@@ -988,7 +1418,6 @@
         });
       }
 
-      // Shimmering high octave grain harmonic oscillator controlled by params.granular
       var shimmerOsc = ctx.createOscillator();
       shimmerOsc.type = "sine";
       var shimBase = (baseFreqs[0] || 293.66) * 2;
@@ -1008,7 +1437,8 @@
         baseFreqs: baseFreqs,
         shimmerOsc: shimmerOsc,
         shimBase: shimBase,
-        shimmerGain: shimmerGain
+        shimmerGain: shimmerGain,
+        entrySwell: 0.0
       };
     }
 
@@ -1050,26 +1480,34 @@
       freqs.forEach(function (f, i) {
         var o = ctx.createOscillator();
         o.type = "sine";
-        o.frequency.setValueAtTime(f, now + i * 0.055);
+        o.frequency.setValueAtTime(f, now + i * 0.06);
         var g = ctx.createGain();
-        g.gain.setValueAtTime(0.0001, now + i * 0.055);
-        g.gain.exponentialRampToValueAtTime(0.11, now + i * 0.055 + 0.03);
-        g.gain.exponentialRampToValueAtTime(0.0001, now + i * 0.055 + (durSec || 0.85));
+        g.gain.setValueAtTime(0.0001, now + i * 0.06);
+        g.gain.exponentialRampToValueAtTime(0.085, now + i * 0.06 + 0.06);
+        g.gain.exponentialRampToValueAtTime(0.0001, now + i * 0.06 + (durSec || 1.0));
         o.connect(g);
+        if (velvetConvolver) g.connect(velvetConvolver);
         g.connect(master);
-        o.start(now + i * 0.055);
-        o.stop(now + i * 0.055 + (durSec || 0.85) + 0.05);
+        o.start(now + i * 0.06);
+        o.stop(now + i * 0.06 + (durSec || 1.0) + 0.05);
       });
     }
 
     function updateSpatial(dropsWithMetrics, stoneHush, isRain, isDusk) {
       if (!started || !ctx) return;
       var now = ctx.currentTime;
+      var perfNow = performance.now();
+      var dt = lastSpatialAt > 0 ? clamp((perfNow - lastSpatialAt) * 0.001, 0.005, 0.1) : 0.016;
+      lastSpatialAt = perfNow;
+
       var activeKeys = new Set();
 
       if (rainGain) {
-        rainGain.gain.setTargetAtTime(isRain ? 0.16 : 0.0001, now, 0.35);
+        rainGain.gain.setTargetAtTime(isRain ? 0.16 : 0.0001, now, 0.45);
       }
+
+      // Gentle 2 dB conversational ducking of stems while the musician is actively chiming in live!
+      var playDuck = activeNotes.size > 0 ? 0.80 : 1.0;
 
       for (var i = 0; i < dropsWithMetrics.length; i++) {
         var m = dropsWithMetrics[i];
@@ -1079,26 +1517,35 @@
         var v = getVoice(d);
         if (!v) continue;
 
+        // 2.8-second gradual temporal swell whenever stepping into a ring so audio NEVER jumps abruptly!
+        if (m.gain > 0.005) {
+          v.entrySwell = Math.min(1.0, v.entrySwell + dt / 2.8);
+        } else {
+          v.entrySwell = Math.max(0.0, v.entrySwell - dt / 1.5);
+        }
+
         applyDropParams(d);
         var p = d.params || { granular: 40, warmth: 68, pitchIdx: 3 };
         var hush = d.stem === "stone" ? 1.0 : (1.0 - stoneHush * 0.65);
-        var targetGain = clamp(m.gain * hush * 0.44, 0, 0.50);
-        v.gain.gain.setTargetAtTime(targetGain, now, 0.12);
+        var smoothSwell = v.entrySwell * v.entrySwell * (3 - 2 * v.entrySwell);
+        var targetGain = clamp(m.gain * smoothSwell * hush * playDuck * 0.40, 0, 0.46);
+        v.gain.gain.setTargetAtTime(targetGain, now, 0.28);
 
         if (v.panner) {
-          v.panner.pan.setTargetAtTime(clamp(m.pan || 0, -0.92, 0.92), now, 0.12);
+          v.panner.pan.setTargetAtTime(clamp(m.pan || 0, -0.92, 0.92), now, 0.15);
         }
 
         var warmNorm = clamp(p.warmth / 100, 0, 1);
         var duskFactor = isDusk ? 0.78 : 1.0;
-        var cutoff = (240 + warmNorm * 3800) * (0.35 + 0.65 * clamp(m.gain, 0, 1)) * duskFactor;
-        v.filter.frequency.setTargetAtTime(clamp(cutoff, 180, 6200), now, 0.12);
+        var presence = 0.25 + 0.75 * clamp(m.gain * smoothSwell, 0, 1);
+        var cutoff = (230 + warmNorm * 3800) * presence * duskFactor;
+        v.filter.frequency.setTargetAtTime(clamp(cutoff, 175, 6200), now, 0.26);
       }
 
-      // Silence drops from inactive regions smoothly
       dropVoices.forEach(function (v, k) {
         if (!activeKeys.has(k)) {
-          v.gain.gain.setTargetAtTime(0.0, now, 0.15);
+          v.entrySwell = 0;
+          v.gain.gain.setTargetAtTime(0.0, now, 0.32);
         }
       });
     }
@@ -1107,7 +1554,7 @@
       muted = m;
       if (!started && !muted) init();
       if (ctx && master) {
-        master.gain.setTargetAtTime(muted ? 0.0001 : 0.74, ctx.currentTime, 0.16);
+        master.gain.setTargetAtTime(muted ? 0.0001 : 0.78, ctx.currentTime, 0.2);
       }
     }
 
@@ -1116,18 +1563,41 @@
       updateSpatial: updateSpatial,
       applyDropParams: applyDropParams,
       playChime: playChime,
+      playWelcomeBreath: playWelcomeBreath,
+      playSpatialGhostNote: playSpatialGhostNote,
       setMuted: setMuted,
-      isMuted: function () { return muted; }
+      isMuted: function () { return muted; },
+      startLiveNote: startLiveNote,
+      updateLiveNote: updateLiveNote,
+      stopLiveNote: stopLiveNote,
+      stopAllLiveNotes: stopAllLiveNotes,
+      stepGranularCloud: stepGranularCloud,
+      getActiveNoteCount: function () { return activeNotes.size; },
+      setVoicePreset: function (preset) { playVoicePreset = preset; },
+      getVoicePreset: function () { return playVoicePreset; },
+      cycleOctave: function () {
+        playOctave = playOctave === 0 ? 1 : playOctave === 1 ? -1 : 0;
+        return playOctave;
+      },
+      setGrainAmount: function (norm) {
+        playGrainAmt = clamp(norm, 0, 1);
+        syncPlayMacros();
+      },
+      setSpaceAmount: function (norm) {
+        playSpaceAmt = clamp(norm, 0, 1);
+        syncPlayMacros();
+      }
     };
   }
 
   // ---------------------------------------------------------------------------
-  // 5. Persistent Walker State, Multi-Region Clouds & Overworld Controller
+  // 5. Persistent Musician State, Multi-Park Cloud Registry & Lens State
   // ---------------------------------------------------------------------------
   var stage = document.getElementById("world-stage");
   var glCanvas = document.getElementById("alchemy-canvas");
   var uiCanvas = document.getElementById("whisper-canvas");
   var uiCtx = uiCanvas.getContext("2d");
+  var deviceBezelEl = document.getElementById("device-bezel");
 
   var earth = createEarthCompositor();
   var overworldGl = createOverworldRenderer(glCanvas);
@@ -1136,22 +1606,28 @@
   function loadRegions() {
     var base = [
       buildGuthrieRegion(),
-      buildAroundCenterRegion("river", "Riverbend Fog Archive", "OKC River · Dusk Loops", 35.4588, -97.5295)
+      buildAroundCenterRegion("river", "Riverbend Fog Archive", "OKC River · Dusk Loops", 35.4588, -97.5295),
+      buildAroundCenterRegion("overlook", "Redbud Overlook · Trailhead", "Traveler Drop · Pine & Glass", 35.7342, -97.4812)
     ];
     try {
       var raw = localStorage.getItem(STORAGE_KEY);
       if (raw) {
         var parsed = JSON.parse(raw);
         if (parsed && Array.isArray(parsed.regions) && parsed.regions.length >= 2) {
+          parsed.regions.forEach(function (r) {
+            if (!Array.isArray(r.ghostLoops)) {
+              r.ghostLoops = [makeSeededGhostLoop(r.originLat, r.originLon, "Kellen")];
+            }
+          });
           return {
-            walkerName: parsed.walkerName || "Walker 01",
+            walkerName: parsed.walkerName || "Listener",
             regions: parsed.regions,
             activeRegionId: parsed.activeRegionId || "guthrie"
           };
         }
       }
     } catch (_) {}
-    return { walkerName: "Walker 01", regions: base, activeRegionId: "guthrie" };
+    return { walkerName: "Listener", regions: base, activeRegionId: "guthrie" };
   }
 
   var persisted = loadRegions();
@@ -1181,30 +1657,33 @@
     lon: initialReg.originLon,
     targetLat: null,
     targetLon: null,
-    pendingEncounterDrop: null,
-    heading: 0,
-    stridePhase: 0,
-    isMoving: false,
+    pendingModulateDrop: null,
     footprints: []
   };
 
   var viewCam = {
-    distM: 76,
-    targetDistM: 76,
-    yaw: 0.22,
+    distM: 72,
+    targetDistM: 72,
+    yaw: (224 * Math.PI) / 180,
     vYaw: 0,
-    cyRatio: 0.60,
-    targetCyRatio: 0.60
+    cyRatio: 0.58,
+    targetCyRatio: 0.58
   };
 
   var state = {
     entered: false,
-    walkerName: persisted.walkerName || "Walker 01",
-    bootChoice: "guthrie",
+    walkerName: persisted.walkerName || "Listener",
+    bootChoice: isMobile ? "my-gps" : "guthrie",
+    activeLens: "horizon",
+    playDeckOpen: false,
+    playLatch: false,
     region: initialReg,
+    pendingArrivalRegion: null,
     gpsLive: false,
+    gpsAnchoredRealFix: false,
     gpsWatchId: null,
-    atmoMode: "twilight", // "twilight" | "dusk" | "rain" | "herbarium"
+    opticalMode: "ar",
+    atmoMode: "twilight",
     atmoNum: 0,
     atmoCurrent: 0,
     dreamMix: 0.82,
@@ -1213,7 +1692,24 @@
     vh: window.innerHeight,
     dpr: Math.min(window.devicePixelRatio || 1, 2),
     projectedHitBoxes: [],
-    keys: {}
+    liveRipples: [],
+    playEnergy: 0,
+    // Welcoming Area-Entry Ceremony State
+    welcomeVisible: false,
+    welcomeHideAt: 0,
+    welcomeBloom: 0,
+    welcomeHue: [100, 203, 176],
+    welcomeTargetDrop: null,
+    welcomeActionKind: "weave",
+    insideDropSet: new Set(),
+    lastDropWelcomeAt: new Map(),
+    inPerfectSpot: false,
+    // 6-Second GPS-Anchored Ghost-Loop Weaver State
+    weaveMode: "idle", // "idle" | "armed" | "recording"
+    weaveStartAt: 0,
+    weaveNotes: [],
+    ghostClockSec: 0,
+    projectedGhostLoops: []
   };
 
   function handleResize() {
@@ -1223,15 +1719,14 @@
     if (overworldGl) overworldGl.resize(state.vw, state.vh, state.dpr);
     uiCanvas.width = Math.max(1, Math.round(state.vw * state.dpr));
     uiCanvas.height = Math.max(1, Math.round(state.vh * state.dpr));
+    syncRibbonCanvasSize();
   }
   window.addEventListener("resize", handleResize, { passive: true });
-  handleResize();
 
-  // Exact 3D Overworld Camera Projection & Inverse Ground Ray
   function getCameraParams() {
     var focal = Math.min(state.vw, state.vh) * 0.96;
     var cy0 = state.vh * viewCam.cyRatio;
-    var pitch = lerp(0.58, 1.28, clamp((viewCam.distM - 135) / 195, 0, 1));
+    var pitch = lerp(0.62, 1.30, clamp((viewCam.distM - 125) / 185, 0, 1));
     return {
       cx: state.vw * 0.5,
       cy0: cy0,
@@ -1286,9 +1781,17 @@
   }
 
   // ---------------------------------------------------------------------------
-  // 6. DOM References, Boot Pass Login, Sheets & First-Person Instrument Bridge
+  // 6. DOM References, Traveler Park Notification & Welcoming Ceremony
   // ---------------------------------------------------------------------------
+  var arrivalBanner = document.getElementById("park-arrival-banner");
+  var arrivalTapBtn = document.getElementById("park-arrival-tap");
+  var arrivalEyebrow = document.getElementById("arrival-eyebrow");
+  var arrivalTitle = document.getElementById("arrival-title");
+  var arrivalSub = document.getElementById("arrival-sub");
+  var arrivalDismissBtn = document.getElementById("park-arrival-dismiss");
+
   var thresholdEl = document.getElementById("threshold");
+  var bootSensorModeEl = document.getElementById("boot-sensor-mode");
   var loginHandleInput = document.getElementById("login-handle");
   var presetIsraelBtn = document.getElementById("preset-israel");
   var presetKellenBtn = document.getElementById("preset-kellen");
@@ -1298,33 +1801,62 @@
 
   var regionPickerBtn = document.getElementById("region-picker-btn");
   var activeRegionLabel = document.getElementById("active-region-label");
+  var triadCrestBtn = document.getElementById("triad-crest");
+  var triadGems = [
+    document.getElementById("triad-gem-0"),
+    document.getElementById("triad-gem-1"),
+    document.getElementById("triad-gem-2")
+  ];
+  var triadLabelEl = document.getElementById("triad-label");
+
   var gpsModeBtn = document.getElementById("gps-mode-btn");
   var gpsModeLabel = document.getElementById("gps-mode-label");
-  var compassResetBtn = document.getElementById("compass-reset-btn");
-  var compassNeedleEl = document.getElementById("overworld-compass-needle");
   var soundToggle = document.getElementById("sound-toggle");
   var soundIconOn = document.getElementById("sound-icon-on");
   var soundIconOff = document.getElementById("sound-icon-off");
+  var desktopKeyHint = document.getElementById("desktop-key-hint");
 
-  var proxBanner = document.getElementById("proximity-banner");
-  var proxEyebrow = document.getElementById("prox-eyebrow");
-  var proxTitle = document.getElementById("prox-title");
-  var proxActionBtn = document.getElementById("prox-action-btn");
+  // Welcoming Area-Entry Ceremony DOM
+  var welcomeCard = document.getElementById("area-welcome-card");
+  var welcomeEyebrow = document.getElementById("welcome-eyebrow");
+  var welcomeTitle = document.getElementById("welcome-title");
+  var welcomeLine = document.getElementById("welcome-line");
+  var welcomeDepthFill = document.getElementById("welcome-depth-fill");
+  var welcomeActivityBtn = document.getElementById("welcome-activity-btn");
 
-  var dockRoamBtn = document.getElementById("dock-roam-btn");
-  var dockDivinerBtn = document.getElementById("dock-diviner-btn");
-  var dockPlantBtn = document.getElementById("dock-plant-btn");
-  var dockSatchelBtn = document.getElementById("dock-satchel-btn");
-  var satchelBadge = document.getElementById("satchel-count-badge");
+  // 5-Tab Musician's Dock
+  var tabHorizonBtn = document.getElementById("tab-horizon-btn");
+  var tabGroundBtn = document.getElementById("tab-ground-btn");
+  var tabPlayBtn = document.getElementById("tab-play-btn");
+  var tabDropBtn = document.getElementById("tab-drop-btn");
+  var tabEchoesBtn = document.getElementById("tab-echoes-btn");
 
+  // Live-Play Granular Pad Deck & Ghost-Loop Weaver DOM
+  var livePlayDeck = document.getElementById("live-play-deck");
+  var playScaleLabel = document.getElementById("play-scale-label");
+  var voiceBtns = Array.prototype.slice.call(document.querySelectorAll(".voice-btn"));
+  var playOctBtn = document.getElementById("play-oct-btn");
+  var playLatchBtn = document.getElementById("play-latch-btn");
+  var playWeaveBtn = document.getElementById("play-weave-btn");
+  var weaveProgressBar = document.getElementById("weave-progress-bar");
+  var playGrainSlider = document.getElementById("play-grain-slider");
+  var playGrainVal = document.getElementById("play-grain-val");
+  var playSpaceSlider = document.getElementById("play-space-slider");
+  var playSpaceVal = document.getElementById("play-space-val");
+  var harmonicRibbon = document.getElementById("harmonic-ribbon");
+  var ribbonCtx = harmonicRibbon ? harmonicRibbon.getContext("2d") : null;
+
+  // Region & Atmosphere Sheet DOM
   var regionSheet = document.getElementById("region-sheet");
   var closeRegionSheetBtn = document.getElementById("close-region-sheet");
   var regionListEl = document.getElementById("region-list");
+  var simulateParkArrivalBtn = document.getElementById("simulate-park-arrival-btn");
   var newRegionNameInput = document.getElementById("new-region-name");
   var createRegionBtn = document.getElementById("create-region-btn");
   var atmoBtns = Array.prototype.slice.call(document.querySelectorAll(".atmo-btn"));
   var weatherReadout = document.getElementById("weather-readout");
 
+  // + Drop Sheet DOM
   var plantSheet = document.getElementById("plant-sheet");
   var closePlantSheetBtn = document.getElementById("close-plant-sheet");
   var plantCoordPreview = document.getElementById("plant-coord-preview");
@@ -1337,35 +1869,435 @@
   var plantInnerVal = document.getElementById("plant-inner-val");
   var confirmPlantBtn = document.getElementById("confirm-plant-btn");
 
-  var satchelSheet = document.getElementById("satchel-sheet");
-  var closeSatchelSheetBtn = document.getElementById("close-satchel-sheet");
-  var satchelWalkerName = document.getElementById("satchel-walker-name");
-  var satchelRegionHeading = document.getElementById("satchel-region-heading");
-  var breadcrumbStatus = document.getElementById("breadcrumb-status");
-  var nearbyRelicList = document.getElementById("nearby-relic-list");
+  // Echoes Sheet DOM
+  var echoesSheet = document.getElementById("echoes-sheet");
+  var closeEchoesSheetBtn = document.getElementById("close-echoes-sheet");
+  var echoesWalkerName = document.getElementById("echoes-walker-name");
+  var echoesRegionHeading = document.getElementById("echoes-region-heading");
+  var nearbySignalList = document.getElementById("nearby-signal-list");
   var dreamSlider = document.getElementById("dream-blend");
   var dreamReadout = document.getElementById("dream-readout");
-  var openQrFromSatchel = document.getElementById("open-qr-from-satchel");
+  var openQrFromEchoes = document.getElementById("open-qr-from-echoes");
   var zoomArchiveBtn = document.getElementById("zoom-archive-btn");
   var switchPassBtn = document.getElementById("switch-pass-btn");
 
+  // QR Invite Modal DOM
   var qrModal = document.getElementById("qr-modal");
   var closeQrModalBtn = document.getElementById("close-qr-modal");
   var qrJumpBeaconBtn = document.getElementById("qr-jump-beacon-btn");
 
+  // Platform-specific boot defaults
   loginHandleInput.value = state.walkerName;
+  if (bootSensorModeEl) {
+    bootSensorModeEl.textContent = isMobile ? "GPS + MOTION NATIVE" : "ARROWS / WASD + MOUSE";
+  }
+  if (desktopKeyHint) {
+    desktopKeyHint.hidden = isMobile;
+  }
+  bootRegBtns.forEach(function (btn) {
+    var rId = btn.getAttribute("data-region");
+    btn.setAttribute("aria-pressed", rId === state.bootChoice ? "true" : "false");
+  });
+
+  function gentleHaptic(pattern) {
+    if (!state.entered) return;
+    try {
+      if (navigator.userActivation && !navigator.userActivation.hasBeenActive) return;
+      if (navigator.vibrate) navigator.vibrate(pattern);
+    } catch (_) {}
+  }
+
+  // --- Traveler Park-Discovery Push Notification (#park-arrival-banner) ---
+  function showParkArrivalNotification(opts) {
+    if (!arrivalBanner) return;
+    state.pendingArrivalRegion = opts.region || null;
+    if (arrivalEyebrow) arrivalEyebrow.textContent = opts.eyebrow || "THE SECRET CLOUD · SOUNDSCAPE NEARBY";
+    if (arrivalTitle) arrivalTitle.textContent = opts.title || "Guthrie · Mineral Wells Park";
+    if (arrivalSub) arrivalSub.textContent = opts.sub || "Tap here to enter the soundscape & listen as you walk";
+    arrivalBanner.hidden = false;
+    window.requestAnimationFrame(function () {
+      arrivalBanner.classList.add("is-shown");
+    });
+    gentleHaptic([14, 45, 20]);
+  }
+
+  function hideParkArrivalNotification() {
+    if (!arrivalBanner) return;
+    arrivalBanner.classList.remove("is-shown");
+    setTimeout(function () {
+      if (!arrivalBanner.classList.contains("is-shown")) {
+        arrivalBanner.hidden = true;
+      }
+    }, 460);
+  }
+
+  function syncBootArrivalBanner() {
+    if (state.entered) return;
+    if (state.bootChoice === "my-gps") {
+      showParkArrivalNotification({
+        eyebrow: "THE SECRET CLOUD · SOUNDSCAPE NEARBY",
+        title: "Park Soundscape Where You Stand",
+        sub: "Tap here to enter the soundscape with live GPS & Motion"
+      });
+    } else if (state.bootChoice === "river") {
+      showParkArrivalNotification({
+        region: findRegion("river"),
+        eyebrow: "THE SECRET CLOUD · SOUNDSCAPE DETECTED",
+        title: "Riverbend Fog Archive · Dusk Drops",
+        sub: "Tap here to enter this park's soundscape"
+      });
+    } else {
+      showParkArrivalNotification({
+        region: findRegion("guthrie"),
+        eyebrow: "THE SECRET CLOUD · SOUNDSCAPE DETECTED",
+        title: "Guthrie · Mineral Wells Park",
+        sub: "Tap here to enter the soundscape & explore the trees"
+      });
+    }
+  }
+
+  // Slide in the Traveler Park-Discovery Notification gently on arrival
+  setTimeout(syncBootArrivalBanner, 420);
+
+  if (arrivalDismissBtn) {
+    arrivalDismissBtn.addEventListener("click", function (e) {
+      e.stopPropagation();
+      hideParkArrivalNotification();
+    });
+  }
+
+  if (arrivalTapBtn) {
+    arrivalTapBtn.addEventListener("click", function () {
+      hideParkArrivalNotification();
+      if (!state.entered) {
+        if (state.pendingArrivalRegion) {
+          state.bootChoice = state.pendingArrivalRegion.id;
+        }
+        enterBtn.click();
+        return;
+      }
+      if (state.pendingArrivalRegion) {
+        sound.init();
+        activateRegion(state.pendingArrivalRegion, true);
+        triggerParkArrivalWelcome(state.pendingArrivalRegion);
+      }
+    });
+  }
+
+  if (simulateParkArrivalBtn) {
+    simulateParkArrivalBtn.addEventListener("click", function () {
+      closeAllSheets();
+      syncDockButtons();
+      // Pick another park cloud to simulate pulling up to a new park on a road trip!
+      var candidates = regions.filter(function (r) { return r.id !== state.region.id; });
+      var nextPark = candidates.length ? candidates[Math.floor(Math.random() * candidates.length)] : regions[0];
+      showParkArrivalNotification({
+        region: nextPark,
+        eyebrow: "PARK ARRIVAL · SOUNDSCAPE DETECTED",
+        title: nextPark.name,
+        sub: "Tap here to enter this park's soundscape (" + nextPark.drops.length + " spatial stems)"
+      });
+    });
+  }
+
+  // --- Welcoming Area-Entry Visual & Audio Ceremony (#area-welcome-card) ---
+  function hideWelcomeCard() {
+    state.welcomeVisible = false;
+    if (welcomeCard) welcomeCard.classList.remove("is-visible");
+    if (deviceBezelEl) deviceBezelEl.classList.remove("is-welcoming");
+  }
+
+  function triggerWelcomeCeremony(opts) {
+    if (!welcomeCard) return;
+    state.welcomeVisible = true;
+    state.welcomeHideAt = performance.now() + (opts.durationMs || 5600);
+    state.welcomeBloom = 1.0;
+    state.welcomeHue = opts.hue || [100, 203, 176];
+    state.welcomeTargetDrop = opts.drop || null;
+    state.welcomeActionKind = opts.actionKind || "weave";
+
+    if (welcomeEyebrow) welcomeEyebrow.textContent = opts.eyebrow;
+    if (welcomeTitle) welcomeTitle.textContent = opts.title;
+    if (welcomeLine) welcomeLine.textContent = opts.line;
+    if (welcomeDepthFill) welcomeDepthFill.style.width = Math.round(clamp(opts.depthPct || 22, 12, 100)) + "%";
+    if (welcomeActivityBtn) welcomeActivityBtn.innerHTML = opts.actionLabel || "&#9834; Chime In &amp; Weave Loop";
+
+    welcomeCard.classList.add("is-visible");
+    if (deviceBezelEl) deviceBezelEl.classList.add("is-welcoming");
+    gentleHaptic([16, 40, 24]);
+  }
+
+  function triggerParkArrivalWelcome(reg) {
+    sound.playWelcomeBreath([146.83, 220.0, 293.66, 369.99]);
+    triggerWelcomeCeremony({
+      eyebrow: "WELCOME TO THE SOUNDSCAPE · GRADUAL SWELL",
+      title: reg.name,
+      line: "Walk toward the glowing stems in the trees. Volume rises gently as you step inside each area.",
+      depthPct: 26,
+      hue: [100, 203, 176],
+      actionKind: "triad",
+      actionLabel: "&#10022; Point to First Stem",
+      durationMs: 5800
+    });
+  }
+
+  function triggerDropEntryWelcome(drop, distM) {
+    var innerM = drop.innerM || 12;
+    var outerM = Math.max(innerM + 2, drop.outerM || 48);
+    var depthPct = (1 - clamp((distM - innerM) / Math.max(1, outerM - innerM), 0, 1)) * 88 + 12;
+
+    if (drop.kind === "easter-egg") {
+      sound.playWelcomeBreath([293.66, 440.0, 554.37]);
+      triggerWelcomeCeremony({
+        drop: drop,
+        eyebrow: "QUIET STONE SANCTUARY · WIDE MUSIC HUSHING",
+        title: drop.title,
+        line: drop.line || "The surrounding stems hush here so a quiet word in the ground can speak.",
+        depthPct: depthPct,
+        hue: drop.hue || [232, 126, 88],
+        actionKind: "stones",
+        actionLabel: "&#9672; Read &amp; Leave Stone",
+        durationMs: 6200
+      });
+    } else if (drop.kind === "show") {
+      sound.playWelcomeBreath([293.66, 369.99, 554.37]);
+      triggerWelcomeCeremony({
+        drop: drop,
+        eyebrow: "SECRET SHOW RADIUS · YOU STEPPED INSIDE",
+        title: drop.title,
+        line: "You are standing inside the show invite circle. Unlock tonight's live set tape for your Echoes.",
+        depthPct: depthPct,
+        hue: drop.hue || [226, 88, 62],
+        actionKind: "show",
+        actionLabel: "&#10022; Unlock Live Set Tape",
+        durationMs: 6000
+      });
+    } else {
+      sound.playWelcomeBreath([146.83, 220.0, 369.99]);
+      triggerWelcomeCeremony({
+        drop: drop,
+        eyebrow: "ENTERING SOUND AREA · GRADUAL SWELL",
+        title: drop.title,
+        line: "The stem opens gradually as your GPS walks deeper. Follow your ears or weave a melody here.",
+        depthPct: depthPct,
+        hue: drop.hue || [100, 203, 176],
+        actionKind: "weave",
+        actionLabel: "&#9834; Chime In &amp; Weave Loop",
+        durationMs: 5400
+      });
+    }
+  }
+
+  function triggerPerfectSpotWelcome() {
+    sound.playWelcomeBreath([146.83, 220.0, 277.18, 369.99, 440.0]);
+    triggerWelcomeCeremony({
+      eyebrow: "\u2726 THE PERFECT SPOT · STEREO CONVERGENCE \u2726",
+      title: "The Full Mix Lines Up Here",
+      line: "All spatial stems are balanced around you like standing inside a record. A Quiet Stone off the path has unveiled.",
+      depthPct: 100,
+      hue: [235, 182, 91],
+      actionKind: "weave",
+      actionLabel: "&#9834; Weave Into Full Mix",
+      durationMs: 6500
+    });
+  }
+
+  if (welcomeActivityBtn) {
+    welcomeActivityBtn.addEventListener("click", function () {
+      var kind = state.welcomeActionKind;
+      var target = state.welcomeTargetDrop;
+      hideWelcomeCard();
+      sound.init();
+
+      if (kind === "stones" && target && fpInstrument) {
+        fpInstrument.openModulator(target, "stones");
+      } else if (kind === "show" && target && fpInstrument) {
+        fpInstrument.openModulator(target, "sculpt");
+      } else if (kind === "triad") {
+        guideNextTriadStep();
+      } else {
+        setPlayDeckOpen(true);
+        armGhostLoopWeaver();
+      }
+    });
+  }
+
+  // --- 3-Petal Harmonic Triad Gathering Activity (#triad-crest) ---
+  function getTriadStems(reg) {
+    var stems = reg.drops.filter(function (d) { return d.kind === "stem"; });
+    if (stems.length >= 3) return stems.slice(0, 3);
+    return reg.drops.slice(0, 3);
+  }
+
+  function computePerfectSpotCenter(reg) {
+    var stems = getTriadStems(reg);
+    if (!stems.length) return { lat: reg.originLat, lon: reg.originLon };
+    var sLat = 0;
+    var sLon = 0;
+    for (var i = 0; i < stems.length; i++) {
+      sLat += stems[i].lat;
+      sLon += stems[i].lon;
+    }
+    return { lat: sLat / stems.length, lon: sLon / stems.length };
+  }
+
+  function syncTriadCrestUi() {
+    var stems = getTriadStems(state.region);
+    var litCount = 0;
+    for (var i = 0; i < 3; i++) {
+      var lit = Boolean(stems[i] && stems[i].heard);
+      if (lit) litCount++;
+      if (triadGems[i]) triadGems[i].classList.toggle("is-lit", lit);
+    }
+    if (triadCrestBtn) {
+      triadCrestBtn.classList.toggle("is-complete", litCount >= 3);
+    }
+    if (triadLabelEl) {
+      triadLabelEl.textContent = state.inPerfectSpot ? "Aligned" : litCount >= 3 ? "Perfect Spot" : "Triad";
+    }
+  }
+
+  function guideNextTriadStep() {
+    if (!fpInstrument) return;
+    sound.init();
+    var stems = getTriadStems(state.region);
+    var nextUnheard = null;
+    for (var i = 0; i < stems.length; i++) {
+      if (!stems[i].heard) {
+        nextUnheard = stems[i];
+        break;
+      }
+    }
+
+    if (nextUnheard) {
+      fpInstrument.pointTowardDrop(nextUnheard, true);
+      viewCam.yaw = fpInstrument.getHeading();
+      if (!state.gpsLive) {
+        walker.targetLat = nextUnheard.lat;
+        walker.targetLon = nextUnheard.lon;
+        walker.pendingModulateDrop = null;
+      }
+      return;
+    }
+
+    // All 3 stems awakened! Guide the walker to The Perfect Spot (or to the unveiled Quiet Stone!)
+    if (!state.inPerfectSpot) {
+      var center = computePerfectSpotCenter(state.region);
+      var bRad = bearingRad(walker.lat, walker.lon, center.lat, center.lon);
+      fpInstrument.setHeading(bRad);
+      viewCam.yaw = bRad;
+      if (!state.gpsLive) {
+        walker.targetLat = center.lat;
+        walker.targetLon = center.lon;
+        walker.pendingModulateDrop = null;
+      }
+      triggerWelcomeCeremony({
+        eyebrow: "TRIAD AWAKENED · CONVERGENCE GUIDE",
+        title: "Step Into The Perfect Spot",
+        line: "Follow the golden bearing where all three stem rings overlap in stereo.",
+        depthPct: 75,
+        hue: [235, 182, 91],
+        actionKind: "weave",
+        actionLabel: "&#9834; Open Granular Pad",
+        durationMs: 4400
+      });
+    } else {
+      var stone = null;
+      for (var k = 0; k < state.region.drops.length; k++) {
+        if (state.region.drops[k].kind === "easter-egg") stone = state.region.drops[k];
+      }
+      if (stone) {
+        fpInstrument.pointTowardDrop(stone, true);
+        viewCam.yaw = fpInstrument.getHeading();
+        if (!state.gpsLive) {
+          walker.targetLat = stone.lat;
+          walker.targetLon = stone.lon;
+          walker.pendingModulateDrop = null;
+        }
+      }
+    }
+  }
+
+  if (triadCrestBtn) {
+    triadCrestBtn.addEventListener("click", guideNextTriadStep);
+  }
+
+  var lastFootprintAt = 0;
+  function recordFootstep(lat, lon) {
+    var now = performance.now();
+    if (now - lastFootprintAt > 280) {
+      lastFootprintAt = now;
+      walker.footprints.unshift({ lat: lat, lon: lon, born: now });
+      if (walker.footprints.length > 18) walker.footprints.length = 18;
+    }
+  }
+
+  // Evaluate area-entry crossings in real time as GPS or footsteps move the user
+  function evaluateAreaEntryTransitions(metrics) {
+    if (!state.entered || !fpInstrument || !fpInstrument.isLocked()) return;
+    var now = performance.now();
+    var list = metrics && metrics.projected ? metrics.projected : [];
+
+    for (var i = 0; i < list.length; i++) {
+      var item = list[i];
+      var d = item.ref;
+      var key = d.id || d.label;
+      var outerM = d.outerM || 46;
+      var isInside = item.distM <= outerM * 0.96;
+      var wasInside = state.insideDropSet.has(key);
+
+      if (isInside && !wasInside) {
+        state.insideDropSet.add(key);
+        var lastAt = state.lastDropWelcomeAt.get(key) || -99999;
+        if (now - lastAt > 14000 && !isDropVeiled(d, state.region)) {
+          state.lastDropWelcomeAt.set(key, now);
+          triggerDropEntryWelcome(d, item.distM);
+        }
+      } else if (!isInside && wasInside && item.distM > outerM * 1.08) {
+        // Hysteresis buffer prevents boundary flicker when standing right on a ring edge
+        state.insideDropSet.delete(key);
+      }
+
+      // Update live depth bar if this is the active welcome drop
+      if (state.welcomeVisible && state.welcomeTargetDrop === d && welcomeDepthFill) {
+        var innerM = d.innerM || 12;
+        var depthPct = (1 - clamp((item.distM - innerM) / Math.max(1, outerM - innerM), 0, 1)) * 88 + 12;
+        welcomeDepthFill.style.width = Math.round(depthPct) + "%";
+      }
+    }
+
+    var nowPerfect = Boolean(metrics && metrics.perfectSpot);
+    if (nowPerfect && !state.inPerfectSpot) {
+      state.inPerfectSpot = true;
+      triggerPerfectSpotWelcome();
+    } else if (!nowPerfect && state.inPerfectSpot && (!metrics || metrics.stemOverlap < 0.95)) {
+      state.inPerfectSpot = false;
+    }
+
+    syncTriadCrestUi();
+  }
 
   var fpInstrument = window.createFirstPersonInstrument
     ? window.createFirstPersonInstrument({
         getPosition: function () {
           return { lat: walker.lat, lon: walker.lon };
         },
-        setPosition: function (lat, lon) {
+        setPosition: function (lat, lon, isManualStep) {
+          if (isManualStep) {
+            walker.targetLat = null;
+            walker.targetLon = null;
+            walker.pendingModulateDrop = null;
+          }
           walker.lat = lat;
           walker.lon = lon;
+          recordFootstep(lat, lon);
+          if (!plantSheet.hidden) syncPlantPreview();
         },
         getWalkerName: function () {
           return state.walkerName;
+        },
+        isWelcomeCardVisible: function () {
+          return state.welcomeVisible;
         },
         getEarthSurface: function () {
           var fpZoom = 17.85;
@@ -1373,68 +2305,133 @@
           var spanM = Math.max(80, sq.sizePx * metersPerPixel(walker.lat, fpZoom));
           return { canvas: sq.canvas, seq: sq.seq, spanEastM: spanM, spanNorthM: spanM };
         },
-        updateAudio: function (audioList, stoneHush) {
+        getLivePlayVisuals: function () {
+          return {
+            deckOpen: state.playDeckOpen,
+            energy: state.playEnergy,
+            welcomeBloom: state.welcomeBloom,
+            welcomeHue: state.welcomeHue,
+            ripples: state.liveRipples,
+            ghostLoops: state.projectedGhostLoops
+          };
+        },
+        updateAudio: function (audioList, stoneHush, fullMetrics) {
           sound.updateSpatial(audioList, stoneHush, state.atmoMode === "rain", state.atmoMode === "dusk");
+          if (fullMetrics) evaluateAreaEntryTransitions(fullMetrics);
+        },
+        onInstrumentLocked: function () {
+          // Seed initial insideDropSet and welcome the listener into the park!
+          state.insideDropSet.clear();
+          var standingIn = null;
+          for (var i = 0; i < state.region.drops.length; i++) {
+            var d = state.region.drops[i];
+            var dm = distanceMeters(walker.lat, walker.lon, d.lat, d.lon);
+            if (dm <= (d.outerM || 46) * 0.96) {
+              state.insideDropSet.add(d.id || d.label);
+              if (!standingIn) standingIn = { drop: d, distM: dm };
+            }
+          }
+          if (standingIn) {
+            triggerDropEntryWelcome(standingIn.drop, standingIn.distM);
+          } else {
+            triggerParkArrivalWelcome(state.region);
+          }
+          syncTriadCrestUi();
+        },
+        onOpticalModeChange: function (m) {
+          state.opticalMode = m;
+        },
+        onRequestHorizonLens: function () {
+          switchPrimaryLens("horizon");
+        },
+        onWillOpenModulator: function () {
+          hideWelcomeCard();
+          setPlayDeckOpen(false);
+          closeAllSheets();
+        },
+        onCanvasInteract: function () {
+          if (!regionSheet.hidden || !echoesSheet.hidden || !plantSheet.hidden) {
+            closeAllSheets();
+            syncDockButtons();
+          }
         },
         onSculptDrop: function (drop) {
           sound.applyDropParams(drop);
           saveState();
         },
         onPluckDrop: function () {
-          sound.playChime([440, 554.37], 0.55);
+          sound.playChime([440, 554.37], 0.6);
         },
-        onAttuneDrop: function () {
-          sound.playChime([293.66, 440, 554.37, 659.25], 1.1);
-          updateSatchelBadge();
+        onUnlockShowTape: function () {
+          sound.playChime([293.66, 369.99, 440, 554.37, 659.25], 1.25);
           saveState();
         },
         onLeaveStone: function () {
-          sound.playChime([369.99, 554.37], 0.7);
+          sound.playChime([369.99, 554.37], 0.75);
           saveState();
-        },
-        onReturnToSky: function () {
-          setActiveDock("roam");
         }
       })
     : null;
 
-  function countAttuned(reg) {
+  function countHeardDrops(reg) {
     var c = 0;
     for (var i = 0; i < reg.drops.length; i++) {
-      if (reg.drops[i].attuned) c++;
+      if (reg.drops[i].heard || reg.drops[i].liveTapeUnlocked) c++;
     }
     return c;
   }
 
   function isDropVeiled(drop, reg) {
     if (drop.kind !== "easter-egg") return false;
-    if (drop.attuned) return false;
-    if (countAttuned(reg) >= 2) return false;
+    if (drop.heard) return false;
+    if (countHeardDrops(reg) >= 2) return false;
     var distM = distanceMeters(walker.lat, walker.lon, drop.lat, drop.lon);
-    return distM > 25;
+    return distM > 26;
   }
 
-  function updateSatchelBadge() {
-    var att = countAttuned(state.region);
-    satchelBadge.textContent = att + "/" + state.region.drops.length;
+  function pickInitialTargetDrop(reg) {
+    var best = null;
+    var bestD = Infinity;
+    for (var i = 0; i < reg.drops.length; i++) {
+      var d = reg.drops[i];
+      if (d.stem === "breeze" && reg.drops.length > 1) continue;
+      var dm = distanceMeters(walker.lat, walker.lon, d.lat, d.lon);
+      if (dm < bestD) {
+        bestD = dm;
+        best = d;
+      }
+    }
+    return best || reg.drops[0] || null;
   }
 
   function activateRegion(reg, teleportWalker) {
     state.region = reg;
+    if (!Array.isArray(reg.ghostLoops)) {
+      reg.ghostLoops = [makeSeededGhostLoop(reg.originLat, reg.originLon, "Kellen")];
+    }
+    state.insideDropSet.clear();
+    state.inPerfectSpot = false;
     activeRegionLabel.textContent = reg.name;
     if (teleportWalker !== false) {
       walker.lat = reg.originLat;
       walker.lon = reg.originLon;
       walker.targetLat = null;
       walker.targetLon = null;
-      walker.pendingEncounterDrop = null;
+      walker.pendingModulateDrop = null;
       walker.footprints = [];
     }
-    updateSatchelBadge();
+    if (fpInstrument && fpInstrument.isActive()) {
+      var aim = pickInitialTargetDrop(reg);
+      if (aim) fpInstrument.pointTowardDrop(aim, false);
+    }
+    syncTriadCrestUi();
+    syncWeaveButtonUi();
     saveState();
   }
 
-  // Boot Pass Login Controls
+  // ---------------------------------------------------------------------------
+  // 7. Native Mobile GPS + Motion Activation & Geofence Park Sense
+  // ---------------------------------------------------------------------------
   presetIsraelBtn.addEventListener("click", function () {
     loginHandleInput.value = "Israel";
     presetIsraelBtn.classList.add("is-selected");
@@ -1453,71 +2450,59 @@
       bootRegBtns.forEach(function (b) {
         b.setAttribute("aria-pressed", b === btn ? "true" : "false");
       });
+      syncBootArrivalBanner();
     });
   });
 
-  function spawnOrActivateMyGpsRegion(onReady) {
-    function finishWithCoords(lat, lon, liveLocked) {
-      var existing = null;
-      for (var i = 0; i < regions.length; i++) {
-        if (regions[i].id === "my-gps") existing = regions[i];
-      }
-      if (!existing) {
-        existing = buildAroundCenterRegion(
-          "my-gps",
-          "My Real-Life Ground",
-          liveLocked ? "Live Phone GPS Soundscape" : "Local Walkable Soundscape",
-          lat,
-          lon
-        );
-        regions.splice(1, 0, existing);
-      } else if (distanceMeters(existing.originLat, existing.originLon, lat, lon) > 250) {
-        var rebuilt = buildAroundCenterRegion("my-gps", "My Real-Life Ground", "Live Phone GPS Soundscape", lat, lon);
-        var idx = regions.indexOf(existing);
-        regions[idx] = rebuilt;
-        existing = rebuilt;
-      }
-      activateRegion(existing, true);
-      if (liveLocked) setGpsLive(true);
-      if (onReady) onReady();
+  function ensureWhereIStandRegion(lat, lon, isRealFix) {
+    if (isRealFix && distanceMeters(lat, lon, GUTHRIE_LAT, GUTHRIE_LON) < 800) {
+      var guthrie = findRegion("guthrie");
+      activateRegion(guthrie, false);
+      walker.lat = lat;
+      walker.lon = lon;
+      return guthrie;
     }
 
-    if (!navigator.geolocation) {
-      finishWithCoords(35.8715, -97.4242, false);
-      return;
+    var existing = null;
+    for (var i = 0; i < regions.length; i++) {
+      if (regions[i].id === "my-gps") existing = regions[i];
     }
-    gpsModeLabel.textContent = "Locating...";
-    navigator.geolocation.getCurrentPosition(
-      function (pos) {
-        finishWithCoords(pos.coords.latitude, pos.coords.longitude, true);
-      },
-      function () {
-        gpsModeLabel.textContent = "Tap-Walk";
-        finishWithCoords(35.8715, -97.4242, false);
-      },
-      { enableHighAccuracy: true, timeout: 6500 }
-    );
+    var sub = isRealFix ? "Live GPS + Motion Soundscape" : "Local Walkable Soundscape";
+    if (!existing) {
+      existing = buildAroundCenterRegion("my-gps", "Where I Stand", sub, lat, lon);
+      regions.splice(1, 0, existing);
+    } else if (isRealFix && (!state.gpsAnchoredRealFix || distanceMeters(existing.originLat, existing.originLon, lat, lon) > 180)) {
+      var rebuilt = buildAroundCenterRegion("my-gps", "Where I Stand", sub, lat, lon);
+      var idx = regions.indexOf(existing);
+      regions[idx] = rebuilt;
+      existing = rebuilt;
+    }
+    if (isRealFix) state.gpsAnchoredRealFix = true;
+    activateRegion(existing, true);
+    return existing;
   }
 
-  enterBtn.addEventListener("click", function () {
-    state.walkerName = (loginHandleInput.value || "Walker 01").trim() || "Walker 01";
-    satchelWalkerName.textContent = state.walkerName.toUpperCase();
-    state.entered = true;
-    document.body.classList.remove("is-threshold");
-    thresholdEl.classList.add("is-entered");
-    sound.init();
-    sound.playChime([293.66, 440.0, 554.37], 0.9);
-
-    if (state.bootChoice === "my-gps") {
-      spawnOrActivateMyGpsRegion();
-    } else {
-      var targetReg = findRegion(state.bootChoice);
-      activateRegion(targetReg, true);
+  var alertedRegionIds = new Set();
+  function checkNearbyParksGeofence(lat, lon) {
+    if (!state.entered) return;
+    for (var i = 0; i < regions.length; i++) {
+      var r = regions[i];
+      if (r.id === state.region.id || r.id === "my-gps" || alertedRegionIds.has(r.id)) continue;
+      var distM = distanceMeters(lat, lon, r.originLat, r.originLon);
+      if (distM < 450) {
+        alertedRegionIds.add(r.id);
+        showParkArrivalNotification({
+          region: r,
+          eyebrow: "SOUNDSCAPE NEARBY · " + Math.round(distM * 3.28084) + " FT",
+          title: r.name,
+          sub: "Tap here to enter this park's soundscape"
+        });
+        break;
+      }
     }
-  });
+  }
 
-  // Live Phone GPS Toggle
-  function setGpsLive(on) {
+  function setGpsLive(on, anchorWhereIStand) {
     if (!on) {
       state.gpsLive = false;
       if (state.gpsWatchId !== null && navigator.geolocation) {
@@ -1525,38 +2510,104 @@
         state.gpsWatchId = null;
       }
       gpsModeBtn.setAttribute("aria-pressed", "false");
-      gpsModeLabel.textContent = "Tap-Walk";
+      gpsModeLabel.textContent = "GPS";
       return;
     }
-    if (!navigator.geolocation) return;
-    gpsModeLabel.textContent = "GPS...";
+
+    state.gpsLive = true;
+    gpsModeBtn.setAttribute("aria-pressed", "true");
+    gpsModeLabel.textContent = "GPS On";
+
+    if (!navigator.geolocation) {
+      gpsModeLabel.textContent = "Sim Walk";
+      gpsModeBtn.setAttribute("aria-pressed", "false");
+      state.gpsLive = false;
+      return;
+    }
+
+    if (state.gpsWatchId !== null) {
+      navigator.geolocation.clearWatch(state.gpsWatchId);
+    }
+
+    var firstFixHandled = false;
     state.gpsWatchId = navigator.geolocation.watchPosition(
       function (pos) {
         state.gpsLive = true;
         gpsModeBtn.setAttribute("aria-pressed", "true");
         gpsModeLabel.textContent = "GPS Live";
-        walker.targetLat = pos.coords.latitude;
-        walker.targetLon = pos.coords.longitude;
+        var lat = pos.coords.latitude;
+        var lon = pos.coords.longitude;
+        checkNearbyParksGeofence(lat, lon);
+        if (!firstFixHandled && anchorWhereIStand) {
+          firstFixHandled = true;
+          ensureWhereIStandRegion(lat, lon, true);
+        } else {
+          walker.targetLat = lat;
+          walker.targetLon = lon;
+        }
       },
       function () {
-        setGpsLive(false);
+        state.gpsLive = false;
+        gpsModeBtn.setAttribute("aria-pressed", "false");
+        gpsModeLabel.textContent = "GPS";
       },
-      { enableHighAccuracy: true, maximumAge: 1500 }
+      { enableHighAccuracy: true, maximumAge: 1500, timeout: 10000 }
     );
   }
+
+  function requestScreenWakeLock() {
+    if (navigator.wakeLock && typeof navigator.wakeLock.request === "function") {
+      navigator.wakeLock.request("screen").catch(function () {});
+    }
+  }
+
+  enterBtn.addEventListener("click", function () {
+    hideParkArrivalNotification();
+    state.walkerName = (loginHandleInput.value || "Listener").trim() || "Listener";
+    if (echoesWalkerName) echoesWalkerName.textContent = state.walkerName.toUpperCase();
+    state.entered = true;
+    document.body.classList.remove("is-threshold");
+    thresholdEl.classList.add("is-entered");
+
+    sound.init();
+    sound.playWelcomeBreath([293.66, 369.99, 440.0, 554.37]);
+    requestScreenWakeLock();
+
+    if (isMobile) {
+      if (fpInstrument) fpInstrument.enableNativeMotionFromGesture();
+      if (state.bootChoice === "my-gps") {
+        ensureWhereIStandRegion(35.8704, -97.4252, false);
+        setGpsLive(true, true);
+      } else {
+        activateRegion(findRegion(state.bootChoice), true);
+        setGpsLive(true, false);
+      }
+    } else {
+      if (state.bootChoice === "my-gps") {
+        ensureWhereIStandRegion(35.8704, -97.4252, false);
+        setGpsLive(true, true);
+      } else {
+        activateRegion(findRegion(state.bootChoice), true);
+      }
+    }
+
+    state.activeLens = "horizon";
+    syncDockButtons();
+    if (fpInstrument) {
+      var initialAim = pickInitialTargetDrop(state.region);
+      fpInstrument.enterInstrument(initialAim, state.region.drops);
+      viewCam.yaw = fpInstrument.getHeading();
+    }
+  });
 
   gpsModeBtn.addEventListener("click", function () {
     sound.init();
     if (state.gpsLive) {
-      setGpsLive(false);
+      setGpsLive(false, false);
     } else {
-      spawnOrActivateMyGpsRegion();
+      ensureWhereIStandRegion(walker.lat, walker.lon, false);
+      setGpsLive(true, true);
     }
-  });
-
-  compassResetBtn.addEventListener("click", function () {
-    viewCam.yaw = 0;
-    viewCam.vYaw = 0;
   });
 
   soundToggle.addEventListener("click", function () {
@@ -1567,61 +2618,621 @@
     soundIconOff.hidden = !nextMute;
   });
 
-  // Bottom Sheets & Dock Management
-  function closeAllSheets() {
-    regionSheet.hidden = true;
-    plantSheet.hidden = true;
-    satchelSheet.hidden = true;
-    regionPickerBtn.setAttribute("aria-expanded", "false");
-    state.plantPreview = null;
-    viewCam.targetCyRatio = 0.60;
-  }
+  // ---------------------------------------------------------------------------
+  // 8. Live-Play Ethereal Granular Pad & 6-Second GPS Ghost-Loop Weaver
+  // ---------------------------------------------------------------------------
+  var activePointers = new Map();
+  var latchedDegrees = new Map();
+  var activeKeyDegrees = new Map();
+  var ribbonMotes = [];
 
-  function setActiveDock(which) {
-    closeAllSheets();
-    [
-      [dockRoamBtn, "roam"],
-      [dockDivinerBtn, "diviner"],
-      [dockPlantBtn, "plant"],
-      [dockSatchelBtn, "satchel"]
-    ].forEach(function (pair) {
-      var active = pair[1] === which;
-      pair[0].classList.toggle("is-active", active);
-      pair[0].setAttribute("aria-pressed", active ? "true" : "false");
-    });
-
-    if (which === "diviner") {
-      sound.init();
-      if (fpInstrument) {
-        var nearest = pickClosestStemOrDrop();
-        fpInstrument.enterFromTrailhead(nearest, state.region.drops);
-      }
-    } else if (which === "plant") {
-      openPlantSheet();
-    } else if (which === "satchel") {
-      openSatchelSheet();
+  function syncRibbonCanvasSize() {
+    if (!harmonicRibbon) return;
+    var rect = harmonicRibbon.getBoundingClientRect();
+    if (rect.width < 10 || rect.height < 10) return;
+    var tw = Math.round(rect.width * state.dpr);
+    var th = Math.round(rect.height * state.dpr);
+    if (Math.abs(harmonicRibbon.width - tw) > 2 || Math.abs(harmonicRibbon.height - th) > 2) {
+      harmonicRibbon.width = tw;
+      harmonicRibbon.height = th;
     }
   }
 
-  dockRoamBtn.addEventListener("click", function () { setActiveDock("roam"); });
-  dockDivinerBtn.addEventListener("click", function () { setActiveDock("diviner"); });
-  dockPlantBtn.addEventListener("click", function () {
-    if (!plantSheet.hidden) setActiveDock("roam");
-    else setActiveDock("plant");
-  });
-  dockSatchelBtn.addEventListener("click", function () {
-    if (!satchelSheet.hidden) setActiveDock("roam");
-    else setActiveDock("satchel");
+  function syncWeaveButtonUi() {
+    if (!playWeaveBtn) return;
+    var loops = state.region.ghostLoops || [];
+    var userLoops = loops.filter(function (l) { return l.isUserWoven; }).length;
+    if (state.weaveMode === "armed") {
+      playWeaveBtn.setAttribute("aria-pressed", "true");
+      playWeaveBtn.classList.remove("has-loop");
+      playWeaveBtn.textContent = "\u25CF Touch Note";
+    } else if (state.weaveMode === "recording") {
+      playWeaveBtn.setAttribute("aria-pressed", "true");
+      playWeaveBtn.classList.remove("has-loop");
+      playWeaveBtn.textContent = "\u25CF Weaving";
+    } else {
+      playWeaveBtn.setAttribute("aria-pressed", "false");
+      playWeaveBtn.classList.toggle("has-loop", userLoops > 0);
+      playWeaveBtn.textContent = userLoops > 0 ? "\u2726 Woven (" + loops.length + ")" : "\u25CF Weave";
+      if (weaveProgressBar) weaveProgressBar.style.width = "0%";
+    }
+  }
+
+  function armGhostLoopWeaver() {
+    state.weaveMode = "armed";
+    state.weaveNotes = [];
+    if (weaveProgressBar) weaveProgressBar.style.width = "8%";
+    syncWeaveButtonUi();
+  }
+
+  function finishGhostLoopRecording() {
+    if (state.weaveNotes.length === 0) {
+      state.weaveMode = "idle";
+      syncWeaveButtonUi();
+      return;
+    }
+    if (!Array.isArray(state.region.ghostLoops)) state.region.ghostLoops = [];
+    var loopObj = {
+      id: "loop-" + Date.now(),
+      author: state.walkerName,
+      isUserWoven: true,
+      lat: walker.lat,
+      lon: walker.lon,
+      notes: state.weaveNotes.slice(),
+      pulse: 1.0
+    };
+    state.region.ghostLoops.push(loopObj);
+    if (state.region.ghostLoops.length > 6) state.region.ghostLoops.shift();
+
+    state.weaveMode = "idle";
+    state.weaveNotes = [];
+    syncWeaveButtonUi();
+    saveState();
+
+    sound.playWelcomeBreath([293.66, 440.0, 554.37, 659.25]);
+    triggerWelcomeCeremony({
+      eyebrow: "GHOST LOOP ANCHORED AT THIS GPS SPOT",
+      title: "Melody Woven Into the Trees",
+      line: "Your granular phrase now floats here as glowing fireflies. Walk around it or weave another nearby.",
+      depthPct: 92,
+      hue: [100, 203, 176],
+      actionKind: "triad",
+      actionLabel: "&#10022; Walk to Next Stem",
+      durationMs: 4800
+    });
+  }
+
+  if (playWeaveBtn) {
+    playWeaveBtn.addEventListener("click", function () {
+      sound.init();
+      if (state.weaveMode === "idle") {
+        armGhostLoopWeaver();
+      } else if (state.weaveMode === "recording") {
+        finishGhostLoopRecording();
+      } else {
+        state.weaveMode = "idle";
+        syncWeaveButtonUi();
+      }
+    });
+  }
+
+  function recordNoteIntoWeave(degreeIdx, yNorm) {
+    var now = performance.now();
+    if (state.weaveMode === "armed") {
+      state.weaveMode = "recording";
+      state.weaveStartAt = now;
+      state.weaveNotes = [];
+      syncWeaveButtonUi();
+    }
+    if (state.weaveMode === "recording") {
+      var off = clamp((now - state.weaveStartAt) * 0.001, 0, GHOST_LOOP_LEN_SEC - 0.05);
+      if (state.weaveNotes.length < 24) {
+        state.weaveNotes.push({
+          offsetSec: Number(off.toFixed(3)),
+          degreeIdx: degreeIdx,
+          yNorm: Number(yNorm.toFixed(2)),
+          preset: sound.getVoicePreset()
+        });
+      }
+    }
+  }
+
+  function emitLiveRipple(degreeIdx, yNorm) {
+    recordNoteIntoWeave(degreeIdx, yNorm);
+
+    state.liveRipples.push({
+      born: performance.now(),
+      age: 0,
+      degree: degreeIdx,
+      bright: clamp(yNorm, 0.1, 1.0),
+      hue: RIBBON_DEGREES[clamp(degreeIdx, 0, 6)].hue
+    });
+    if (state.liveRipples.length > 14) state.liveRipples.shift();
+
+    for (var m = 0; m < 4; m++) {
+      ribbonMotes.push({
+        xNorm: (degreeIdx + 0.2 + Math.random() * 0.6) / 7,
+        yNorm: clamp(1 - yNorm, 0.1, 0.9),
+        vy: 0.22 + Math.random() * 0.35,
+        vx: (Math.random() - 0.5) * 0.05,
+        life: 1.0,
+        hue: RIBBON_DEGREES[clamp(degreeIdx, 0, 6)].hue
+      });
+    }
+    if (ribbonMotes.length > 48) ribbonMotes.splice(0, ribbonMotes.length - 48);
+  }
+
+  function setPlayDeckOpen(open) {
+    state.playDeckOpen = Boolean(open);
+    livePlayDeck.hidden = !state.playDeckOpen;
+    if (state.playDeckOpen) {
+      if (fpInstrument && fpInstrument.isModulatorOpen()) {
+        fpInstrument.closeModulator();
+      }
+      closeAllSheets();
+      syncRibbonCanvasSize();
+      syncWeaveButtonUi();
+    } else {
+      if (state.weaveMode === "recording" && state.weaveNotes.length > 0) {
+        finishGhostLoopRecording();
+      } else if (state.weaveMode === "armed") {
+        state.weaveMode = "idle";
+        syncWeaveButtonUi();
+      }
+      if (!state.playLatch) {
+        activePointers.forEach(function (info) {
+          sound.stopLiveNote(info.voiceKey);
+        });
+        activePointers.clear();
+      }
+    }
+    syncDockButtons();
+  }
+
+  voiceBtns.forEach(function (btn) {
+    btn.addEventListener("click", function () {
+      var preset = btn.getAttribute("data-voice") || "pad";
+      sound.setVoicePreset(preset);
+      voiceBtns.forEach(function (b) {
+        b.setAttribute("aria-pressed", b === btn ? "true" : "false");
+      });
+      if (state.playLatch && latchedDegrees.size > 0) {
+        var entries = Array.from(latchedDegrees.entries());
+        entries.forEach(function (pair) {
+          sound.stopLiveNote(pair[1].voiceKey);
+          var newKey = "latch-" + pair[0] + "-" + Date.now();
+          pair[1].voiceKey = newKey;
+          sound.startLiveNote(newKey, pair[0], pair[1].yNorm);
+        });
+      }
+    });
   });
 
-  // Region & Atmosphere Sheet
-  function renderRegionList() {
+  playOctBtn.addEventListener("click", function () {
+    var oct = sound.cycleOctave();
+    playOctBtn.textContent = oct > 0 ? "Oct +1" : oct < 0 ? "Oct -1" : "Oct 0";
+    if (playScaleLabel) {
+      playScaleLabel.textContent = oct > 0 ? "D MAJ9 · SHIMMER +1" : oct < 0 ? "D MAJ9 · WARM SUB -1" : "D MAJ9 · GRANULAR";
+    }
+  });
+
+  playLatchBtn.addEventListener("click", function () {
+    state.playLatch = !state.playLatch;
+    playLatchBtn.setAttribute("aria-pressed", state.playLatch ? "true" : "false");
+    if (!state.playLatch) {
+      latchedDegrees.forEach(function (info) {
+        sound.stopLiveNote(info.voiceKey);
+      });
+      latchedDegrees.clear();
+    }
+  });
+
+  playGrainSlider.addEventListener("input", function () {
+    var pct = Number(playGrainSlider.value);
+    playGrainVal.textContent = pct + "%";
+    sound.setGrainAmount(pct / 100);
+  });
+
+  playSpaceSlider.addEventListener("input", function () {
+    var pct = Number(playSpaceSlider.value);
+    playSpaceVal.textContent = pct + "%";
+    sound.setSpaceAmount(pct / 100);
+  });
+
+  function pointerCoordsOnRibbon(e) {
+    var rect = harmonicRibbon.getBoundingClientRect();
+    var xNorm = clamp((e.clientX - rect.left) / Math.max(1, rect.width), 0, 0.9999);
+    var yNorm = clamp(1 - (e.clientY - rect.top) / Math.max(1, rect.height), 0.05, 1.0);
+    var degreeIdx = clamp(Math.floor(xNorm * 7), 0, 6);
+    return { xNorm: xNorm, yNorm: yNorm, degreeIdx: degreeIdx };
+  }
+
+  if (harmonicRibbon) {
+    harmonicRibbon.addEventListener("pointerdown", function (e) {
+      e.preventDefault();
+      sound.init();
+      harmonicRibbon.setPointerCapture(e.pointerId);
+      var pt = pointerCoordsOnRibbon(e);
+
+      if (state.playLatch) {
+        if (latchedDegrees.has(pt.degreeIdx)) {
+          var old = latchedDegrees.get(pt.degreeIdx);
+          sound.stopLiveNote(old.voiceKey);
+          latchedDegrees.delete(pt.degreeIdx);
+          return;
+        }
+        var lKey = "latch-" + pt.degreeIdx + "-" + Date.now();
+        latchedDegrees.set(pt.degreeIdx, { yNorm: pt.yNorm, voiceKey: lKey });
+        sound.startLiveNote(lKey, pt.degreeIdx, pt.yNorm);
+        activePointers.set(e.pointerId, { degreeIdx: pt.degreeIdx, xNorm: pt.xNorm, yNorm: pt.yNorm, voiceKey: lKey, isLatch: true });
+        emitLiveRipple(pt.degreeIdx, pt.yNorm);
+        return;
+      }
+
+      var vKey = "ptr-" + e.pointerId;
+      sound.startLiveNote(vKey, pt.degreeIdx, pt.yNorm);
+      activePointers.set(e.pointerId, { degreeIdx: pt.degreeIdx, xNorm: pt.xNorm, yNorm: pt.yNorm, voiceKey: vKey, isLatch: false });
+      emitLiveRipple(pt.degreeIdx, pt.yNorm);
+    });
+
+    harmonicRibbon.addEventListener("pointermove", function (e) {
+      if (!activePointers.has(e.pointerId)) return;
+      var info = activePointers.get(e.pointerId);
+      var pt = pointerCoordsOnRibbon(e);
+      info.xNorm = pt.xNorm;
+      info.yNorm = pt.yNorm;
+
+      if (pt.degreeIdx !== info.degreeIdx) {
+        if (info.isLatch) {
+          if (!latchedDegrees.has(pt.degreeIdx)) {
+            var nlKey = "latch-" + pt.degreeIdx + "-" + Date.now();
+            latchedDegrees.set(pt.degreeIdx, { yNorm: pt.yNorm, voiceKey: nlKey });
+            sound.startLiveNote(nlKey, pt.degreeIdx, pt.yNorm);
+            info.voiceKey = nlKey;
+            info.degreeIdx = pt.degreeIdx;
+            emitLiveRipple(pt.degreeIdx, pt.yNorm);
+          }
+        } else {
+          sound.stopLiveNote(info.voiceKey);
+          var nextKey = "ptr-" + e.pointerId + "-" + pt.degreeIdx + "-" + Date.now();
+          info.voiceKey = nextKey;
+          info.degreeIdx = pt.degreeIdx;
+          sound.startLiveNote(nextKey, pt.degreeIdx, pt.yNorm);
+          emitLiveRipple(pt.degreeIdx, pt.yNorm);
+        }
+      } else {
+        sound.updateLiveNote(info.voiceKey, pt.yNorm);
+        if (info.isLatch && latchedDegrees.has(info.degreeIdx)) {
+          latchedDegrees.get(info.degreeIdx).yNorm = pt.yNorm;
+        }
+      }
+    });
+
+    function endRibbonPointer(e) {
+      if (!activePointers.has(e.pointerId)) return;
+      var info = activePointers.get(e.pointerId);
+      activePointers.delete(e.pointerId);
+      if (!info.isLatch) {
+        sound.stopLiveNote(info.voiceKey);
+      }
+    }
+    harmonicRibbon.addEventListener("pointerup", endRibbonPointer);
+    harmonicRibbon.addEventListener("pointercancel", endRibbonPointer);
+  }
+
+  var KEY_TO_DEGREE = {
+    "1": 0, "2": 1, "3": 2, "4": 3, "5": 4, "6": 5, "7": 6,
+    "z": 0, "x": 1, "c": 2, "v": 3, "b": 4, "n": 5, "m": 6
+  };
+
+  window.addEventListener("keydown", function (e) {
+    if (!state.entered || e.repeat) return;
+    if (document.activeElement && document.activeElement.tagName === "INPUT") return;
+    var k = e.key.toLowerCase();
+    if (Object.prototype.hasOwnProperty.call(KEY_TO_DEGREE, k)) {
+      var degIdx = KEY_TO_DEGREE[k];
+      if (!activeKeyDegrees.has(k)) {
+        sound.init();
+        var vKey = "kbd-" + k + "-" + Date.now();
+        activeKeyDegrees.set(k, { degreeIdx: degIdx, voiceKey: vKey });
+        sound.startLiveNote(vKey, degIdx, 0.68);
+        emitLiveRipple(degIdx, 0.68);
+      }
+    } else if (e.key === "Escape") {
+      hideWelcomeCard();
+      closeAllSheets();
+      if (state.playDeckOpen) setPlayDeckOpen(false);
+      syncDockButtons();
+    }
+  });
+
+  window.addEventListener("keyup", function (e) {
+    var k = e.key.toLowerCase();
+    if (activeKeyDegrees.has(k)) {
+      var info = activeKeyDegrees.get(k);
+      activeKeyDegrees.delete(k);
+      if (!state.playLatch) {
+        sound.stopLiveNote(info.voiceKey);
+      } else if (!latchedDegrees.has(info.degreeIdx)) {
+        latchedDegrees.set(info.degreeIdx, { yNorm: 0.68, voiceKey: info.voiceKey });
+      }
+    }
+  });
+
+  function isDegreeActive(degIdx) {
+    var hit = { active: false, yNorm: 0.55 };
+    latchedDegrees.forEach(function (v, k) {
+      if (k === degIdx) { hit.active = true; hit.yNorm = v.yNorm; }
+    });
+    activePointers.forEach(function (v) {
+      if (v.degreeIdx === degIdx) { hit.active = true; hit.yNorm = v.yNorm; }
+    });
+    activeKeyDegrees.forEach(function (v) {
+      if (v.degreeIdx === degIdx) { hit.active = true; hit.yNorm = 0.68; }
+    });
+    return hit;
+  }
+
+  function renderHarmonicRibbon(tSec, dt) {
+    if (!state.playDeckOpen || !harmonicRibbon || !ribbonCtx) return;
+    syncRibbonCanvasSize();
+    var w = harmonicRibbon.width / state.dpr;
+    var h = harmonicRibbon.height / state.dpr;
+    if (w < 10 || h < 10) return;
+
+    var ctx = ribbonCtx;
+    ctx.save();
+    ctx.scale(state.dpr, state.dpr);
+    ctx.clearRect(0, 0, w, h);
+
+    var colW = w / 7;
+
+    for (var r = 1; r <= 3; r++) {
+      var gy = (r / 4) * h;
+      ctx.strokeStyle = "rgba(239, 233, 220, 0.06)";
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.moveTo(0, gy);
+      ctx.lineTo(w, gy);
+      ctx.stroke();
+    }
+
+    for (var i = 0; i < 7; i++) {
+      var deg = RIBBON_DEGREES[i];
+      var x0 = i * colW;
+      var cx = x0 + colW * 0.5;
+      var st = isDegreeActive(i);
+      var rgb = deg.hue[0] + ", " + deg.hue[1] + ", " + deg.hue[2];
+
+      if (st.active) {
+        var touchY = clamp((1 - st.yNorm) * h, 10, h - 10);
+        var grd = ctx.createRadialGradient(cx, touchY, 3, cx, touchY, Math.max(colW, h * 0.85));
+        grd.addColorStop(0, "rgba(255, 246, 218, 0.42)");
+        grd.addColorStop(0.38, "rgba(" + rgb + ", 0.24)");
+        grd.addColorStop(1, "rgba(" + rgb + ", 0.02)");
+        ctx.fillStyle = grd;
+        ctx.fillRect(x0 + 1, 1, colW - 2, h - 2);
+      }
+
+      if (i > 0) {
+        ctx.strokeStyle = "rgba(235, 182, 91, 0.18)";
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.moveTo(x0, 6);
+        ctx.lineTo(x0, h - 6);
+        ctx.stroke();
+      }
+
+      var amp = st.active ? (3.5 + st.yNorm * 6.5) : 0.6;
+      var freqVis = 2 + i * 0.65;
+      ctx.strokeStyle = st.active
+        ? "rgba(255, 244, 212, 0.92)"
+        : "rgba(" + rgb + ", 0.30)";
+      ctx.lineWidth = st.active ? 1.65 : 1.0;
+      ctx.beginPath();
+      for (var sy = 10; sy <= h - 24; sy += 5) {
+        var normY = (sy - 10) / Math.max(1, h - 34);
+        var env = Math.sin(normY * Math.PI);
+        var sway = Math.sin(tSec * 16 * (1 + i * 0.14) + normY * freqVis) * amp * env;
+        if (sy === 10) ctx.moveTo(cx + sway, sy);
+        else ctx.lineTo(cx + sway, sy);
+      }
+      ctx.stroke();
+
+      if (st.active) {
+        var nodeY = clamp((1 - st.yNorm) * (h - 28) + 10, 12, h - 26);
+        ctx.strokeStyle = "rgba(248, 228, 184, 0.85)";
+        ctx.lineWidth = 1.2;
+        ctx.beginPath();
+        ctx.arc(cx, nodeY, 6 + Math.sin(tSec * 8) * 1.5, 0, Math.PI * 2);
+        ctx.stroke();
+      }
+
+      ctx.textAlign = "center";
+      ctx.font = "500 10.5px 'DM Mono', monospace";
+      ctx.fillStyle = st.active ? "#fff5da" : "rgba(239, 233, 220, 0.82)";
+      ctx.fillText(deg.note, cx, h - 9);
+
+      ctx.font = "400 8px 'DM Mono', monospace";
+      ctx.fillStyle = st.active ? "#8ce7cf" : "rgba(235, 182, 91, 0.52)";
+      ctx.fillText(deg.sub, cx, 13);
+    }
+
+    for (var m = ribbonMotes.length - 1; m >= 0; m--) {
+      var mt = ribbonMotes[m];
+      mt.yNorm -= mt.vy * dt;
+      mt.xNorm += mt.vx * dt;
+      mt.life -= dt * 0.92;
+      if (mt.life <= 0 || mt.yNorm < 0) {
+        ribbonMotes.splice(m, 1);
+        continue;
+      }
+      ctx.fillStyle = "rgba(" + mt.hue[0] + "," + mt.hue[1] + "," + mt.hue[2] + "," + clamp(mt.life * 0.8, 0, 1).toFixed(3) + ")";
+      ctx.beginPath();
+      ctx.arc(mt.xNorm * w, mt.yNorm * h, 1.4 + mt.life * 1.4, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    ctx.restore();
+  }
+
+  // Step all 3D GPS-anchored Ghost-Loop Fireflies in the active park
+  function stepSpatialGhostLoops(now, dt) {
+    if (!state.entered) return;
+    if (state.weaveMode === "recording") {
+      var recElapsed = (now - state.weaveStartAt) * 0.001;
+      if (weaveProgressBar) {
+        weaveProgressBar.style.width = clamp((recElapsed / GHOST_LOOP_LEN_SEC) * 100, 0, 100).toFixed(1) + "%";
+      }
+      if (recElapsed >= GHOST_LOOP_LEN_SEC) {
+        finishGhostLoopRecording();
+      }
+    }
+
+    var prevCursor = state.ghostClockSec;
+    state.ghostClockSec = (state.ghostClockSec + dt) % GHOST_LOOP_LEN_SEC;
+    var wrapped = state.ghostClockSec < prevCursor;
+
+    var loops = state.region.ghostLoops || [];
+    var heading = fpInstrument ? fpInstrument.getHeading() : viewCam.yaw;
+    var cosLat = Math.cos((walker.lat * Math.PI) / 180);
+    var projected = [];
+
+    for (var i = 0; i < loops.length; i++) {
+      var glp = loops[i];
+      glp.pulse = Math.max(0, (glp.pulse || 0) - dt * 2.2);
+      var eastM = (glp.lon - walker.lon) * 111320 * cosLat;
+      var northM = (glp.lat - walker.lat) * 111320;
+      var distM = Math.hypot(eastM, northM);
+      var bearing = Math.atan2(eastM, northM);
+      var relAngle = wrapAngle(bearing - heading);
+      var pan = clamp(Math.sin(relAngle), -0.9, 0.9);
+      var gainScale = distM <= 5 ? 1.0 : distM >= GHOST_LOOP_RADIUS_M ? 0 : Math.pow(1 - (distM - 5) / (GHOST_LOOP_RADIUS_M - 5), 1.5);
+
+      var notes = glp.notes || [];
+      for (var n = 0; n < notes.length; n++) {
+        var nt = notes[n];
+        var hit = wrapped
+          ? (nt.offsetSec >= prevCursor || nt.offsetSec < state.ghostClockSec)
+          : (nt.offsetSec >= prevCursor && nt.offsetSec < state.ghostClockSec);
+        if (hit) {
+          glp.pulse = 1.0;
+          if (gainScale > 0.02 && state.weaveMode !== "recording") {
+            sound.playSpatialGhostNote(nt.degreeIdx, nt.yNorm, nt.preset, gainScale, pan);
+          }
+        }
+      }
+
+      projected.push({
+        ref: glp,
+        author: glp.author || "Listener",
+        eastM: eastM,
+        northM: northM,
+        distM: distM,
+        bearing: bearing,
+        pulse: glp.pulse
+      });
+    }
+
+    state.projectedGhostLoops = projected;
+  }
+
+  // ---------------------------------------------------------------------------
+  // 9. 5-Tab Musician's Dock, Region Cloud Seeder, + Drop & Echoes Sheets
+  // ---------------------------------------------------------------------------
+  function closeAllSheets() {
+    regionSheet.hidden = true;
+    plantSheet.hidden = true;
+    echoesSheet.hidden = true;
+    regionPickerBtn.setAttribute("aria-expanded", "false");
+    state.plantPreview = null;
+    viewCam.targetCyRatio = 0.58;
+  }
+
+  function syncDockButtons() {
+    var dropOpen = !plantSheet.hidden;
+    var echoesOpen = !echoesSheet.hidden;
+    var horizonActive = state.activeLens === "horizon" && !dropOpen && !echoesOpen;
+    var groundActive = state.activeLens === "ground" && !dropOpen && !echoesOpen;
+
+    [
+      [tabHorizonBtn, horizonActive],
+      [tabGroundBtn, groundActive],
+      [tabPlayBtn, state.playDeckOpen],
+      [tabDropBtn, dropOpen],
+      [tabEchoesBtn, echoesOpen]
+    ].forEach(function (pair) {
+      if (!pair[0]) return;
+      pair[0].classList.toggle("is-active", pair[1]);
+      pair[0].setAttribute("aria-pressed", pair[1] ? "true" : "false");
+    });
+  }
+
+  function switchPrimaryLens(lensName) {
+    closeAllSheets();
+    state.activeLens = lensName === "ground" ? "ground" : "horizon";
+    if (fpInstrument) {
+      fpInstrument.setLens(state.activeLens);
+      if (state.activeLens === "ground") {
+        viewCam.yaw = fpInstrument.getHeading();
+      }
+    }
+    syncDockButtons();
+  }
+
+  tabHorizonBtn.addEventListener("click", function () {
+    switchPrimaryLens("horizon");
+  });
+
+  tabGroundBtn.addEventListener("click", function () {
+    switchPrimaryLens("ground");
+  });
+
+  tabPlayBtn.addEventListener("click", function () {
+    sound.init();
+    setPlayDeckOpen(!state.playDeckOpen);
+  });
+
+  tabDropBtn.addEventListener("click", function () {
+    if (!plantSheet.hidden) {
+      closeAllSheets();
+      syncDockButtons();
+      return;
+    }
+    hideWelcomeCard();
+    setPlayDeckOpen(false);
+    if (fpInstrument && fpInstrument.isModulatorOpen()) fpInstrument.closeModulator();
+    closeAllSheets();
+    state.activeLens = "ground";
+    if (fpInstrument) {
+      fpInstrument.setLens("ground");
+      viewCam.yaw = fpInstrument.getHeading();
+    }
+    openPlantSheet();
+    syncDockButtons();
+  });
+
+  tabEchoesBtn.addEventListener("click", function () {
+    if (!echoesSheet.hidden) {
+      closeAllSheets();
+      syncDockButtons();
+      return;
+    }
+    hideWelcomeCard();
+    setPlayDeckOpen(false);
+    if (fpInstrument && fpInstrument.isModulatorOpen()) fpInstrument.closeModulator();
+    closeAllSheets();
+    openEchoesSheet();
+    syncDockButtons();
+  });
+
+  function rebuildRegionList() {
     regionListEl.innerHTML = "";
     regions.forEach(function (reg) {
-      var btn = document.createElement("button");
-      btn.type = "button";
-      btn.className = "region-item" + (reg.id === state.region.id ? " is-current" : "");
-      btn.setAttribute("role", "listitem");
+      var item = document.createElement("button");
+      item.type = "button";
+      item.className = "region-item" + (reg.id === state.region.id ? " is-current" : "");
+      item.setAttribute("role", "listitem");
 
       var main = document.createElement("div");
       main.className = "item-main";
@@ -1630,80 +3241,75 @@
       nm.textContent = reg.name;
       var sb = document.createElement("span");
       sb.className = "item-sub";
-      sb.textContent = (reg.subtitle || "Curated Cloud") + " · " + reg.drops.length + " Relics";
+      sb.textContent = reg.subtitle + " · " + reg.drops.length + " frequencies";
       main.appendChild(nm);
       main.appendChild(sb);
 
       var st = document.createElement("span");
       st.className = "item-status";
-      st.textContent = countAttuned(reg) + "/" + reg.drops.length + " Attuned";
+      st.textContent = reg.id === state.region.id ? "Tuned" : "Enter Park";
 
-      btn.appendChild(main);
-      btn.appendChild(st);
-      btn.addEventListener("click", function () {
+      item.appendChild(main);
+      item.appendChild(st);
+      item.addEventListener("click", function () {
         activateRegion(reg, true);
-        setActiveDock("roam");
+        closeAllSheets();
+        syncDockButtons();
+        triggerParkArrivalWelcome(reg);
       });
-      regionListEl.appendChild(btn);
+      regionListEl.appendChild(item);
     });
-
-    // Quick "Spawn Around My Real GPS" row if not yet created
-    if (!regions.some(function (r) { return r.id === "my-gps"; })) {
-      var gpsBtn = document.createElement("button");
-      gpsBtn.type = "button";
-      gpsBtn.className = "region-item";
-      gpsBtn.innerHTML = '<div class="item-main"><span class="item-name">Spawn Around My Real GPS</span><span class="item-sub">Generate walkable soundscape at your phone location</span></div><span class="item-status">GPS</span>';
-      gpsBtn.addEventListener("click", function () {
-        spawnOrActivateMyGpsRegion(function () { setActiveDock("roam"); });
-      });
-      regionListEl.appendChild(gpsBtn);
-    }
   }
 
   regionPickerBtn.addEventListener("click", function () {
-    var open = regionSheet.hidden;
+    var opening = regionSheet.hidden;
+    hideWelcomeCard();
+    setPlayDeckOpen(false);
+    if (fpInstrument && fpInstrument.isModulatorOpen()) fpInstrument.closeModulator();
     closeAllSheets();
-    if (open) {
-      renderRegionList();
+    if (opening) {
+      rebuildRegionList();
       regionSheet.hidden = false;
       regionPickerBtn.setAttribute("aria-expanded", "true");
     }
+    syncDockButtons();
   });
-  closeRegionSheetBtn.addEventListener("click", function () { setActiveDock("roam"); });
+
+  closeRegionSheetBtn.addEventListener("click", function () {
+    closeAllSheets();
+    syncDockButtons();
+  });
 
   createRegionBtn.addEventListener("click", function () {
-    var title = (newRegionNameInput.value || "").trim() || ("Cloud " + (regions.length + 1));
-    var id = "cloud-" + Date.now();
-    var created = buildAroundCenterRegion(id, title, "Curated by " + state.walkerName, walker.lat, walker.lon);
-    regions.push(created);
+    var rawName = (newRegionNameInput.value || "").trim() || "New Park Cloud";
+    var newId = "cloud-" + Date.now();
+    var seeded = buildAroundCenterRegion(newId, rawName, "Seeded by " + state.walkerName, walker.lat, walker.lon);
+    regions.push(seeded);
     newRegionNameInput.value = "";
-    activateRegion(created, true);
-    sound.playChime([329.63, 440, 659.25], 0.9);
-    setActiveDock("roam");
+    activateRegion(seeded, false);
+    closeAllSheets();
+    syncDockButtons();
+    triggerParkArrivalWelcome(seeded);
   });
-
-  var ATMO_MAP = {
-    twilight: { num: 0, label: "Nocturnal" },
-    dusk: { num: 1, label: "Dusk Take" },
-    rain: { num: 2, label: "Rain Take" },
-    herbarium: { num: 3, label: "Paper Zine" }
-  };
 
   atmoBtns.forEach(function (btn) {
     btn.addEventListener("click", function () {
       var m = btn.getAttribute("data-atmo") || "twilight";
       state.atmoMode = m;
-      state.atmoNum = ATMO_MAP[m].num;
-      weatherReadout.textContent = ATMO_MAP[m].label;
+      state.atmoNum = m === "dusk" ? 1 : m === "rain" ? 2 : m === "herbarium" ? 3 : 0;
       atmoBtns.forEach(function (b) {
         b.setAttribute("aria-pressed", b === btn ? "true" : "false");
       });
+      if (weatherReadout) {
+        weatherReadout.textContent =
+          m === "dusk" ? "Amber Dusk" : m === "rain" ? "Wet Slate Rain" : m === "herbarium" ? "Paper Zine" : "Nocturnal";
+      }
       if (m === "herbarium") document.documentElement.setAttribute("data-atmo", "herbarium");
       else document.documentElement.removeAttribute("data-atmo");
     });
   });
 
-  // Curator Drop & Live Radius Ring Sculptor Sheet
+  // Curator + Drop & Live 3D Radius Ring Sheet
   var selectedPlantKind = "stem";
   function syncPlantPreview() {
     var outerM = Number(plantOuterSlider.value);
@@ -1720,13 +3326,16 @@
   }
 
   function openPlantSheet() {
-    plantCoordPreview.textContent = Math.abs(walker.lat).toFixed(4) + "° N";
-    viewCam.targetCyRatio = 0.36; // Shift avatar & live 3D rings cleanly into open upper half of screen!
+    plantCoordPreview.textContent = Math.abs(walker.lat).toFixed(4) + "° " + (walker.lat >= 0 ? "N" : "S");
+    viewCam.targetCyRatio = 0.33;
     syncPlantPreview();
     plantSheet.hidden = false;
   }
 
-  closePlantSheetBtn.addEventListener("click", function () { setActiveDock("roam"); });
+  closePlantSheetBtn.addEventListener("click", function () {
+    closeAllSheets();
+    syncDockButtons();
+  });
 
   kindBtns.forEach(function (btn) {
     btn.addEventListener("click", function () {
@@ -1752,8 +3361,8 @@
     sound.init();
     var outerM = Number(plantOuterSlider.value);
     var innerM = Math.min(outerM - 3, Number(plantInnerSlider.value));
-    var title = (plantTitleInput.value || "Planted Sound Relic").trim();
-    var note = (plantNoteInput.value || "Planted on real ground.").trim();
+    var title = (plantTitleInput.value || "Cedar Granular Pad").trim();
+    var note = (plantNoteInput.value || "Step off the path where the low chord opens.").trim();
     var idx = state.region.drops.length + 1;
     var hue = selectedPlantKind === "easter-egg"
       ? [232, 126, 88]
@@ -1763,7 +3372,7 @@
 
     var newDrop = {
       id: state.region.id + "-p-" + Date.now(),
-      eyebrow: "PLANTED BY " + state.walkerName.toUpperCase(),
+      eyebrow: "DROPPED BY " + state.walkerName.toUpperCase(),
       title: title,
       label: title,
       line: note,
@@ -1775,35 +3384,35 @@
       outerM: outerM,
       innerM: innerM,
       hue: hue,
-      attuned: true,
+      heard: true,
       params: { granular: 48, warmth: 74, pitchIdx: 3 },
-      stones: [{ text: note, author: state.walkerName, when: "Planted just now" }]
+      stones: [{ text: note, author: state.walkerName, when: "Dropped just now" }]
     };
 
     state.region.drops.push(newDrop);
-    updateSatchelBadge();
     saveState();
-    sound.playChime([293.66, 440, 554.37, 739.99], 1.0);
-    setActiveDock("roam");
+    closeAllSheets();
+    syncDockButtons();
+    triggerDropEntryWelcome(newDrop, 0);
   });
 
-  // Walker Satchel & Nearby Radar Sheet
-  function openSatchelSheet() {
-    satchelWalkerName.textContent = state.walkerName.toUpperCase();
-    satchelRegionHeading.textContent = state.region.name;
-    var att = countAttuned(state.region);
-    breadcrumbStatus.textContent = att >= 2
-      ? "Breadcrumb chain active: tight-radius Easter Egg Stones are now unveiled on your field map."
-      : "Attune " + (2 - att) + " more sound " + (2 - att === 1 ? "relic" : "relics") + " in the field to unveil hidden Easter Egg Stones.";
+  // Echoes Drawer (Nearby Frequencies, Woven Ghost Loops, Unlocked Live Tapes & Quiet Stones)
+  function openEchoesSheet() {
+    if (echoesWalkerName) echoesWalkerName.textContent = state.walkerName.toUpperCase();
+    if (echoesRegionHeading) echoesRegionHeading.textContent = state.region.name;
 
-    nearbyRelicList.innerHTML = "";
+    nearbySignalList.innerHTML = "";
     var sorted = state.region.drops.slice().sort(function (a, b) {
       return distanceMeters(walker.lat, walker.lon, a.lat, a.lon) - distanceMeters(walker.lat, walker.lon, b.lat, b.lon);
     });
 
     sorted.forEach(function (d) {
       var distM = distanceMeters(walker.lat, walker.lon, d.lat, d.lon);
+      var bRad = bearingRad(walker.lat, walker.lon, d.lat, d.lon);
+      var dir = cardinalFromRad(bRad);
       var veiled = isDropVeiled(d, state.region);
+      var inRing = distM <= (d.outerM || 48);
+
       var row = document.createElement("button");
       row.type = "button";
       row.className = "nearby-item";
@@ -1813,105 +3422,104 @@
       main.className = "item-main";
       var nm = document.createElement("span");
       nm.className = "item-name";
-      nm.textContent = veiled ? "Unveiled Mystery Signal" : d.title;
+      nm.textContent = veiled ? "Quiet Ground Tremor" : d.title;
+
       var sb = document.createElement("span");
       sb.className = "item-sub";
-      sb.textContent = Math.round(distM * 3.28084) + " FT · Radius " + Math.round(d.outerM * 3.28084) + " FT";
+      var stoneNoteCount = d.stones ? d.stones.length : 0;
+      sb.textContent = Math.round(distM * 3.28084) + " FT " + dir +
+        (veiled ? " · Awaken triad or walk closer" : " · " + stoneNoteCount + (stoneNoteCount === 1 ? " stone whisper" : " stone whispers"));
       main.appendChild(nm);
       main.appendChild(sb);
 
       var st = document.createElement("span");
-      st.className = "item-status" + (veiled ? " is-locked-egg" : "");
-      st.textContent = veiled ? "Veiled" : d.attuned ? "Attuned" : distM <= Math.max(LISTENING_REACH_M, d.outerM) ? "Sculpt" : "Walk To";
+      st.className = "item-status";
+      if (d.kind === "show" && d.liveTapeUnlocked) {
+        st.textContent = "Live Tape";
+      } else if (veiled) {
+        st.textContent = dir;
+      } else if (inRing) {
+        st.textContent = "Modulate";
+      } else {
+        st.textContent = "Point " + dir;
+      }
 
       row.appendChild(main);
       row.appendChild(st);
       row.addEventListener("click", function () {
-        setActiveDock("roam");
-        walkToOrEncounterDrop(d);
+        closeAllSheets();
+        syncDockButtons();
+        focusOrApproachDrop(d);
       });
-      nearbyRelicList.appendChild(row);
+      nearbySignalList.appendChild(row);
     });
 
-    satchelSheet.hidden = false;
+    echoesSheet.hidden = false;
   }
 
-  closeSatchelSheetBtn.addEventListener("click", function () { setActiveDock("roam"); });
+  closeEchoesSheetBtn.addEventListener("click", function () {
+    closeAllSheets();
+    syncDockButtons();
+  });
 
   dreamSlider.addEventListener("input", function () {
     var pct = Number(dreamSlider.value);
     state.dreamMix = clamp(pct / 100, 0, 1);
-    dreamReadout.textContent = pct + "% Dream";
+    dreamReadout.textContent = pct + "%";
   });
 
   zoomArchiveBtn.addEventListener("click", function () {
-    setActiveDock("roam");
-    viewCam.targetDistM = 285;
+    switchPrimaryLens("ground");
+    viewCam.targetDistM = 275;
   });
 
   switchPassBtn.addEventListener("click", function () {
+    hideWelcomeCard();
     closeAllSheets();
+    setPlayDeckOpen(false);
+    sound.stopAllLiveNotes();
+    if (fpInstrument) fpInstrument.resetToThreshold();
+    state.entered = false;
     thresholdEl.classList.remove("is-entered");
     document.body.classList.add("is-threshold");
+    syncBootArrivalBanner();
   });
 
-  // Secret-Show QR Pass Modal
+  // Secret-Show Plain Black QR Card Modal
   bootScanQrBtn.addEventListener("click", function () { qrModal.hidden = false; });
-  openQrFromSatchel.addEventListener("click", function () { qrModal.hidden = false; });
+  openQrFromEchoes.addEventListener("click", function () { qrModal.hidden = false; });
   closeQrModalBtn.addEventListener("click", function () { qrModal.hidden = true; });
   qrJumpBeaconBtn.addEventListener("click", function () {
     qrModal.hidden = true;
     if (!state.entered) enterBtn.click();
-    setActiveDock("roam");
+    closeAllSheets();
+    syncDockButtons();
     var showDrop = null;
     for (var i = 0; i < state.region.drops.length; i++) {
       if (state.region.drops[i].kind === "show") showDrop = state.region.drops[i];
     }
-    if (showDrop) walkToOrEncounterDrop(showDrop);
+    if (showDrop) focusOrApproachDrop(showDrop);
   });
 
   // ---------------------------------------------------------------------------
-  // 7. Real-World Field Interaction: Tap Relic to Encounter, Tap Ground to Walk,
-  //    Drag to Orbit 3D Camera 360°, Pinch / Wheel to Zoom Street <-> Archive
+  // 10. Ground Topology Interaction (Shared Heading Orbit, Pinch Zoom & Scouting)
   // ---------------------------------------------------------------------------
-  function pickClosestStemOrDrop() {
-    var best = null;
-    var bestD = Infinity;
-    for (var i = 0; i < state.region.drops.length; i++) {
-      var d = state.region.drops[i];
-      if (d.stem === "breeze" && state.region.drops.length > 1) continue;
-      var dm = distanceMeters(walker.lat, walker.lon, d.lat, d.lon);
-      if (dm < bestD) {
-        bestD = dm;
-        best = d;
-      }
-    }
-    return best || state.region.drops[0];
-  }
-
-  function walkToOrEncounterDrop(drop) {
+  function focusOrApproachDrop(drop) {
     if (!drop || !fpInstrument) return;
     sound.init();
     var distM = distanceMeters(walker.lat, walker.lon, drop.lat, drop.lon);
-    var reach = Math.max(LISTENING_REACH_M, drop.outerM * 0.92);
-    if (distM <= reach) {
-      walker.targetLat = null;
-      walker.targetLon = null;
-      walker.pendingEncounterDrop = null;
-      fpInstrument.enterObjectEncounter(drop, state.region.drops);
+    var reach = Math.max(LISTENING_REACH_M, (drop.outerM || 46) * 0.95);
+    fpInstrument.pointTowardDrop(drop, true);
+    viewCam.yaw = fpInstrument.getHeading();
+
+    if (distM <= reach || state.gpsLive) {
+      fpInstrument.openModulator(drop);
     } else {
-      // Walk avatar smoothly across the field into the relic's ring, then open Encounter!
       walker.targetLat = drop.lat;
       walker.targetLon = drop.lon;
-      walker.pendingEncounterDrop = drop;
+      walker.pendingModulateDrop = drop;
     }
   }
-
-  proxActionBtn.addEventListener("click", function () {
-    if (nearestInReachDrop) {
-      walkToOrEncounterDrop(nearestInReachDrop);
-    }
-  });
 
   function pickOverworldDropAt(sx, sy) {
     for (var i = state.projectedHitBoxes.length - 1; i >= 0; i--) {
@@ -1928,14 +3536,14 @@
   var dragMoved = 0;
 
   stage.addEventListener("pointerdown", function (e) {
-    if (!state.entered) return;
+    if (!state.entered || state.activeLens !== "ground") return;
     sound.init();
-    if (!regionSheet.hidden || !satchelSheet.hidden) {
-      setActiveDock("roam");
+    if (!regionSheet.hidden || !echoesSheet.hidden) {
+      closeAllSheets();
+      syncDockButtons();
     }
     stage.setPointerCapture(e.pointerId);
     pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
-    stage.classList.add("is-dragging");
     dragMoved = 0;
 
     if (pointers.size === 2) {
@@ -1953,16 +3561,17 @@
     dragMoved += Math.hypot(dx, dy);
 
     if (pointers.size === 1) {
-      // 1-finger drag orbits the 3D camera 360 deg around your Walker Avatar + tilts zoom slightly
-      viewCam.vYaw = -dx * 0.0065;
-      viewCam.yaw = wrapAngle(viewCam.yaw + viewCam.vYaw);
-      viewCam.targetDistM = clamp(viewCam.targetDistM + dy * 0.22, 36, 340);
+      viewCam.vYaw = -dx * 0.0062;
+      var nextYaw = wrapAngle(viewCam.yaw + viewCam.vYaw);
+      viewCam.yaw = nextYaw;
+      if (fpInstrument) fpInstrument.setHeading(nextYaw);
+      viewCam.targetDistM = clamp(viewCam.targetDistM + dy * 0.22, 34, 340);
     } else if (pointers.size === 2) {
       var pts = Array.from(pointers.values());
       var dist = Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y);
       if (lastPinchDist > 10 && dist > 10) {
         var scale = lastPinchDist / dist;
-        viewCam.targetDistM = clamp(viewCam.targetDistM * scale, 36, 340);
+        viewCam.targetDistM = clamp(viewCam.targetDistM * scale, 34, 340);
       }
       lastPinchDist = dist;
     }
@@ -1972,22 +3581,18 @@
     if (!pointers.has(e.pointerId)) return;
     pointers.delete(e.pointerId);
     if (pointers.size < 2) lastPinchDist = 0;
-    if (pointers.size === 0) {
-      stage.classList.remove("is-dragging");
-      if (dragMoved < 11) {
-        var hitDrop = pickOverworldDropAt(e.clientX, e.clientY);
-        if (hitDrop) {
-          walkToOrEncounterDrop(hitDrop);
-        } else {
-          // Tap on 3D ground -> walk avatar smoothly to that real-world coordinate!
-          var camP = getCameraParams();
-          var g = screenToGroundMeters(camP, e.clientX, e.clientY);
-          if (g) {
-            var dest = offsetLatLon(walker.lat, walker.lon, g.eastM, g.northM);
-            walker.targetLat = dest.lat;
-            walker.targetLon = dest.lon;
-            walker.pendingEncounterDrop = null;
-          }
+    if (pointers.size === 0 && dragMoved < 11) {
+      var hitDrop = pickOverworldDropAt(e.clientX, e.clientY);
+      if (hitDrop) {
+        focusOrApproachDrop(hitDrop);
+      } else if (!state.gpsLive) {
+        var camP = getCameraParams();
+        var g = screenToGroundMeters(camP, e.clientX, e.clientY);
+        if (g) {
+          var dest = offsetLatLon(walker.lat, walker.lon, g.eastM, g.northM);
+          walker.targetLat = dest.lat;
+          walker.targetLon = dest.lon;
+          walker.pendingModulateDrop = null;
         }
       }
     }
@@ -1996,35 +3601,26 @@
   stage.addEventListener("pointercancel", endStagePointer);
 
   stage.addEventListener("wheel", function (e) {
-    if (!state.entered) return;
+    if (!state.entered || state.activeLens !== "ground") return;
     e.preventDefault();
-    viewCam.targetDistM = clamp(viewCam.targetDistM + e.deltaY * 0.14, 36, 340);
+    viewCam.targetDistM = clamp(viewCam.targetDistM + e.deltaY * 0.14, 34, 340);
   }, { passive: false });
 
-  window.addEventListener("keydown", function (e) {
-    if (document.activeElement && document.activeElement.tagName === "INPUT") return;
-    state.keys[e.key.toLowerCase()] = true;
-    if (e.key === "Escape") closeAllSheets();
-  });
-  window.addEventListener("keyup", function (e) {
-    state.keys[e.key.toLowerCase()] = false;
-  });
-
   // ---------------------------------------------------------------------------
-  // 8. 60fps Overworld Frame Loop, dB Gain Math & 3D Avatar / Totem Renderer
+  // 11. 60fps Master Loop & Cymatic 3D Ground Topology Renderer
   // ---------------------------------------------------------------------------
+  handleResize();
+  syncTriadCrestUi();
+  syncWeaveButtonUi();
   var lastFrame = performance.now();
-  var lastFootprintAt = 0;
-  var nearestInReachDrop = null;
 
-  // Israel's dB gain curve: L(d) = L_in + (L_out - L_in) * clamp((d - r0)/(R - r0), 0, 1)
   function evaluateDropGainDb(distM, innerM, outerM) {
     var R = Math.max(innerM + 2, outerM);
-    if (distM > R + 2.5) return 0;
+    if (distM > R + 3.0) return 0;
     if (distM <= innerM) return 1.0;
     var t = clamp((distM - innerM) / Math.max(1, R - innerM), 0, 1);
-    var db = 0 + (-18.5 - 0) * t; // 0 dB at inner ring, -18.5 dB at outer ring
-    var edgeFade = distM > R ? 1 - (distM - R) / 2.5 : 1.0;
+    var db = -24.0 * Math.pow(t, 0.92);
+    var edgeFade = distM > R ? 1 - (distM - R) / 3.0 : 1.0;
     return Math.pow(10, db / 20) * edgeFade;
   }
 
@@ -2033,84 +3629,89 @@
     lastFrame = now;
     var tSec = now * 0.001;
     var drops = state.region.drops;
-    var fpActive = fpInstrument && fpInstrument.isActive();
 
-    if (fpActive && document.body.classList.contains("is-fp")) {
+    // 1. Decay Welcoming Ceremony Bloom & Auto-Dissolve Welcome Card
+    state.welcomeBloom = Math.max(0, state.welcomeBloom - dt * 0.24);
+    if (state.welcomeVisible && now > state.welcomeHideAt) {
+      hideWelcomeCard();
+    }
+
+    // 2. Advance Live-Play Granular Cloud, 3D Ghost Loops & Cymatic Ripples
+    var tiltNorm = fpInstrument ? fpInstrument.getTiltNorm() : 0.5;
+    sound.stepGranularCloud(dt, tiltNorm);
+    stepSpatialGhostLoops(now, dt);
+
+    var targetPlayEnergy = clamp(sound.getActiveNoteCount() * 0.36, 0, 1);
+    state.playEnergy = lerp(state.playEnergy, targetPlayEnergy, Math.min(1, dt * 6.5));
+
+    for (var rIdx = state.liveRipples.length - 1; rIdx >= 0; rIdx--) {
+      var rp = state.liveRipples[rIdx];
+      rp.age = (now - rp.born) / 2300;
+      if (rp.age >= 1) state.liveRipples.splice(rIdx, 1);
+    }
+
+    renderHarmonicRibbon(tSec, dt);
+
+    // 3. Smooth GPS fix / indoor scout glide movement
+    if (state.entered && walker.targetLat !== null && walker.targetLon !== null) {
+      var dN = (walker.targetLat - walker.lat) * 111320;
+      var dE = (walker.targetLon - walker.lon) * 111320 * Math.cos((walker.lat * Math.PI) / 180);
+      var remM = Math.hypot(dE, dN);
+      var stopAt = walker.pendingModulateDrop ? Math.min(13, (walker.pendingModulateDrop.innerM || 12) * 0.85) : 0.45;
+
+      if (remM > stopAt) {
+        var glideSpeed = state.gpsLive ? clamp(remM * 2.4, 2.0, 28.0) : clamp(remM * 0.95, 6.5, 18.0);
+        var step = Math.min(remM - stopAt + 0.15, glideSpeed * dt);
+        var moved = offsetLatLon(walker.lat, walker.lon, (dE / remM) * step, (dN / remM) * step);
+        walker.lat = moved.lat;
+        walker.lon = moved.lon;
+        recordFootstep(walker.lat, walker.lon);
+        if (fpInstrument) fpInstrument.notifyStride(step);
+        if (!plantSheet.hidden) syncPlantPreview();
+      } else {
+        var modDrop = walker.pendingModulateDrop;
+        walker.targetLat = null;
+        walker.targetLon = null;
+        walker.pendingModulateDrop = null;
+        if (modDrop && fpInstrument) {
+          fpInstrument.openModulator(modDrop);
+        }
+      }
+    }
+
+    // 4. Update First-Person Instrument (handles bezel heading, gradual audio & Horizon lens)
+    var fpActive = fpInstrument && fpInstrument.isActive();
+    if (fpActive) {
       fpInstrument.update(now, dt, drops);
+    }
+
+    if (fpActive && fpInstrument.isLocked() && state.activeLens === "horizon") {
       window.requestAnimationFrame(frame);
       return;
     }
 
-    // 1. Camera orbit inertia & smooth zoom/sheet framing
-    if (pointers.size === 0) {
-      viewCam.yaw = wrapAngle(viewCam.yaw + viewCam.vYaw);
-      viewCam.vYaw *= 0.89;
-    }
+    // 5. Sync 3D Ground Camera Heading 1:1 with Instrument Heading
     if (!state.entered) {
-      viewCam.yaw = wrapAngle(viewCam.yaw + 0.06 * dt);
+      viewCam.yaw = wrapAngle(viewCam.yaw + 0.055 * dt);
+    } else if (fpInstrument && pointers.size === 0) {
+      var targetYaw = fpInstrument.getHeading();
+      viewCam.yaw = wrapAngle(viewCam.yaw + wrapAngle(targetYaw - viewCam.yaw) * Math.min(1, dt * 12));
     }
+
+    var drawerOpen = state.playDeckOpen || (fpInstrument && fpInstrument.isModulatorOpen());
+    if (plantSheet.hidden) {
+      viewCam.targetCyRatio = drawerOpen ? 0.41 : 0.58;
+    }
+
     viewCam.distM = lerp(viewCam.distM, viewCam.targetDistM, Math.min(1, dt * 6.5));
     viewCam.cyRatio = lerp(viewCam.cyRatio, viewCam.targetCyRatio, Math.min(1, dt * 6.0));
-    compassNeedleEl.style.transform = "rotate(" + ((-viewCam.yaw * 180) / Math.PI).toFixed(1) + "deg)";
 
-    // 2. Walker movement (Keyboard WASD, Tap-to-Walk target, or Live GPS)
-    walker.isMoving = false;
-    if (state.entered && !fpActive) {
-      var kx = (state.keys.d || state.keys.arrowright ? 1 : 0) - (state.keys.a || state.keys.arrowleft ? 1 : 0);
-      var ky = (state.keys.w || state.keys.arrowup ? 1 : 0) - (state.keys.s || state.keys.arrowdown ? 1 : 0);
-      if (kx || ky) {
-        walker.targetLat = null;
-        walker.targetLon = null;
-        walker.pendingEncounterDrop = null;
-        var moveYaw = viewCam.yaw + Math.atan2(kx, ky);
-        var stepM = 9.5 * dt;
-        var next = offsetLatLon(walker.lat, walker.lon, Math.sin(moveYaw) * stepM, Math.cos(moveYaw) * stepM);
-        walker.lat = next.lat;
-        walker.lon = next.lon;
-        walker.heading = moveYaw;
-        walker.stridePhase += stepM * 1.4;
-        walker.isMoving = true;
-      } else if (walker.targetLat !== null && walker.targetLon !== null) {
-        var dN = (walker.targetLat - walker.lat) * 111320;
-        var dE = (walker.targetLon - walker.lon) * 111320 * Math.cos((walker.lat * Math.PI) / 180);
-        var remM = Math.hypot(dE, dN);
-        var stopAt = walker.pendingEncounterDrop ? Math.min(14, walker.pendingEncounterDrop.innerM * 0.85) : 0.8;
-
-        if (remM > stopAt) {
-          walker.heading = Math.atan2(dE, dN);
-          var walkSpeed = clamp(remM * 0.85, 6.5, 18.0);
-          var step = Math.min(remM - stopAt + 0.2, walkSpeed * dt);
-          var moved = offsetLatLon(walker.lat, walker.lon, (dE / remM) * step, (dN / remM) * step);
-          walker.lat = moved.lat;
-          walker.lon = moved.lon;
-          walker.stridePhase += step * 1.35;
-          walker.isMoving = true;
-          if (!plantSheet.hidden) syncPlantPreview();
-        } else {
-          var toOpen = walker.pendingEncounterDrop;
-          walker.targetLat = null;
-          walker.targetLon = null;
-          walker.pendingEncounterDrop = null;
-          if (toOpen && fpInstrument) {
-            fpInstrument.enterObjectEncounter(toOpen, drops);
-          }
-        }
-      }
-
-      if (walker.isMoving && now - lastFootprintAt > 260) {
-        lastFootprintAt = now;
-        walker.footprints.unshift({ lat: walker.lat, lon: walker.lon, born: now });
-        if (walker.footprints.length > 18) walker.footprints.length = 18;
-      }
-    }
-
-    // 3. Evaluate all sound objects relative to Walker Avatar
+    // 6. Evaluate 3D Ground Drop Topology
     var cosLat = Math.cos((walker.lat * Math.PI) / 180);
     var dropMetrics = [];
-    var stoneHush = 0;
     var stemOverlap = 0;
-    nearestInReachDrop = null;
-    var bestInReachDist = Infinity;
+    var nearestInReach = null;
+    var bestDist = Infinity;
 
     for (var i = 0; i < drops.length; i++) {
       var d = drops[i];
@@ -2120,15 +3721,10 @@
       var veiled = isDropVeiled(d, state.region);
       var gain = veiled ? 0 : evaluateDropGainDb(distM, d.innerM || 12, d.outerM || 46);
 
-      if (d.stem === "stone" && gain > stoneHush) stoneHush = gain;
       if (d.kind === "stem" && gain > 0.36) stemOverlap += gain;
-
-      var relBearing = wrapAngle(Math.atan2(eastM, northM) - viewCam.yaw);
-      var pan = clamp(Math.sin(relBearing) * (1 - gain * 0.25), -0.9, 0.9);
-
-      if (!veiled && distM <= Math.max(LISTENING_REACH_M, d.outerM * 0.88) && distM < bestInReachDist) {
-        bestInReachDist = distM;
-        nearestInReachDrop = d;
+      if (!veiled && distM <= Math.max(LISTENING_REACH_M, (d.outerM || 46) * 0.88) && distM < bestDist) {
+        bestDist = distM;
+        nearestInReach = d;
       }
 
       dropMetrics.push({
@@ -2137,38 +3733,12 @@
         northM: northM,
         distM: distM,
         veiled: veiled,
-        gain: gain,
-        pan: pan
+        gain: gain
       });
     }
 
     var perfectGlow = clamp((stemOverlap - 1.05) / 1.1, 0, 1);
 
-    if (!fpActive) {
-      sound.updateSpatial(dropMetrics, stoneHush, state.atmoMode === "rain", state.atmoMode === "dusk");
-    }
-
-    // Update Proximity Banner above Mobile Dock
-    if (perfectGlow > 0.45 && nearestInReachDrop) {
-      proxBanner.className = "proximity-banner is-perfect";
-      proxEyebrow.textContent = "\u2726 THE PERFECT SPOT · STEREO ALIGNMENT";
-      proxTitle.textContent = nearestInReachDrop.title + " (" + Math.round(bestInReachDist * 3.28084) + " ft)";
-      proxActionBtn.hidden = false;
-      proxActionBtn.textContent = "Sculpt";
-    } else if (nearestInReachDrop) {
-      proxBanner.className = "proximity-banner is-in-range";
-      proxEyebrow.textContent = "IN YOUR RING · " + Math.round(bestInReachDist * 3.28084) + " FT";
-      proxTitle.textContent = nearestInReachDrop.title + " · Tap to interact & bend music";
-      proxActionBtn.hidden = false;
-      proxActionBtn.textContent = nearestInReachDrop.kind === "show" ? "Check In" : "Sculpt";
-    } else {
-      proxBanner.className = "proximity-banner";
-      proxEyebrow.textContent = "LISTENING RING · " + Math.round(LISTENING_REACH_M * 3.28084) + " FT";
-      proxTitle.textContent = "Tap ground to walk · tap any relic to approach";
-      proxActionBtn.hidden = true;
-    }
-
-    // 4. Render 3D Tilted Overworld WebGL Shader
     state.atmoCurrent = lerp(state.atmoCurrent, state.atmoNum, Math.min(1, dt * 4.5));
     var tileZoom = viewCam.distM > 180 ? 16.5 : 17.55;
     var sq = earth.renderSquare(walker.lat, walker.lon, tileZoom);
@@ -2188,23 +3758,20 @@
         time: tSec,
         atmo: state.atmoCurrent,
         dreamMix: state.dreamMix,
+        deviceMode: state.opticalMode === "device" ? 1.0 : 0.0,
         perfectGlow: perfectGlow,
+        playEnergy: state.playEnergy,
+        welcomeBloom: state.welcomeBloom,
         drops: dropMetrics
       });
     }
 
-    // 5. Render 2D Vector 3D Totems, Concentric Ground Rings & Walker Avatar
-    drawOverworldEntities(tSec, now, camP, dropMetrics, perfectGlow);
-
-    if (fpActive) {
-      fpInstrument.update(now, dt, drops);
-    }
-
+    drawGroundTopologyOverlay(tSec, now, camP, dropMetrics, perfectGlow, Boolean(nearestInReach));
     window.requestAnimationFrame(frame);
   }
 
   // ---------------------------------------------------------------------------
-  // 9. 3D Perspective Ground Rings, Sculptural Sound Relics & Lantern Walker
+  // 12. Etched Cymatic Ground Presence Transducer, Ghost Fireflies & Ring Nodes
   // ---------------------------------------------------------------------------
   function drawGroundCircle3D(ctx, camP, eastM, northM, radiusM, segments) {
     var steps = segments || 44;
@@ -2224,27 +3791,45 @@
     if (started) ctx.stroke();
   }
 
-  function drawOverworldEntities(tSec, now, camP, dropMetrics, perfectGlow) {
+  function drawGroundArc3D(ctx, camP, radiusM, startWorldRad, endWorldRad, steps) {
+    var n = steps || 24;
+    var started = false;
+    var origin = project3D(camP, 0, 0, 0.05);
+    if (!origin) return;
+    ctx.beginPath();
+    ctx.moveTo(origin.sx, origin.sy);
+    for (var i = 0; i <= n; i++) {
+      var a = lerp(startWorldRad, endWorldRad, i / n);
+      var pt = project3D(camP, Math.sin(a) * radiusM, Math.cos(a) * radiusM, 0.05);
+      if (!pt) continue;
+      ctx.lineTo(pt.sx, pt.sy);
+      started = true;
+    }
+    ctx.closePath();
+    if (started) ctx.fill();
+  }
+
+  function drawGroundTopologyOverlay(tSec, now, camP, dropMetrics, perfectGlow, hasInReach) {
     var ctx = uiCtx;
     var vw = state.vw;
     var vh = state.vh;
-    var isZine = state.atmoMode === "herbarium";
+    var isZine = state.atmoMode === "herbarium" && state.opticalMode !== "device";
 
     ctx.save();
     ctx.scale(state.dpr, state.dpr);
     ctx.clearRect(0, 0, vw, vh);
     state.projectedHitBoxes = [];
 
-    // A. Breadcrumb constellation thread connecting unlocked soundscape stems
+    // A. Golden Triad Constellation Threads connecting the 3 primary stems
     ctx.save();
-    ctx.strokeStyle = isZine ? "rgba(35, 107, 89, 0.24)" : "rgba(239, 233, 220, 0.14)";
-    ctx.lineWidth = 1;
+    ctx.strokeStyle = isZine ? "rgba(35, 107, 89, 0.28)" : "rgba(235, 182, 91, 0.22)";
+    ctx.lineWidth = 1.15;
     ctx.setLineDash([4, 6]);
     ctx.beginPath();
     var threadStarted = false;
     for (var ti = 0; ti < dropMetrics.length; ti++) {
-      if (dropMetrics[ti].veiled) continue;
-      var tp = project3D(camP, dropMetrics[ti].eastM, dropMetrics[ti].northM, 0.2);
+      if (dropMetrics[ti].veiled || dropMetrics[ti].ref.kind !== "stem") continue;
+      var tp = project3D(camP, dropMetrics[ti].eastM, dropMetrics[ti].northM, 0.15);
       if (!tp) continue;
       if (!threadStarted) {
         ctx.moveTo(tp.sx, tp.sy);
@@ -2253,170 +3838,209 @@
         ctx.lineTo(tp.sx, tp.sy);
       }
     }
+    if (threadStarted) ctx.closePath();
     ctx.stroke();
     ctx.setLineDash([]);
     ctx.restore();
 
-    // B. glowing walker footprints on real ground
+    // B. Subtle fading breadcrumb footsteps where you have walked
     var cosLat = Math.cos((walker.lat * Math.PI) / 180);
     for (var fi = 0; fi < walker.footprints.length; fi++) {
       var fpPt = walker.footprints[fi];
-      var age = (now - fpPt.born) / 5500;
+      var age = (now - fpPt.born) / 6000;
       if (age >= 1) continue;
       var fEast = (fpPt.lon - walker.lon) * 111320 * cosLat;
       var fNorth = (fpPt.lat - walker.lat) * 111320;
-      var sp = project3D(camP, fEast, fNorth, 0.05);
+      var sp = project3D(camP, fEast, fNorth, 0.04);
       if (!sp) continue;
-      ctx.fillStyle = "rgba(235, 182, 91, " + ((1 - age) * 0.45).toFixed(3) + ")";
+      ctx.fillStyle = "rgba(235, 182, 91, " + ((1 - age) * 0.42).toFixed(3) + ")";
       ctx.beginPath();
-      ctx.arc(sp.sx, sp.sy, clamp(2.4 * sp.scale * 0.18, 1.4, 3.8), 0, Math.PI * 2);
+      ctx.arc(sp.sx, sp.sy, clamp(2.2 * sp.scale * 0.18, 1.3, 3.5), 0, Math.PI * 2);
       ctx.fill();
     }
 
-    // C. Tap-to-walk destination ripple beacon
+    // C. Indoor scout tap-destination pulse
     if (walker.targetLat !== null && walker.targetLon !== null && !state.gpsLive) {
       var tEast = (walker.targetLon - walker.lon) * 111320 * cosLat;
       var tNorth = (walker.targetLat - walker.lat) * 111320;
-      var destP = project3D(camP, tEast, tNorth, 0);
-      if (destP) {
-        ctx.strokeStyle = "rgba(100, 203, 176, 0.72)";
-        ctx.lineWidth = 1.4;
-        drawGroundCircle3D(ctx, camP, tEast, tNorth, 2.2 + ((tSec * 3.5) % 2.4), 24);
-      }
+      ctx.strokeStyle = "rgba(100, 203, 176, 0.72)";
+      ctx.lineWidth = 1.3;
+      drawGroundCircle3D(ctx, camP, tEast, tNorth, 2.0 + ((tSec * 3.2) % 2.4), 24);
     }
 
-    // D. Curator Live Radius Ring Preview when #plant-sheet is open!
+    // D. Curator Live 3D Outer & Inner dB Ring Preview when + Drop sheet is open
     if (state.plantPreview) {
       ctx.save();
-      ctx.strokeStyle = "rgba(235, 182, 91, 0.85)";
+      ctx.strokeStyle = "rgba(235, 182, 91, 0.88)";
       ctx.lineWidth = 1.8;
       ctx.setLineDash([5, 5]);
       drawGroundCircle3D(ctx, camP, 0, 0, state.plantPreview.outerM, 56);
       ctx.setLineDash([]);
-      ctx.strokeStyle = "rgba(100, 203, 176, 0.95)";
+      ctx.strokeStyle = "rgba(100, 203, 176, 0.96)";
       ctx.lineWidth = 2.0;
       drawGroundCircle3D(ctx, camP, 0, 0, state.plantPreview.innerM, 44);
       ctx.restore();
     }
 
-    // E. Walker's Own 3D Listening Action Ring & Perfect-Spot Convergence Mandala
-    ctx.save();
-    var ringPulse = LISTENING_REACH_M + Math.sin(tSec * 2.1) * 0.8;
-    ctx.strokeStyle = nearestInReachDrop
-      ? "rgba(235, 182, 91, 0.62)"
-      : isZine
-        ? "rgba(35, 107, 89, 0.45)"
-        : "rgba(100, 203, 176, 0.44)";
-    ctx.lineWidth = 1.5;
-    drawGroundCircle3D(ctx, camP, 0, 0, ringPulse, 56);
-
-    if (perfectGlow > 0.15) {
-      ctx.strokeStyle = "rgba(100, 203, 176, " + (perfectGlow * 0.65).toFixed(3) + ")";
-      ctx.lineWidth = 1.4;
-      drawGroundCircle3D(ctx, camP, 0, 0, 7.5 + Math.sin(tSec * 3) * 1.2, 36);
+    // E. Live-Play Granular Synth Ripples & Welcome Threshold Wave on 3D Ground
+    if (state.liveRipples.length || state.welcomeBloom > 0.05) {
+      ctx.save();
+      if (state.welcomeBloom > 0.05) {
+        var wR = lerp(4, 52, 1 - state.welcomeBloom);
+        ctx.strokeStyle = "rgba(" + state.welcomeHue[0] + "," + state.welcomeHue[1] + "," + state.welcomeHue[2] + "," + (state.welcomeBloom * 0.65).toFixed(3) + ")";
+        ctx.lineWidth = 1.8;
+        drawGroundCircle3D(ctx, camP, 0, 0, wR, 52);
+      }
+      for (var ri = 0; ri < state.liveRipples.length; ri++) {
+        var rp = state.liveRipples[ri];
+        var rAge = clamp(rp.age, 0, 1);
+        var rM = lerp(3.5, 48, 1 - Math.pow(1 - rAge, 3));
+        var rAlpha = (1 - rAge) * 0.65;
+        ctx.strokeStyle = "rgba(" + rp.hue[0] + "," + rp.hue[1] + "," + rp.hue[2] + "," + rAlpha.toFixed(3) + ")";
+        ctx.lineWidth = 1.6 - rAge * 0.8;
+        drawGroundCircle3D(ctx, camP, 0, 0, rM, 48);
+      }
+      ctx.restore();
     }
-    ctx.restore();
 
-    // F. Sort all 3D Sound Relics + Walker Avatar back-to-front by camera depth (zCam)
-    var drawList = [{ isAvatar: true, zCam: camP.distM }];
+    // F. Woven Ghost-Loop Sound Fireflies Orbiting Above Their GPS Spots on 3D Ground
+    if (state.projectedGhostLoops.length) {
+      ctx.save();
+      for (var gi = 0; gi < state.projectedGhostLoops.length; gi++) {
+        var glp = state.projectedGhostLoops[gi];
+        var gp = project3D(camP, glp.eastM, glp.northM, 2.2);
+        if (!gp || gp.sx < -60 || gp.sx > vw + 60) continue;
+        var pulse = glp.pulse || 0;
+        ctx.strokeStyle = "rgba(100, 203, 176, " + (0.24 + pulse * 0.45).toFixed(3) + ")";
+        ctx.lineWidth = 1;
+        drawGroundCircle3D(ctx, camP, glp.eastM, glp.northM, 6 + pulse * 3, 24);
+
+        for (var orb = 0; orb < 4; orb++) {
+          var oa = tSec * 1.8 + (orb / 4) * Math.PI * 2 + gi;
+          var ox = gp.sx + Math.cos(oa) * (8 + pulse * 4);
+          var oy = gp.sy + Math.sin(oa * 1.3) * 5;
+          ctx.fillStyle = orb % 2 === 0 ? "rgba(255, 244, 210, 0.9)" : "rgba(100, 203, 176, 0.88)";
+          ctx.beginPath();
+          ctx.arc(ox, oy, 1.8 + pulse * 1.4, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      }
+      ctx.restore();
+    }
+
+    // G. Etched Cymatic Listener Presence Transducer at Your Exact GPS Standing Point
+    drawListenerTransducer(ctx, camP, tSec, isZine, hasInReach, perfectGlow);
+
+    // H. Sort & Render 3D Spatial Sound Stems & dB Rings Back-to-Front
+    var drawList = [];
     for (var i = 0; i < dropMetrics.length; i++) {
       var dm = dropMetrics[i];
       var baseP = project3D(camP, dm.eastM, dm.northM, 0);
       if (!baseP || baseP.sx < -120 || baseP.sx > vw + 120 || baseP.sy < -80 || baseP.sy > vh + 120) continue;
-      drawList.push({ isAvatar: false, metric: dm, baseP: baseP, zCam: baseP.zCam });
+      drawList.push({ metric: dm, baseP: baseP, zCam: baseP.zCam });
     }
     drawList.sort(function (a, b) { return b.zCam - a.zCam; });
 
     for (var k = 0; k < drawList.length; k++) {
-      var item = drawList[k];
-      if (item.isAvatar) {
-        drawWalkerAvatar(ctx, camP, tSec, isZine);
-      } else {
-        draw3DSoundRelic(ctx, camP, item.metric, item.baseP, tSec, isZine);
+      draw3DSoundNode(ctx, camP, drawList[k].metric, drawList[k].baseP, tSec, isZine);
+    }
+
+    ctx.restore();
+  }
+
+  function drawListenerTransducer(ctx, camP, tSec, isZine, hasInReach, perfectGlow) {
+    var center = project3D(camP, 0, 0, 0.05);
+    if (!center) return;
+
+    var heading = fpInstrument ? fpInstrument.getHeading() : viewCam.yaw;
+    var fovHalf = (32 * Math.PI) / 180;
+
+    ctx.save();
+
+    var reachR = LISTENING_REACH_M + Math.sin(tSec * 2.0) * 0.7;
+    ctx.strokeStyle = hasInReach
+      ? "rgba(235, 182, 91, 0.58)"
+      : isZine
+        ? "rgba(35, 107, 89, 0.42)"
+        : "rgba(100, 203, 176, 0.40)";
+    ctx.lineWidth = 1.35;
+    drawGroundCircle3D(ctx, camP, 0, 0, reachR, 56);
+
+    ctx.fillStyle = isZine ? "rgba(179, 71, 34, 0.12)" : "rgba(235, 182, 91, 0.13)";
+    drawGroundArc3D(ctx, camP, 24, heading - fovHalf, heading + fovHalf, 20);
+
+    ctx.strokeStyle = isZine ? "rgba(25, 34, 39, 0.48)" : "rgba(235, 182, 91, 0.62)";
+    ctx.lineWidth = 1.15;
+    drawGroundCircle3D(ctx, camP, 0, 0, 8.5, 40);
+
+    for (var d = 0; d < 12; d++) {
+      var ang = (d / 12) * Math.PI * 2;
+      var innerTick = d % 3 === 0 ? 6.6 : 7.4;
+      var pA = project3D(camP, Math.sin(ang) * innerTick, Math.cos(ang) * innerTick, 0.05);
+      var pB = project3D(camP, Math.sin(ang) * 8.5, Math.cos(ang) * 8.5, 0.05);
+      if (pA && pB) {
+        ctx.strokeStyle = d === 0
+          ? "#64cbb0"
+          : isZine
+            ? "rgba(25, 34, 39, 0.42)"
+            : "rgba(239, 233, 220, 0.36)";
+        ctx.lineWidth = d % 3 === 0 ? 1.4 : 0.9;
+        ctx.beginPath();
+        ctx.moveTo(pA.sx, pA.sy);
+        ctx.lineTo(pB.sx, pB.sy);
+        ctx.stroke();
       }
     }
 
-    ctx.restore();
-  }
-
-  function drawWalkerAvatar(ctx, camP, tSec, isZine) {
-    var feet = project3D(camP, 0, 0, 0);
-    if (!feet) return;
-    var bob = walker.isMoving ? Math.abs(Math.sin(walker.stridePhase)) * 3.5 : Math.sin(tSec * 2.0) * 1.2;
-    var s = clamp(camP.focal / Math.max(32, camP.distM) * 0.085, 0.55, 1.45);
-    var x = feet.sx;
-    var y = feet.sy - bob;
-
-    ctx.save();
-
-    // Directional listening cone on ground facing walker.heading
-    var relHead = walker.heading - camP.yaw;
-    var coneTip = project3D(camP, Math.sin(walker.heading) * 10, Math.cos(walker.heading) * 10, 0.1);
-    if (coneTip) {
-      var cGrd = ctx.createRadialGradient(x, feet.sy, 2, x, feet.sy, 42 * s);
-      cGrd.addColorStop(0, "rgba(235, 182, 91, 0.34)");
-      cGrd.addColorStop(1, "rgba(235, 182, 91, 0)");
-      ctx.fillStyle = cGrd;
+    var tip = project3D(camP, Math.sin(heading) * 12.5, Math.cos(heading) * 12.5, 0.1);
+    if (tip) {
+      ctx.strokeStyle = "#ebb65b";
+      ctx.lineWidth = 1.7;
       ctx.beginPath();
-      ctx.arc(x, feet.sy, 40 * s, 0, Math.PI * 2);
-      ctx.fill();
+      ctx.moveTo(center.sx, center.sy);
+      ctx.lineTo(tip.sx, tip.sy);
+      ctx.stroke();
     }
 
-    // Ground shadow ellipse
-    ctx.fillStyle = "rgba(3, 7, 10, 0.55)";
+    if (perfectGlow > 0.12) {
+      ctx.strokeStyle = "rgba(100, 203, 176, " + (perfectGlow * 0.72).toFixed(3) + ")";
+      ctx.lineWidth = 1.5;
+      drawGroundCircle3D(ctx, camP, 0, 0, 4.8 + Math.sin(tSec * 3.2) * 0.8, 32);
+    }
+
+    var glowR = 16 + state.playEnergy * 12 + state.welcomeBloom * 10;
+    var g = ctx.createRadialGradient(center.sx, center.sy, 1, center.sx, center.sy, glowR);
+    g.addColorStop(0, "rgba(255, 246, 218, 0.95)");
+    g.addColorStop(0.42, "rgba(235, 182, 91, 0.48)");
+    g.addColorStop(1, "rgba(235, 182, 91, 0)");
+    ctx.fillStyle = g;
     ctx.beginPath();
-    ctx.ellipse(x, feet.sy + 2, 11 * s, 4.5 * s, 0, 0, Math.PI * 2);
+    ctx.arc(center.sx, center.sy, glowR, 0, Math.PI * 2);
     ctx.fill();
 
-    // Enigmatic gender-neutral hooded field-cloak silhouette
-    var h = 34 * s;
-    var w = 12 * s;
-    ctx.fillStyle = isZine ? "#192227" : "#0d161b";
+    ctx.fillStyle = "#081116";
     ctx.strokeStyle = "#ebb65b";
-    ctx.lineWidth = 1.25;
-
+    ctx.lineWidth = 1.6;
     ctx.beginPath();
-    ctx.moveTo(x, y - h); // Hood peak
-    ctx.quadraticCurveTo(x + w * 0.75, y - h * 0.72, x + w, y - 3 * s);
-    ctx.quadraticCurveTo(x, y + 2 * s, x - w, y - 3 * s);
-    ctx.quadraticCurveTo(x - w * 0.75, y - h * 0.72, x, y - h);
-    ctx.closePath();
+    ctx.arc(center.sx, center.sy, 4.2, 0, Math.PI * 2);
     ctx.fill();
     ctx.stroke();
 
-    // Glowing amber field lantern suspended slightly toward facing side
-    var lx = x + Math.sin(relHead) * 11 * s + (Math.sin(relHead) >= 0 ? 4 * s : -4 * s);
-    var ly = y - h * 0.44 + Math.sin(tSec * 3.2) * 1.2;
-    var lGlow = ctx.createRadialGradient(lx, ly, 1, lx, ly, 16 * s);
-    lGlow.addColorStop(0, "rgba(255, 245, 210, 0.95)");
-    lGlow.addColorStop(0.35, "rgba(235, 182, 91, 0.55)");
-    lGlow.addColorStop(1, "rgba(235, 182, 91, 0)");
-    ctx.fillStyle = lGlow;
-    ctx.beginPath();
-    ctx.arc(lx, ly, 16 * s, 0, Math.PI * 2);
-    ctx.fill();
-
-    ctx.fillStyle = "#fff4d2";
-    ctx.beginPath();
-    ctx.arc(lx, ly, 2.5 * s, 0, Math.PI * 2);
-    ctx.fill();
-
     ctx.restore();
   }
 
-  function draw3DSoundRelic(ctx, camP, dm, baseP, tSec, isZine) {
+  function draw3DSoundNode(ctx, camP, dm, baseP, tSec, isZine) {
     var d = dm.ref;
     var col = d.hue || [235, 182, 91];
     var rgb = isZine ? "35, 107, 89" : col[0] + ", " + col[1] + ", " + col[2];
-    var inReach = !dm.veiled && dm.distM <= Math.max(LISTENING_REACH_M, d.outerM * 0.88);
-    var topMeters = dm.veiled ? 3.2 : (d.kind === "easter-egg" ? 5.5 : 8.8) + Math.sin(tSec * 1.9 + dm.eastM) * 0.65;
-    var topP = project3D(camP, dm.eastM, dm.northM, topMeters) || { sx: baseP.sx, sy: baseP.sy - 28 };
+    var inReach = !dm.veiled && dm.distM <= Math.max(LISTENING_REACH_M, (d.outerM || 46) * 0.88);
+    var topMeters = dm.veiled ? 3.2 : (d.kind === "easter-egg" ? 5.2 : 8.2) + Math.sin(tSec * 1.8 + dm.eastM) * 0.55;
+    var topP = project3D(camP, dm.eastM, dm.northM, topMeters) || { sx: baseP.sx, sy: baseP.sy - 26 };
 
     ctx.save();
 
-    // 1. 3D Perspective Outer Ring (L_out) & Inner Full-Mix Ring (L_in)
     if (!dm.veiled) {
-      ctx.strokeStyle = "rgba(" + rgb + ", " + (0.16 + dm.gain * 0.25 + (inReach ? 0.14 : 0)).toFixed(3) + ")";
+      ctx.strokeStyle = "rgba(" + rgb + ", " + (0.16 + dm.gain * 0.26 + (inReach ? 0.14 : 0)).toFixed(3) + ")";
       ctx.lineWidth = 1.05;
       ctx.setLineDash([3, 6]);
       drawGroundCircle3D(ctx, camP, dm.eastM, dm.northM, d.outerM, 44);
@@ -2426,7 +4050,6 @@
       ctx.lineWidth = inReach ? 1.6 : 1.15;
       drawGroundCircle3D(ctx, camP, dm.eastM, dm.northM, d.innerM, 32);
     } else {
-      // Faint cryptic tremor ring for veiled Easter Egg Stone
       ctx.strokeStyle = "rgba(232, 126, 88, 0.24)";
       ctx.lineWidth = 1;
       ctx.setLineDash([2, 5]);
@@ -2438,29 +4061,27 @@
     var sy = baseP.sy;
     var ty = topP.sy;
     var hPx = Math.max(16, sy - ty);
-    var rIcon = clamp(hPx * 0.28, 7, 19);
+    var rIcon = clamp(hPx * 0.27, 7, 18);
 
-    // 2. Vertical Luminous Plume & Pedestal Stem
     if (!dm.veiled) {
       var beam = ctx.createLinearGradient(sx, sy, sx, ty - rIcon);
       beam.addColorStop(0, "rgba(" + rgb + ", " + (0.48 + dm.gain * 0.4).toFixed(3) + ")");
       beam.addColorStop(1, "rgba(" + rgb + ", 0)");
       ctx.strokeStyle = beam;
-      ctx.lineWidth = clamp(rIcon * 0.45, 2, 7);
+      ctx.lineWidth = clamp(rIcon * 0.42, 2, 6);
       ctx.beginPath();
       ctx.moveTo(sx, sy);
       ctx.lineTo(sx, ty);
       ctx.stroke();
     }
 
-    // 3. Floating Sculptural Totem Crown
     var crownY = ty;
     if (dm.veiled) {
-      ctx.fillStyle = "rgba(232, 126, 88, 0.28)";
+      ctx.fillStyle = "rgba(232, 126, 88, 0.26)";
       ctx.strokeStyle = "rgba(232, 126, 88, 0.65)";
       ctx.lineWidth = 1.2;
       ctx.beginPath();
-      ctx.arc(sx, crownY, 8, 0, Math.PI * 2);
+      ctx.arc(sx, crownY, 7.5, 0, Math.PI * 2);
       ctx.fill();
       ctx.stroke();
       ctx.font = "500 9px 'DM Mono', monospace";
@@ -2468,79 +4089,72 @@
       ctx.fillStyle = "rgba(239, 233, 220, 0.65)";
       ctx.fillText("?", sx, crownY + 3);
     } else {
-      // Glowing radial aura when inside Walker's Listening Ring
       if (inReach) {
-        var halo = ctx.createRadialGradient(sx, crownY, 2, sx, crownY, rIcon * 2.3);
-        halo.addColorStop(0, "rgba(255, 246, 218, 0.65)");
-        halo.addColorStop(0.45, "rgba(" + rgb + ", 0.34)");
+        var halo = ctx.createRadialGradient(sx, crownY, 2, sx, crownY, rIcon * 2.2);
+        halo.addColorStop(0, "rgba(255, 246, 218, 0.62)");
+        halo.addColorStop(0.45, "rgba(" + rgb + ", 0.32)");
         halo.addColorStop(1, "rgba(" + rgb + ", 0)");
         ctx.fillStyle = halo;
         ctx.beginPath();
-        ctx.arc(sx, crownY, rIcon * 2.3, 0, Math.PI * 2);
+        ctx.arc(sx, crownY, rIcon * 2.2, 0, Math.PI * 2);
         ctx.fill();
       }
 
       ctx.fillStyle = "rgba(8, 14, 18, 0.85)";
       ctx.strokeStyle = inReach ? "#fff2cf" : "rgba(" + rgb + ", 0.92)";
-      ctx.lineWidth = inReach ? 1.8 : 1.3;
+      ctx.lineWidth = inReach ? 1.75 : 1.3;
 
       if (d.kind === "easter-egg") {
-        // Inscribed Monolith Stone
         ctx.beginPath();
-        ctx.moveTo(sx, crownY - rIcon * 1.15);
-        ctx.lineTo(sx + rIcon * 0.85, crownY - rIcon * 0.2);
-        ctx.lineTo(sx + rIcon * 0.68, crownY + rIcon);
-        ctx.lineTo(sx - rIcon * 0.68, crownY + rIcon);
-        ctx.lineTo(sx - rIcon * 0.85, crownY - rIcon * 0.2);
+        ctx.moveTo(sx, crownY - rIcon * 1.12);
+        ctx.lineTo(sx + rIcon * 0.82, crownY - rIcon * 0.2);
+        ctx.lineTo(sx + rIcon * 0.66, crownY + rIcon);
+        ctx.lineTo(sx - rIcon * 0.66, crownY + rIcon);
+        ctx.lineTo(sx - rIcon * 0.82, crownY - rIcon * 0.2);
         ctx.closePath();
         ctx.fill();
         ctx.stroke();
       } else if (d.kind === "show") {
-        // Rotating Secret-Show Beacon Square
         ctx.save();
         ctx.translate(sx, crownY);
-        ctx.rotate(tSec * 0.9);
-        ctx.fillRect(-rIcon * 0.8, -rIcon * 0.8, rIcon * 1.6, rIcon * 1.6);
-        ctx.strokeRect(-rIcon * 0.8, -rIcon * 0.8, rIcon * 1.6, rIcon * 1.6);
+        ctx.rotate(tSec * 0.85);
+        ctx.fillRect(-rIcon * 0.78, -rIcon * 0.78, rIcon * 1.56, rIcon * 1.56);
+        ctx.strokeRect(-rIcon * 0.78, -rIcon * 0.78, rIcon * 1.56, rIcon * 1.56);
         ctx.restore();
       } else if (d.stem === "violin") {
-        // Bowed-String Resonant Diamond
         ctx.beginPath();
-        ctx.moveTo(sx, crownY - rIcon * 1.2);
-        ctx.lineTo(sx + rIcon * 0.9, crownY);
-        ctx.lineTo(sx, crownY + rIcon * 1.2);
-        ctx.lineTo(sx - rIcon * 0.9, crownY);
+        ctx.moveTo(sx, crownY - rIcon * 1.18);
+        ctx.lineTo(sx + rIcon * 0.88, crownY);
+        ctx.lineTo(sx, crownY + rIcon * 1.18);
+        ctx.lineTo(sx - rIcon * 0.88, crownY);
         ctx.closePath();
         ctx.fill();
         ctx.stroke();
       } else {
-        // Cymatic Vessel Sphere + Orbiting Ring
         ctx.beginPath();
-        ctx.arc(sx, crownY, rIcon * 0.88, 0, Math.PI * 2);
+        ctx.arc(sx, crownY, rIcon * 0.86, 0, Math.PI * 2);
         ctx.fill();
         ctx.stroke();
         ctx.beginPath();
-        ctx.ellipse(sx, crownY, rIcon * 1.35, rIcon * 0.5, Math.sin(tSec + dm.eastM) * 0.4, 0, Math.PI * 2);
+        ctx.ellipse(sx, crownY, rIcon * 1.32, rIcon * 0.48, Math.sin(tSec + dm.eastM) * 0.4, 0, Math.PI * 2);
         ctx.stroke();
       }
 
-      // Inner jewel core
-      ctx.fillStyle = d.attuned ? "#ebb65b" : "rgba(" + rgb + ", 0.98)";
+      ctx.fillStyle = d.heard || d.liveTapeUnlocked ? "#ebb65b" : "rgba(" + rgb + ", 0.98)";
       ctx.beginPath();
-      ctx.arc(sx, crownY, rIcon * 0.32, 0, Math.PI * 2);
+      ctx.arc(sx, crownY, rIcon * 0.3, 0, Math.PI * 2);
       ctx.fill();
 
-      // Label chip above totem crown
-      if (camP.distM < 250) {
+      if (camP.distM < 255) {
         var ft = Math.round(dm.distM * 3.28084);
-        var tag = d.attuned ? "\u2713 " + d.label : inReach ? "\u2726 " + d.label : d.label + " · " + ft + "ft";
-        ctx.font = (inReach ? "500 10px" : "400 9.2px") + " 'DM Mono', monospace";
+        var tag = inReach ? "\u2726 " + d.label : d.label + " · " + ft + "FT";
+        ctx.font = (inReach ? "500 9.8px" : "400 9px") + " 'DM Mono', monospace";
         ctx.textAlign = "center";
-        var tw = ctx.measureText(tag).width + 12;
-        var lx = clamp(sx, tw * 0.5 + 8, state.vw - tw * 0.5 - 8);
-        var ly = crownY - rIcon * 1.35 - 10;
+        var tw = ctx.measureText(tag.toUpperCase()).width + 12;
+        var lx = clamp(sx, tw * 0.5 + 12, state.vw - tw * 0.5 - 12);
+        var ly = crownY - rIcon * 1.32 - 10;
 
-        ctx.fillStyle = inReach ? "rgba(10, 18, 22, 0.88)" : "rgba(7, 12, 16, 0.68)";
+        ctx.fillStyle = inReach ? "rgba(10, 18, 22, 0.88)" : "rgba(7, 12, 16, 0.70)";
         ctx.strokeStyle = inReach ? "rgba(235, 182, 91, 0.72)" : "rgba(239, 233, 220, 0.18)";
         ctx.lineWidth = 1;
         ctx.beginPath();
@@ -2554,7 +4168,6 @@
       }
     }
 
-    // Register generous touch hit-box for mobile thumb tapping
     var pad = Math.max(24, rIcon * 1.7);
     state.projectedHitBoxes.push({
       drop: d,
@@ -2567,6 +4180,5 @@
     ctx.restore();
   }
 
-  updateSatchelBadge();
   window.requestAnimationFrame(frame);
 })();

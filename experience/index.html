@@ -4,8 +4,8 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
   <meta name="robots" content="noindex, nofollow">
-  <title>The Secret Cloud · Field Walker &amp; Living Soundscapes</title>
-  <meta name="description" content="A mobile-first real-world soundscape exploration and curation experience overlaying real Earth geography with interactive musical artifacts.">
+  <title>The Secret Cloud · Musician's Real-World Field Instrument</title>
+  <meta name="description" content="Explore real-world spatial soundscapes with native mobile GPS and motion orientation, chime in live on an ethereal granular pad, modulate stems where you stand, and plant drops.">
   <meta name="theme-color" content="#070b0e">
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23ebb65b' stroke-width='1.8'%3E%3Ccircle cx='12' cy='12' r='9'/%3E%3Ccircle cx='12' cy='12' r='5'/%3E%3Ccircle cx='12' cy='12' r='1.8' fill='%23ebb65b'/%3E%3C/svg%3E">
   <link rel="preload" as="image" href="assets/wrist-artifact.webp" type="image/webp">
@@ -16,8 +16,8 @@
 </head>
 <body class="is-threshold">
 
-  <!-- 3D Tilted Field-Walker Overworld Stage -->
-  <main id="world-stage" class="world-stage" aria-label="Interactive 3D real-world soundscape map">
+  <!-- 3D Living Earth Ground Topology Stage (visible behind threshold & in Ground lens) -->
+  <main id="world-stage" class="world-stage" aria-label="Living Earth geographical soundscape">
     <canvas id="alchemy-canvas"></canvas>
     <canvas id="whisper-canvas"></canvas>
   </main>
@@ -26,16 +26,34 @@
   <div class="film-grain" aria-hidden="true"></div>
 
   <!-- ========================================================================
-       1. UNDERGROUND CLUB PASS & FREQUENCY BOOT LOGIN (Mobile-First Ritual)
+       0. TRAVELER PARK-DISCOVERY NOTIFICATION ("Tap here to enter soundscape")
+       Appears when GPS senses a park soundscape nearby or while traveling
+       ======================================================================== -->
+  <div id="park-arrival-banner" class="park-arrival-banner" role="region" aria-label="Nearby park soundscape notification" hidden>
+    <button type="button" id="park-arrival-tap" class="park-arrival-main">
+      <span class="arrival-beacon-icon" aria-hidden="true">
+        <span class="arrival-beacon-core"></span>
+      </span>
+      <span class="arrival-copy">
+        <span id="arrival-eyebrow" class="arrival-eyebrow">THE SECRET CLOUD · SOUNDSCAPE NEARBY</span>
+        <span id="arrival-title" class="arrival-title">Guthrie · Mineral Wells Park</span>
+        <span id="arrival-sub" class="arrival-sub">Tap here to enter the soundscape &amp; listen as you walk</span>
+      </span>
+      <span class="arrival-cta-chip">Enter &#8594;</span>
+    </button>
+    <button type="button" id="park-arrival-dismiss" class="arrival-dismiss" aria-label="Dismiss notification">&#10005;</button>
+  </div>
+
+  <!-- ========================================================================
+       1. OPENING FREQUENCY PASS (Mobile: Native GPS + Motion; Desktop: Arrows)
        ======================================================================== -->
   <section id="threshold" class="threshold" aria-labelledby="threshold-heading">
     <div class="pass-card">
       <div class="pass-card-header">
-        <span class="pass-stamp">INVITE ONLY · FIELD PASS</span>
-        <span id="boot-freq-code" class="pass-freq">FREQ 35.869° N</span>
+        <span class="pass-stamp">THE SECRET CLOUD</span>
+        <span id="boot-sensor-mode" class="pass-freq">GPS + MOTION NATIVE</span>
       </div>
 
-      <!-- Single-line concentric ring-cloud & white-rabbit sigil -->
       <div class="pass-emblem" aria-hidden="true">
         <svg viewBox="0 0 88 52" fill="none">
           <circle cx="44" cy="28" r="21" stroke="currentColor" stroke-opacity="0.28" stroke-dasharray="2 3"/>
@@ -45,47 +63,47 @@
         </svg>
       </div>
 
-      <h1 id="threshold-heading" class="threshold-title">The Secret <em>Cloud</em></h1>
-      <p class="threshold-poem">Walk real ground. Discover hidden sound relics within your ring, bend the live music where you stand, and leave stones for the next listener.</p>
+      <h1 id="threshold-heading" class="threshold-title">A sound hidden <em>in real ground</em></h1>
+      <p id="threshold-poem" class="threshold-poem">Walk with your phone in the real world. Turn to hear spatial stems pan through the trees, chime in live on an ethereal granular pad, and shape the music where you stand.</p>
 
       <div class="pass-form">
         <div class="pass-field">
           <label class="pass-label" for="login-handle">
-            <span>Walker Callsign</span>
-            <span id="login-role-badge" class="role-chip">Curator Key</span>
+            <span>Musician / Listener</span>
+            <span class="role-chip">Key · D Maj9</span>
           </label>
           <div class="handle-row">
-            <input id="login-handle" class="pass-input" type="text" maxlength="24" value="Walker 01" autocomplete="off" spellcheck="false">
-            <button type="button" id="preset-israel" class="preset-chip" title="Sign in as Israel">Israel</button>
-            <button type="button" id="preset-kellen" class="preset-chip" title="Sign in as Kellen">Kellen</button>
+            <input id="login-handle" class="pass-input" type="text" maxlength="24" value="Listener" autocomplete="off" spellcheck="false">
+            <button type="button" id="preset-israel" class="preset-chip">Israel</button>
+            <button type="button" id="preset-kellen" class="preset-chip">Kellen</button>
           </div>
         </div>
 
         <div class="pass-field">
-          <span class="pass-label"><span>Active Region Cloud</span></span>
-          <div class="region-boot-grid" role="group" aria-label="Starting region">
-            <button type="button" id="boot-reg-guthrie" class="boot-reg-btn" data-region="guthrie" aria-pressed="true">
-              <span class="boot-reg-name">Guthrie Park</span>
-              <span class="boot-reg-meta">6 Relics · Oct Drop</span>
+          <span class="pass-label"><span>Listening Ground</span></span>
+          <div class="region-boot-grid" role="group" aria-label="Listening ground">
+            <button type="button" id="boot-reg-gps" class="boot-reg-btn" data-region="my-gps" aria-pressed="true">
+              <span class="boot-reg-name">Where I Stand</span>
+              <span class="boot-reg-meta">Live GPS + Motion</span>
             </button>
-            <button type="button" id="boot-reg-gps" class="boot-reg-btn" data-region="my-gps" aria-pressed="false">
-              <span class="boot-reg-name">My Real GPS</span>
-              <span class="boot-reg-meta">Spawn Around Me</span>
+            <button type="button" id="boot-reg-guthrie" class="boot-reg-btn" data-region="guthrie" aria-pressed="false">
+              <span class="boot-reg-name">Guthrie Park</span>
+              <span class="boot-reg-meta">Mineral Wells</span>
             </button>
             <button type="button" id="boot-reg-river" class="boot-reg-btn" data-region="river" aria-pressed="false">
-              <span class="boot-reg-name">Riverbend Fog</span>
-              <span class="boot-reg-meta">4 Relics · Archive</span>
+              <span class="boot-reg-name">Riverbend</span>
+              <span class="boot-reg-meta">Dusk Archive</span>
             </button>
           </div>
         </div>
 
         <button type="button" id="enter-field-btn" class="enter-btn">
           <span class="enter-ping" aria-hidden="true"></span>
-          <span>Tune In &amp; Walk the Field</span>
+          <span id="enter-btn-label">Tune In &amp; Raise Instrument</span>
         </button>
 
         <div class="pass-footer-links">
-          <button type="button" id="boot-scan-qr-btn" class="pass-link-btn">&#9635; Scan Secret-Show Invite Card</button>
+          <button type="button" id="boot-scan-qr-btn" class="pass-link-btn">&#9635; Secret-Show QR Invite</button>
           <a class="pass-link-btn" href="../">&#8592; Plan Zine</a>
         </div>
       </div>
@@ -93,94 +111,311 @@
   </section>
 
   <!-- ========================================================================
-       2. MOBILE-FIRST OVERWORLD HUD (3D Field-Walker Operation)
+       2. FIRST-PERSON WRIST PORTAL & HORIZON SOUND-LIGHT STAGE
+       (Opens seamlessly to #world-stage when user switches to Ground lens)
        ======================================================================== -->
-  <header id="aerial-hud-top" class="hud-top">
-    <button type="button" id="region-picker-btn" class="top-pill region-pill" aria-expanded="false" aria-controls="region-sheet">
-      <span class="telemetry-dot" aria-hidden="true"></span>
-      <span id="active-region-label">Guthrie · Mineral Wells</span>
-      <span class="pill-caret" aria-hidden="true">&#9662;</span>
-    </button>
+  <section id="fp-layer" class="fp-layer" aria-label="First-person harmonic field lens" hidden>
+    <video id="ar-video" class="ar-video" playsinline muted autoplay hidden></video>
+    <canvas id="street-bg-canvas" class="street-bg-canvas"></canvas>
 
-    <div class="top-right-cluster">
-      <button type="button" id="gps-mode-btn" class="top-pill gps-pill" aria-pressed="false" title="Toggle live phone GPS tracking vs tap-to-walk roaming">
-        <span class="gps-dot" aria-hidden="true"></span>
-        <span id="gps-mode-label">Tap-Walk</span>
-      </button>
-
-      <button type="button" id="compass-reset-btn" class="icon-pill" title="Reset 3D camera heading to North" aria-label="Reset camera North">
-        <span id="overworld-compass-needle" class="compass-glyph" aria-hidden="true">&#9652;</span>
-      </button>
-
-      <button type="button" id="sound-toggle" class="icon-pill sound-fab" aria-pressed="true" aria-label="Mute or unmute spatial sound" title="Toggle spatial sound">
-        <svg id="sound-icon-on" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true">
-          <path d="M11 5L6 9H3v6h3l5 4V5z"/>
-          <path d="M15.5 8.5a5 5 0 0 1 0 7"/>
-          <path d="M18.5 5.8a9 9 0 0 1 0 12.4"/>
-        </svg>
-        <svg id="sound-icon-off" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true" hidden>
-          <path d="M11 5L6 9H3v6h3l5 4V5z"/>
-          <path d="M22 9l-6 6M16 9l6 6"/>
-        </svg>
-      </button>
+    <div id="wrist-rig" class="wrist-rig">
+      <div id="device-window" class="device-window">
+        <canvas id="device-gl-canvas" class="device-gl-canvas"></canvas>
+        <canvas id="device-canvas" class="device-canvas"></canvas>
+        <div id="wrist-screen-glow" class="wrist-screen-glow" aria-hidden="true"></div>
+        <img id="wrist-illust" class="wrist-illust" src="assets/wrist-artifact.webp" alt="" aria-hidden="true" draggable="false">
+      </div>
     </div>
-  </header>
-
-  <!-- Live Proximity & Perfect-Spot Action Pill (Floats above bottom dock when near an object) -->
-  <div id="proximity-banner" class="proximity-banner">
-    <div class="prox-copy">
-      <span id="prox-eyebrow" class="prox-eyebrow">LISTENING RING · 95 FT</span>
-      <span id="prox-title" class="prox-title">Tap ground to walk · tap any glowing relic to attune</span>
-    </div>
-    <button type="button" id="prox-action-btn" class="prox-action-btn" hidden>Interact</button>
-  </div>
-
-  <!-- Thumb-Ergonomic Mobile Bottom Dock -->
-  <nav id="mobile-dock" class="mobile-dock" aria-label="Field walker controls">
-    <button type="button" id="dock-roam-btn" class="dock-btn is-active" aria-pressed="true">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true">
-        <circle cx="12" cy="12" r="9" stroke-dasharray="2.5 2.5"/>
-        <circle cx="12" cy="12" r="3.2" fill="currentColor"/>
-      </svg>
-      <span>Field</span>
-    </button>
-
-    <button type="button" id="dock-diviner-btn" class="dock-btn" aria-pressed="false" title="Raise gloved wrist instrument and zoom into AR / Device lens">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true">
-        <rect x="4" y="4" width="16" height="16" rx="4"/>
-        <circle cx="12" cy="12" r="4.5"/>
-        <path d="M12 7.5V5M12 19v-2.5M7.5 12H5M19 12h-2.5"/>
-      </svg>
-      <span>Diviner</span>
-    </button>
-
-    <button type="button" id="dock-plant-btn" class="dock-btn" aria-pressed="false" title="Plant a sound drop or create a new region soundscape">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true">
-        <circle cx="12" cy="12" r="8.5"/>
-        <path d="M12 8v8M8 12h8"/>
-      </svg>
-      <span>Plant</span>
-    </button>
-
-    <button type="button" id="dock-satchel-btn" class="dock-btn" aria-pressed="false" title="Open walker satchel, attuned relics, nearby radar, and visual alchemy">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true">
-        <path d="M5 8h14l-1.2 11H6.2L5 8z"/>
-        <path d="M9 8V6a3 3 0 0 1 6 0v2"/>
-      </svg>
-      <span>Satchel</span>
-      <span id="satchel-count-badge" class="dock-badge">0/6</span>
-    </button>
-  </nav>
+  </section>
 
   <!-- ========================================================================
-       3. CURATOR REGION & ATMOSPHERE SHEET (Create Soundscapes for Regions)
+       3. UNIFIED INNER PHONE INSTRUMENT BEZEL (Frames Horizon, Ground & Play)
+       ======================================================================== -->
+  <div id="device-bezel" class="device-bezel" hidden>
+    <span class="bezel-inner-rail" aria-hidden="true"></span>
+
+    <svg class="bezel-filigree bezel-tl" viewBox="0 0 36 36" fill="none" aria-hidden="true">
+      <path d="M2 34 V14 C2 7.37 7.37 2 14 2 H34" stroke="currentColor" stroke-width="1.6"/>
+      <path d="M7 28 V15 C7 10.58 10.58 7 15 7 H28" stroke="currentColor" stroke-width="0.9" stroke-opacity="0.55"/>
+      <circle cx="13" cy="13" r="2" fill="currentColor" fill-opacity="0.7"/>
+    </svg>
+    <svg class="bezel-filigree bezel-tr" viewBox="0 0 36 36" fill="none" aria-hidden="true">
+      <path d="M34 34 V14 C34 7.37 28.63 2 22 2 H2" stroke="currentColor" stroke-width="1.6"/>
+      <path d="M29 28 V15 C29 10.58 25.42 7 21 7 H8" stroke="currentColor" stroke-width="0.9" stroke-opacity="0.55"/>
+      <circle cx="23" cy="13" r="2" fill="currentColor" fill-opacity="0.7"/>
+    </svg>
+    <svg class="bezel-filigree bezel-bl" viewBox="0 0 36 36" fill="none" aria-hidden="true">
+      <path d="M2 2 V22 C2 28.63 7.37 34 14 34 H34" stroke="currentColor" stroke-width="1.6"/>
+      <path d="M7 8 V21 C7 25.42 10.58 29 15 29 H28" stroke="currentColor" stroke-width="0.9" stroke-opacity="0.55"/>
+      <circle cx="13" cy="23" r="2" fill="currentColor" fill-opacity="0.7"/>
+    </svg>
+    <svg class="bezel-filigree bezel-br" viewBox="0 0 36 36" fill="none" aria-hidden="true">
+      <path d="M34 2 V22 C34 28.63 28.63 34 22 34 H2" stroke="currentColor" stroke-width="1.6"/>
+      <path d="M29 8 V21 C29 25.42 25.42 29 21 29 H8" stroke="currentColor" stroke-width="0.9" stroke-opacity="0.55"/>
+      <circle cx="23" cy="23" r="2" fill="currentColor" fill-opacity="0.7"/>
+    </svg>
+
+    <!-- Top Inner Bezel Rail -->
+    <div class="bezel-top">
+      <button type="button" id="region-picker-btn" class="bezel-btn region-bezel-btn" aria-expanded="false" aria-controls="region-sheet">
+        <span class="telemetry-dot" aria-hidden="true"></span>
+        <span id="active-region-label">Guthrie Park</span>
+        <span class="pill-caret" aria-hidden="true">&#9662;</span>
+      </button>
+
+      <div id="fp-heading-readout" class="bezel-compass" aria-label="Live compass heading">
+        <span class="bezel-compass-pip" aria-hidden="true"></span>
+        <span id="fp-heading-text">225° SW</span>
+      </div>
+
+      <div class="top-right-controls">
+        <div id="optical-mode-seg" class="bezel-seg" role="group" aria-label="Optical display mode">
+          <button type="button" id="mode-ar-btn" class="seg-btn" aria-pressed="true" title="World & light overlay">World</button>
+          <button type="button" id="mode-device-btn" class="seg-btn" aria-pressed="false" title="Pure obsidian instrument mode">Device</button>
+        </div>
+
+        <button type="button" id="sound-toggle" class="icon-bezel-btn" aria-pressed="true" aria-label="Mute or unmute spatial audio" title="Toggle audio">
+          <svg id="sound-icon-on" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true">
+            <path d="M11 5L6 9H3v6h3l5 4V5z"/>
+            <path d="M15.5 8.5a5 5 0 0 1 0 7"/>
+            <path d="M18.5 5.8a9 9 0 0 1 0 12.4"/>
+          </svg>
+          <svg id="sound-icon-off" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true" hidden>
+            <path d="M11 5L6 9H3v6h3l5 4V5z"/>
+            <path d="M22 9l-6 6M16 9l6 6"/>
+          </svg>
+        </button>
+      </div>
+    </div>
+
+    <!-- Harmonic Triad Crest + Native Sensor & Optional AR Camera Strip -->
+    <div id="bezel-sub" class="bezel-sub">
+      <button type="button" id="triad-crest" class="micro-pill triad-pill" title="Awaken the 3 spatial stems to find The Perfect Spot">
+        <span class="triad-gems" aria-hidden="true">
+          <span id="triad-gem-0" class="triad-gem"></span>
+          <span id="triad-gem-1" class="triad-gem"></span>
+          <span id="triad-gem-2" class="triad-gem"></span>
+        </span>
+        <span id="triad-label">Triad</span>
+      </button>
+
+      <div class="sensor-pills-right">
+        <button type="button" id="gps-mode-btn" class="micro-pill" aria-pressed="false" title="Live phone GPS walking position">
+          <span class="sensor-pip" aria-hidden="true"></span>
+          <span id="gps-mode-label">GPS</span>
+        </button>
+        <button type="button" id="fp-compass-btn" class="micro-pill" aria-pressed="false" title="Live phone compass & gyroscope orientation">
+          <span class="sensor-pip" aria-hidden="true"></span>
+          <span id="motion-mode-label">Motion</span>
+        </button>
+        <button type="button" id="ar-cam-btn" class="micro-pill" aria-pressed="false" title="Optional live camera optical overlay">&#9673; AR Cam</button>
+        <button type="button" id="ar-flip-btn" class="micro-pill" hidden title="Flip camera lens">&#8634;</button>
+      </div>
+    </div>
+
+    <!-- Welcoming Area-Entry Threshold Ceremony (Blooms when GPS crosses into a park or sound ring) -->
+    <div id="area-welcome-card" class="area-welcome-card" aria-live="polite">
+      <div class="welcome-filigree-row" aria-hidden="true">
+        <span class="welcome-rule"></span>
+        <span class="welcome-star">&#10022;</span>
+        <span class="welcome-rule"></span>
+      </div>
+      <p id="welcome-eyebrow" class="welcome-eyebrow">ENTERING SOUND AREA · GRADUAL SWELL</p>
+      <h2 id="welcome-title" class="welcome-title">Cottonwood Creek Pad</h2>
+      <p id="welcome-line" class="welcome-line">The music rises gently as you walk deeper. Follow your ears toward the center or chime in.</p>
+      <div class="welcome-depth-wrap" aria-hidden="true">
+        <span class="depth-tag">OUTER VEIL</span>
+        <span class="welcome-depth-track"><span id="welcome-depth-fill" class="welcome-depth-fill"></span></span>
+        <span class="depth-tag">SANCTUARY</span>
+      </div>
+      <button type="button" id="welcome-activity-btn" class="welcome-activity-btn">&#9834; Chime In &amp; Weave Loop</button>
+    </div>
+
+    <!-- Gossamer Poetic Field Whisper -->
+    <div id="fp-poem-whisper" class="fp-poem-whisper" aria-live="polite">
+      <p id="fp-poem-eyebrow" class="fp-poem-eyebrow">II · COTTONWOOD CREEK</p>
+      <p id="fp-poem-title" class="fp-poem-title">Creek Granular Pad</p>
+      <p id="fp-poem-line" class="fp-poem-line">Turn with your phone and walk toward the light where the chord opens.</p>
+    </div>
+
+    <!-- Bottom Instrument Footer -->
+    <div class="instrument-footer">
+
+      <!-- ==================================================================
+           3A. LIVE-PLAY ETHEREAL GRANULAR PAD & HARMONIC RIBBON (#live-play-deck)
+           Chime in live with the soundscape or weave a Ghost Loop in the trees!
+           ================================================================== -->
+      <div id="live-play-deck" class="live-play-deck" hidden>
+        <div class="play-deck-top">
+          <div class="play-key-tag">
+            <span class="play-live-dot" aria-hidden="true"></span>
+            <span id="play-scale-label">D MAJ9 · GRANULAR</span>
+          </div>
+
+          <div class="play-voice-pills" role="group" aria-label="Live instrument timbre">
+            <button type="button" class="voice-btn" data-voice="pad" aria-pressed="true">Warm Pad</button>
+            <button type="button" class="voice-btn" data-voice="glass" aria-pressed="false">Bowed Glass</button>
+            <button type="button" class="voice-btn" data-voice="spores" aria-pressed="false">Grain Pluck</button>
+          </div>
+
+          <div class="play-util-btns">
+            <button type="button" id="play-oct-btn" class="mini-synth-btn" title="Shift octave">Oct 0</button>
+            <button type="button" id="play-latch-btn" class="mini-synth-btn" aria-pressed="false" title="Hold & sustain drone while walking">Hold</button>
+            <button type="button" id="play-weave-btn" class="mini-synth-btn weave-btn" aria-pressed="false" title="Weave a 6-second granular phrase anchored to this GPS spot">&#9679; Weave</button>
+          </div>
+        </div>
+
+        <div class="play-macros-row">
+          <label class="macro-ctrl" for="play-grain-slider">
+            <span>Grain Cloud</span>
+            <input id="play-grain-slider" class="art-slider" type="range" min="0" max="100" value="68">
+            <span id="play-grain-val" class="macro-val">68%</span>
+          </label>
+          <label class="macro-ctrl" for="play-space-slider">
+            <span>Velvet Hall</span>
+            <input id="play-space-slider" class="art-slider" type="range" min="0" max="100" value="76">
+            <span id="play-space-val" class="macro-val">76%</span>
+          </label>
+        </div>
+
+        <!-- Multi-Touch Polyphonic Cymatic Harmonic Ribbon (X = Scale Degree, Y = Filter & Shimmer) -->
+        <div class="ribbon-wrap">
+          <span id="weave-progress-bar" class="weave-progress-bar" aria-hidden="true"></span>
+          <canvas id="harmonic-ribbon" class="harmonic-ribbon" aria-label="Playable D Major 9 harmonic granular pad surface"></canvas>
+        </div>
+      </div>
+
+      <!-- ==================================================================
+           3B. IN-PLACE STEM MODULATOR & STONES DRAWER (#encounter-panel)
+           Shape the placed drop right where you stand or leave a quiet stone
+           ================================================================== -->
+      <div id="encounter-panel" class="encounter-panel" hidden>
+        <div class="enc-header">
+          <div class="enc-title-wrap">
+            <span id="enc-kind-tag" class="enc-kind-tag">SOUNDSCAPE STEM</span>
+            <h3 id="enc-object-name" class="enc-object-name">Creek Granular Pad</h3>
+          </div>
+          <div class="enc-head-right">
+            <div class="enc-tabs" role="tablist">
+              <button type="button" id="enc-tab-sculpt" class="enc-tab is-active" role="tab" aria-selected="true">Modulate</button>
+              <button type="button" id="enc-tab-stones" class="enc-tab" role="tab" aria-selected="false">Stones (<span id="enc-stone-count">1</span>)</button>
+            </div>
+            <button type="button" id="close-encounter-btn" class="sheet-close" aria-label="Close modulator">&#10005;</button>
+          </div>
+        </div>
+
+        <div id="enc-pane-sculpt" class="enc-pane">
+          <p class="enc-gesture-hint">Swipe the floating cymatic wave above or dial this drop's parameters in the field:</p>
+          <div class="enc-sliders-grid">
+            <div class="enc-param">
+              <label for="param-granular"><span>Microcosm Grain</span><span id="val-granular">48%</span></label>
+              <input id="param-granular" class="art-slider" type="range" min="0" max="100" value="48">
+            </div>
+            <div class="enc-param">
+              <label for="param-warmth"><span>Filter Warmth</span><span id="val-warmth">72%</span></label>
+              <input id="param-warmth" class="art-slider" type="range" min="0" max="100" value="72">
+            </div>
+            <div class="enc-param">
+              <label for="param-pitch"><span>Harmonic Voicing</span><span id="val-pitch">Root</span></label>
+              <input id="param-pitch" class="art-slider" type="range" min="0" max="8" step="1" value="3">
+            </div>
+            <div class="enc-param">
+              <label for="param-radius"><span>Outer Ring Radius</span><span id="val-radius">160 FT</span></label>
+              <input id="param-radius" class="art-slider" type="range" min="10" max="90" value="50">
+            </div>
+          </div>
+
+          <div id="show-checkin-row" class="enc-action-row" hidden>
+            <button type="button" id="checkin-show-btn" class="attune-btn">
+              <span>&#10022; I'm Here · Unlock Tonight's Live Set Tape</span>
+            </button>
+          </div>
+        </div>
+
+        <div id="enc-pane-stones" class="enc-pane" hidden>
+          <div id="stones-log" class="stones-log" role="list"></div>
+          <form id="leave-stone-form" class="stone-form">
+            <input id="stone-input" class="sheet-input" type="text" maxlength="110" placeholder="Leave a quiet stone or note in the ground here...">
+            <button type="submit" class="sheet-cta-btn">Leave Stone</button>
+          </form>
+        </div>
+      </div>
+
+      <!-- Live Real-World Telemetry Strip -->
+      <div id="telemetry-cradle" class="telemetry-cradle">
+        <div id="proximity-strip" class="proximity-strip" aria-live="polite">
+          <div class="prox-readout">
+            <span id="fp-target-name" class="signal-name">CREEK PAD</span>
+            <span class="signal-dot" aria-hidden="true">·</span>
+            <span id="fp-target-dist" class="signal-dist">62 FT</span>
+            <span class="signal-dot" aria-hidden="true">·</span>
+            <span id="fp-target-warmth" class="signal-warmth">TURN TOWARD LIGHT</span>
+          </div>
+          <div class="prox-actions">
+            <button type="button" id="open-modulate-btn" class="modulate-pill" title="Shape this drop's sound parameters or leave a stone">Modulate</button>
+            <button type="button" id="fp-walk-btn" class="stride-pill" title="Hold to step forward manually when scouting indoors">Step</button>
+          </div>
+        </div>
+        <p id="desktop-key-hint" class="desktop-key-hint" hidden>Arrows / WASD to walk · Drag to look · Keys 1-7 or Play tab to chime in on granular pad</p>
+      </div>
+
+      <!-- 5-Mode Musician's Real-World Field Dock -->
+      <nav id="lens-dock" class="lens-dock" aria-label="Musician field views">
+        <button type="button" id="tab-horizon-btn" class="lens-tab is-active" aria-pressed="true">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true">
+            <circle cx="12" cy="12" r="8.5"/>
+            <circle cx="12" cy="12" r="3"/>
+            <path d="M12 3.5V6M12 18v2.5M3.5 12H6M18 12h2.5"/>
+          </svg>
+          <span>Horizon</span>
+        </button>
+
+        <button type="button" id="tab-ground-btn" class="lens-tab" aria-pressed="false">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true">
+            <ellipse cx="12" cy="14" rx="9" ry="5.5"/>
+            <ellipse cx="12" cy="14" rx="4.2" ry="2.5" stroke-dasharray="2 2"/>
+            <path d="M12 4v10"/>
+          </svg>
+          <span>Ground</span>
+        </button>
+
+        <button type="button" id="tab-play-btn" class="lens-tab lens-tab-play" aria-pressed="false" title="Play live ethereal granular pad in key with the soundscape">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true">
+            <path d="M4 17V7M8 19V5M12 16V8M16 19V5M20 17V7" stroke-linecap="round"/>
+          </svg>
+          <span>Play</span>
+        </button>
+
+        <button type="button" id="tab-drop-btn" class="lens-tab" aria-pressed="false">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true">
+            <circle cx="12" cy="12" r="8.5" stroke-dasharray="2.5 2.5"/>
+            <path d="M12 8v8M8 12h8"/>
+          </svg>
+          <span>+ Drop</span>
+        </button>
+
+        <button type="button" id="tab-echoes-btn" class="lens-tab" aria-pressed="false">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true">
+            <path d="M4 12c2.2-4 5.2-4 7.5 0s5.3 4 8.5 0"/>
+            <path d="M4 16.5c2.2-3 5.2-3 7.5 0s5.3 3 8.5 0" stroke-opacity="0.6"/>
+            <path d="M4 7.5c2.2-3 5.2-3 7.5 0s5.3 3 8.5 0" stroke-opacity="0.6"/>
+          </svg>
+          <span>Echoes</span>
+        </button>
+      </nav>
+
+    </div>
+  </div>
+
+  <!-- ========================================================================
+       4. CURATOR REGION & ATMOSPHERE SHEET (Top Region Pill)
        ======================================================================== -->
   <aside id="region-sheet" class="bottom-sheet" aria-label="Regions and weather layers" hidden>
     <div class="sheet-handle" aria-hidden="true"></div>
     <div class="sheet-head">
       <div>
-        <p class="sheet-eyebrow">REGIONAL ARCHIVE &amp; CLOUDS</p>
-        <h2 class="sheet-title">Jump or Seed a Soundscape</h2>
+        <p class="sheet-eyebrow">LISTENING CLOUDS &amp; REGIONS</p>
+        <h2 class="sheet-title">Switch or Seed a Place</h2>
       </div>
       <button type="button" id="close-region-sheet" class="sheet-close" aria-label="Close regions">&#10005;</button>
     </div>
@@ -188,128 +423,134 @@
     <div id="region-list" class="region-list" role="list"></div>
 
     <div class="sheet-section">
-      <p class="sheet-subhead">Seed New Region Cloud at Current Map Position</p>
+      <div class="sheet-row-between">
+        <span class="sheet-subhead">Traveler Park Sense (GPS Geofence)</span>
+        <button type="button" id="simulate-park-arrival-btn" class="action-pill">&#10022; Preview Park Arrival Alert</button>
+      </div>
+    </div>
+
+    <div class="sheet-section">
+      <p class="sheet-subhead">Create New Region Cloud Where You Stand</p>
       <div class="inline-create-row">
-        <input id="new-region-name" class="sheet-input" type="text" maxlength="32" placeholder="e.g. Midtown Woods · Nov Drop">
-        <button type="button" id="create-region-btn" class="sheet-cta-btn">+ Create Cloud</button>
+        <input id="new-region-name" class="sheet-input" type="text" maxlength="32" placeholder="e.g. Creekside Trail · Nov Drop">
+        <button type="button" id="create-region-btn" class="sheet-cta-btn">+ Seed Cloud</button>
       </div>
     </div>
 
     <div class="sheet-section">
       <div class="sheet-row-between">
-        <span class="sheet-subhead">Atmosphere Take (Clock &amp; Weather Layer)</span>
+        <span class="sheet-subhead">Time &amp; Weather Take</span>
         <span id="weather-readout" class="mono-tag">Nocturnal</span>
       </div>
       <div class="pill-row" role="group" aria-label="Atmosphere take">
-        <button type="button" class="atmo-btn" data-atmo="twilight" aria-pressed="true">Twilight Veil</button>
-        <button type="button" class="atmo-btn" data-atmo="dusk" aria-pressed="false">Dusk Amber</button>
-        <button type="button" class="atmo-btn" data-atmo="rain" aria-pressed="false">Rain Version</button>
+        <button type="button" class="atmo-btn" data-atmo="twilight" aria-pressed="true">Twilight</button>
+        <button type="button" class="atmo-btn" data-atmo="dusk" aria-pressed="false">Dusk Take</button>
+        <button type="button" class="atmo-btn" data-atmo="rain" aria-pressed="false">Rain Take</button>
         <button type="button" class="atmo-btn" data-atmo="herbarium" aria-pressed="false">Paper Zine</button>
       </div>
     </div>
   </aside>
 
   <!-- ========================================================================
-       4. CURATOR DROP & RADIUS SCULPTOR SHEET (+ Plant Sound Object Here)
+       5. CURATOR + DROP & RADIUS RING SHEET (Live 3D Ground Preview)
        ======================================================================== -->
-  <aside id="plant-sheet" class="bottom-sheet" aria-label="Plant sound object and set radius" hidden>
+  <aside id="plant-sheet" class="bottom-sheet" aria-label="Place a sound drop and set its radius" hidden>
     <div class="sheet-handle" aria-hidden="true"></div>
     <div class="sheet-head">
       <div>
-        <p class="sheet-eyebrow">CURATOR FIELD KIT · <span id="plant-coord-preview">35.8690° N</span></p>
-        <h2 class="sheet-title">Plant Sound Relic at Your Feet</h2>
+        <p class="sheet-eyebrow">PLACE SOUND AT YOUR GPS · <span id="plant-coord-preview">35.8690° N</span></p>
+        <h2 class="sheet-title">Drop Audio into Real Ground</h2>
       </div>
-      <button type="button" id="close-plant-sheet" class="sheet-close" aria-label="Close plant kit">&#10005;</button>
+      <button type="button" id="close-plant-sheet" class="sheet-close" aria-label="Close drop kit">&#10005;</button>
     </div>
 
     <div class="sheet-section">
-      <span class="sheet-subhead">Object Archetype</span>
-      <div class="kind-grid" role="group" aria-label="Sound object archetype">
+      <div class="kind-grid" role="group" aria-label="Drop type">
         <button type="button" class="kind-btn" data-kind="stem" aria-pressed="true">
           <span class="kind-name">Soundscape Stem</span>
           <span class="kind-desc">Aligns into stereo mix</span>
         </button>
         <button type="button" class="kind-btn" data-kind="loop" aria-pressed="false">
-          <span class="kind-name">Ambient Loop</span>
-          <span class="kind-desc">Standalone ground aura</span>
+          <span class="kind-name">Granular Loop</span>
+          <span class="kind-desc">Standalone pad aura</span>
         </button>
         <button type="button" class="kind-btn" data-kind="easter-egg" aria-pressed="false">
-          <span class="kind-name">Easter Egg Stone</span>
+          <span class="kind-name">Quiet Stone</span>
           <span class="kind-desc">Tight radius · spoken word</span>
         </button>
         <button type="button" class="kind-btn" data-kind="show" aria-pressed="false">
-          <span class="kind-name">Secret Show Beacon</span>
-          <span class="kind-desc">QR invite check-in ring</span>
+          <span class="kind-name">Secret Show Ring</span>
+          <span class="kind-desc">QR invite &amp; live tape</span>
         </button>
       </div>
     </div>
 
     <div class="sheet-section two-col-inputs">
       <div>
-        <label class="sheet-subhead" for="plant-title-input">Relic Name</label>
-        <input id="plant-title-input" class="sheet-input" type="text" maxlength="28" value="Cedar Clearing Loop">
+        <label class="sheet-subhead" for="plant-title-input">Drop Name</label>
+        <input id="plant-title-input" class="sheet-input" type="text" maxlength="28" value="Cedar Granular Pad">
       </div>
       <div>
-        <label class="sheet-subhead" for="plant-note-input">Stone Whisper / Clue</label>
-        <input id="plant-note-input" class="sheet-input" type="text" maxlength="90" value="Step off the gravel where the low harmonic opens.">
+        <label class="sheet-subhead" for="plant-note-input">Stone Whisper</label>
+        <input id="plant-note-input" class="sheet-input" type="text" maxlength="90" value="Step off the path where the low chord opens.">
       </div>
     </div>
 
     <div class="sheet-section">
       <label class="slider-label" for="plant-outer-slider">
-        <span>Outer Listening Ring (L_out -18 dB)</span>
-        <span id="plant-outer-val" class="mono-tag">135 FT (41 M)</span>
+        <span>Outer Ring (L_out -18 dB)</span>
+        <span id="plant-outer-val" class="mono-tag">125 FT (38 M)</span>
       </label>
-      <input id="plant-outer-slider" class="art-slider" type="range" min="10" max="85" value="41">
+      <input id="plant-outer-slider" class="art-slider" type="range" min="10" max="85" value="38">
 
       <label class="slider-label" for="plant-inner-slider">
         <span>Inner Full-Mix Ring (L_in 0 dB)</span>
-        <span id="plant-inner-val" class="mono-tag">36 FT (11 M)</span>
+        <span id="plant-inner-val" class="mono-tag">33 FT (10 M)</span>
       </label>
-      <input id="plant-inner-slider" class="art-slider" type="range" min="4" max="35" value="11">
+      <input id="plant-inner-slider" class="art-slider" type="range" min="4" max="35" value="10">
     </div>
 
     <button type="button" id="confirm-plant-btn" class="enter-btn full-width-btn">
-      <span>Anchor Sound Relic to Real Ground</span>
+      <span>Anchor Drop to Ground</span>
     </button>
   </aside>
 
   <!-- ========================================================================
-       5. WALKER SATCHEL, NEARBY RADAR, LORE LOGBOOK & VISUAL ALCHEMY SHEET
+       6. ECHOES DRAWER (Nearby Frequencies, Unlocked Live Set Tapes & Whispers)
        ======================================================================== -->
-  <aside id="satchel-sheet" class="bottom-sheet" aria-label="Walker satchel and nearby signals" hidden>
+  <aside id="echoes-sheet" class="bottom-sheet" aria-label="Echoes: nearby frequencies, live tapes, and stones" hidden>
     <div class="sheet-handle" aria-hidden="true"></div>
     <div class="sheet-head">
       <div>
-        <p class="sheet-eyebrow">WALKER SATCHEL · <span id="satchel-walker-name">WALKER 01</span></p>
-        <h2 id="satchel-region-heading" class="sheet-title">Mineral Wells Park Relics</h2>
+        <p class="sheet-eyebrow">ECHOES · <span id="echoes-walker-name">LISTENER</span></p>
+        <h2 id="echoes-region-heading" class="sheet-title">Frequencies Around You</h2>
       </div>
-      <button type="button" id="close-satchel-sheet" class="sheet-close" aria-label="Close satchel">&#10005;</button>
+      <button type="button" id="close-echoes-sheet" class="sheet-close" aria-label="Close echoes">&#10005;</button>
     </div>
 
-    <p id="breadcrumb-status" class="breadcrumb-hint">Attune 2 sound relics in the field to awaken the hidden tight-radius Easter Egg Stone.</p>
+    <p id="echoes-lore-note" class="breadcrumb-hint">No public counts, no feeds. Only the places you have walked, live set tapes from shows you stood inside, and whispers in the ground.</p>
 
-    <div id="nearby-relic-list" class="nearby-list" role="list"></div>
+    <div id="nearby-signal-list" class="nearby-list" role="list"></div>
 
     <div class="sheet-section">
       <div class="sheet-row-between">
-        <span class="sheet-subhead">Earth Visual Style</span>
-        <span id="dream-readout" class="mono-tag">82% Dream</span>
+        <span class="sheet-subhead">Raw Satellite &#8596; Living Veil</span>
+        <span id="dream-readout" class="mono-tag">82%</span>
       </div>
       <input id="dream-blend" class="art-slider" type="range" min="0" max="100" value="82" aria-label="Raw Earth to Dream visual blend">
-      <div class="satchel-footer-actions">
-        <button type="button" id="open-qr-from-satchel" class="action-pill">&#9635; Secret Show QR Pass</button>
-        <button type="button" id="zoom-archive-btn" class="action-pill">&#9678; Regional Heat View</button>
-        <button type="button" id="switch-pass-btn" class="action-pill">Switch Pass</button>
+      <div class="echoes-footer-actions">
+        <button type="button" id="open-qr-from-echoes" class="action-pill">&#9635; Show QR Card</button>
+        <button type="button" id="zoom-archive-btn" class="action-pill">&#9678; Regional Heat</button>
+        <button type="button" id="switch-pass-btn" class="action-pill">Field Pass</button>
       </div>
     </div>
   </aside>
 
-  <!-- Secret-Show Torn Black Invite Card Modal -->
+  <!-- Secret-Show Plain Black QR Invite Card Modal -->
   <div id="qr-modal" class="qr-modal" role="dialog" aria-modal="true" aria-labelledby="qr-modal-title" hidden>
     <div class="qr-black-card">
       <button type="button" id="close-qr-modal" class="sheet-close qr-close" aria-label="Close invite card">&#10005;</button>
-      <p class="qr-stamp">PLAIN BLACK CARD · NO PUBLIC FEED</p>
+      <p class="qr-stamp">PLAIN BLACK CARD · INVITE ONLY</p>
       <div class="qr-matrix" aria-hidden="true">
         <svg viewBox="0 0 120 120" fill="none">
           <rect x="8" y="8" width="30" height="30" stroke="#efe9dc" stroke-width="4"/>
@@ -324,176 +565,12 @@
         </svg>
       </div>
       <h3 id="qr-modal-title" class="qr-title">Dusk Blanket Set · Woods Radius</h3>
-      <p id="qr-modal-copy" class="qr-copy">Found stapled to a post or tucked in a book. Walk inside the show beacon ring in the field and tap Check In to unlock tonight's live set tape.</p>
+      <p class="qr-copy">Pinned to a pole or slipped into a book. Walk physically inside the show radius during the window to unlock the live set recording.</p>
       <button type="button" id="qr-jump-beacon-btn" class="enter-btn full-width-btn">
-        <span>Locate Show Radius on Map</span>
+        <span>Point Instrument Toward Show Radius</span>
       </button>
     </div>
   </div>
-
-  <!-- ========================================================================
-       6. FIRST-PERSON WRIST DIVINER & OBJECT ENCOUNTER / MUSIC SCULPTOR
-       ======================================================================== -->
-  <section id="fp-layer" class="fp-layer" aria-label="First-person harmonic diviner and object encounter" hidden>
-    <video id="ar-video" class="ar-video" playsinline muted autoplay hidden></video>
-    <canvas id="street-bg-canvas" class="street-bg-canvas"></canvas>
-
-    <!-- Gloved Wrist -> Fullscreen Portal Rig -->
-    <div id="wrist-rig" class="wrist-rig">
-      <div id="device-window" class="device-window">
-        <canvas id="device-gl-canvas" class="device-gl-canvas"></canvas>
-        <canvas id="device-canvas" class="device-canvas"></canvas>
-        <div id="wrist-screen-glow" class="wrist-screen-glow" aria-hidden="true"></div>
-        <img id="wrist-illust" class="wrist-illust" src="assets/wrist-artifact.webp" alt="" aria-hidden="true" draggable="false">
-      </div>
-    </div>
-
-    <!-- Ornate Fullscreen Inner Phone Bezel -->
-    <div id="device-bezel" class="device-bezel">
-      <span class="bezel-inner-rail" aria-hidden="true"></span>
-
-      <svg class="bezel-filigree bezel-tl" viewBox="0 0 36 36" fill="none" aria-hidden="true">
-        <path d="M2 34 V14 C2 7.37 7.37 2 14 2 H34" stroke="currentColor" stroke-width="1.6"/>
-        <path d="M7 28 V15 C7 10.58 10.58 7 15 7 H28" stroke="currentColor" stroke-width="0.9" stroke-opacity="0.55"/>
-        <circle cx="13" cy="13" r="2" fill="currentColor" fill-opacity="0.7"/>
-      </svg>
-      <svg class="bezel-filigree bezel-tr" viewBox="0 0 36 36" fill="none" aria-hidden="true">
-        <path d="M34 34 V14 C34 7.37 28.63 2 22 2 H2" stroke="currentColor" stroke-width="1.6"/>
-        <path d="M29 28 V15 C29 10.58 25.42 7 21 7 H8" stroke="currentColor" stroke-width="0.9" stroke-opacity="0.55"/>
-        <circle cx="23" cy="13" r="2" fill="currentColor" fill-opacity="0.7"/>
-      </svg>
-      <svg class="bezel-filigree bezel-bl" viewBox="0 0 36 36" fill="none" aria-hidden="true">
-        <path d="M2 2 V22 C2 28.63 7.37 34 14 34 H34" stroke="currentColor" stroke-width="1.6"/>
-        <path d="M7 8 V21 C7 25.42 10.58 29 15 29 H28" stroke="currentColor" stroke-width="0.9" stroke-opacity="0.55"/>
-        <circle cx="13" cy="23" r="2" fill="currentColor" fill-opacity="0.7"/>
-      </svg>
-      <svg class="bezel-filigree bezel-br" viewBox="0 0 36 36" fill="none" aria-hidden="true">
-        <path d="M34 2 V22 C34 28.63 28.63 34 22 34 H2" stroke="currentColor" stroke-width="1.6"/>
-        <path d="M29 8 V21 C29 25.42 25.42 29 21 29 H8" stroke="currentColor" stroke-width="0.9" stroke-opacity="0.55"/>
-        <circle cx="23" cy="23" r="2" fill="currentColor" fill-opacity="0.7"/>
-      </svg>
-
-      <!-- Top Bezel Bar -->
-      <div class="bezel-top">
-        <button type="button" id="fp-exit-sky" class="bezel-btn" title="Return to 3D Field Overworld">
-          <span id="fp-exit-label">&#8592; Field</span>
-        </button>
-
-        <div id="fp-heading-readout" class="bezel-compass" aria-label="Current compass heading">
-          <span class="bezel-compass-pip" aria-hidden="true"></span>
-          <span id="fp-heading-text">225° SW</span>
-        </div>
-
-        <div class="bezel-seg" role="group" aria-label="Instrument lens mode">
-          <button type="button" id="mode-ar-btn" class="seg-btn" aria-pressed="true">AR Lens</button>
-          <button type="button" id="mode-device-btn" class="seg-btn" aria-pressed="false">Device</button>
-        </div>
-      </div>
-
-      <!-- Optional Live Camera & Motion Sensor Micro-Controls -->
-      <div id="bezel-sub" class="bezel-sub">
-        <button type="button" id="ar-cam-btn" class="micro-pill" aria-pressed="false">&#9673; Live Camera</button>
-        <button type="button" id="ar-flip-btn" class="micro-pill" hidden>&#8634; Flip</button>
-        <button type="button" id="fp-compass-btn" class="micro-pill" aria-pressed="false">&#9678; Motion</button>
-      </div>
-
-      <!-- Gossamer Poetic Field-Note Whisper -->
-      <div id="fp-poem-whisper" class="fp-poem-whisper" aria-live="polite">
-        <p id="fp-poem-eyebrow" class="fp-poem-eyebrow">II · THE CREEK BEND</p>
-        <p id="fp-poem-title" class="fp-poem-title">Cottonwood Creek Vessel</p>
-        <p id="fp-poem-line" class="fp-poem-line">Drag directly on the floating sound sculpture to bend its granular shimmer and pitch.</p>
-      </div>
-
-      <!-- ==================================================================
-           6A. OBJECT ENCOUNTER & LIVE MUSIC PARAMETER SCULPTOR TRAY
-           (Active when user taps a real-world object on the map to interact)
-           ================================================================== -->
-      <div id="encounter-panel" class="encounter-panel" hidden>
-        <div class="enc-header">
-          <div class="enc-title-wrap">
-            <span id="enc-kind-tag" class="enc-kind-tag">SOUNDSCAPE STEM</span>
-            <h3 id="enc-object-name" class="enc-object-name">Cottonwood Creek Vessel</h3>
-          </div>
-          <div class="enc-tabs" role="tablist">
-            <button type="button" id="enc-tab-sculpt" class="enc-tab is-active" role="tab" aria-selected="true">Sculpt Music</button>
-            <button type="button" id="enc-tab-stones" class="enc-tab" role="tab" aria-selected="false">Stones (<span id="enc-stone-count">2</span>)</button>
-          </div>
-        </div>
-
-        <!-- Tab 1: Live Musical Parameter Manipulation at This Spot -->
-        <div id="enc-pane-sculpt" class="enc-pane">
-          <p class="enc-gesture-hint">Swipe the floating cymatic relic above or tune its field parameters here:</p>
-          <div class="enc-sliders-grid">
-            <div class="enc-param">
-              <label for="param-granular"><span>Microcosm Grain</span><span id="val-granular">38%</span></label>
-              <input id="param-granular" class="art-slider" type="range" min="0" max="100" value="38">
-            </div>
-            <div class="enc-param">
-              <label for="param-warmth"><span>Filter Warmth</span><span id="val-warmth">68%</span></label>
-              <input id="param-warmth" class="art-slider" type="range" min="0" max="100" value="68">
-            </div>
-            <div class="enc-param">
-              <label for="param-pitch"><span>Harmonic Voicing</span><span id="val-pitch">Root</span></label>
-              <input id="param-pitch" class="art-slider" type="range" min="0" max="8" step="1" value="3">
-            </div>
-            <div class="enc-param">
-              <label for="param-radius"><span>Outer Ring Radius</span><span id="val-radius">180 FT</span></label>
-              <input id="param-radius" class="art-slider" type="range" min="10" max="90" value="55">
-            </div>
-          </div>
-
-          <div class="enc-action-row">
-            <button type="button" id="attune-relic-btn" class="attune-btn">
-              <span id="attune-relic-icon" aria-hidden="true">&#10022;</span>
-              <span id="attune-relic-label">Attune Relic to Satchel</span>
-            </button>
-            <button type="button" id="enc-switch-wayfinder-btn" class="bezel-btn" title="Switch to wayfinder compass radar">Compass</button>
-          </div>
-        </div>
-
-        <!-- Tab 2: Field Lore ("Leave a Stone" Notes & Testimonies in the Ground) -->
-        <div id="enc-pane-stones" class="enc-pane" hidden>
-          <div id="stones-log" class="stones-log" role="list"></div>
-          <form id="leave-stone-form" class="stone-form">
-            <input id="stone-input" class="sheet-input" type="text" maxlength="110" placeholder="Leave a quiet word or stone at this spot...">
-            <button type="submit" class="sheet-cta-btn">Leave Stone</button>
-          </form>
-        </div>
-      </div>
-
-      <!-- ==================================================================
-           6B. WAYFINDER DIVINER BOTTOM CRADLE (First-Person Guidance Mode)
-           ================================================================== -->
-      <div id="wayfinder-cradle" class="bezel-bottom">
-        <div class="signal-strip" aria-live="polite">
-          <span id="fp-target-name" class="signal-name">CREEK VESSEL</span>
-          <span class="signal-dot" aria-hidden="true">·</span>
-          <span id="fp-target-dist" class="signal-dist">140 FT</span>
-          <span class="signal-dot" aria-hidden="true">·</span>
-          <span id="fp-target-warmth" class="signal-warmth">FOLLOW THE LIGHT</span>
-        </div>
-
-        <div class="walk-controls">
-          <div id="fp-way-pips" class="fp-way-pips" role="group" aria-label="Tune instrument to sound drop"></div>
-
-          <div class="walk-btn-pair">
-            <button type="button" id="fp-guide-btn" class="guide-toggle" aria-pressed="true">
-              <span class="guide-spark" aria-hidden="true">&#10022;</span>
-              <span id="fp-guide-label">Guiding</span>
-            </button>
-
-            <button type="button" id="fp-walk-btn" class="walk-pedal" aria-label="Hold to stride forward manually">
-              <span class="walk-pedal-dot" aria-hidden="true"></span>
-              <span id="fp-walk-label">Stride</span>
-            </button>
-
-            <button type="button" id="fp-open-sculpt-btn" class="bezel-btn" title="Interact and sculpt nearest sound object">Sculpt</button>
-          </div>
-        </div>
-      </div>
-
-    </div>
-  </section>
 
   <script src="instrument.js"></script>
   <script src="experience.js"></script>

@@ -1,15 +1,12 @@
 /* ==========================================================================
-   The Secret Cloud — Gloved-Wrist Diviner & Object Encounter Music Sculptor
+   The Secret Cloud — First-Person Musician's Horizon Lens & Stem Modulator
    (experience/instrument.js)
-   Supports two seamless first-person modes inside the dual-alpha wrist portal:
-     A. Object Encounter & Music Sculptor: tap any real-world relic on the 3D
-        field map to raise your instrument face-to-face with a floating kinetic
-        cymatic sound sculpture; swipe it or turn its 4 DSP dials (Microcosm
-        Grain, Filter Warmth, Harmonic Voicing, Ring Radius) to reshape the
-        music at that spot, attune the relic, and read/leave Stones in the ground.
-     B. Wayfinder Diviner: 360° AR Lens / Non-AR Device compass with 3D real
-        satellite Earth terrain, sinuous river of light, volumetric aurora
-        plumes, and Cymatic Earth-Lens Astrolabe guidance.
+   Operates inside the unified inner phone bezel (#device-bezel):
+     - Gloved-wrist astrolabe portal zoom into fullscreen Horizon sound-light
+     - Native mobile Motion / Compass orientation (iOS & Android) + optional
+       1-tap AR Camera optical overlay (off by default; World / Device modes)
+     - In-place Stem Modulator & Quiet Stones drawer (#encounter-panel)
+     - Live-Play Granular Synth cymatic standing-wave ripples across the horizon
    ========================================================================== */
 (function () {
   "use strict";
@@ -54,9 +51,7 @@
     { semitones: 12, label: "+12 Oct" }
   ];
 
-  var ROMAN = ["I", "II", "III", "IV", "V", "VI", "VII", "VIII", "IX"];
-
-  // Exact normalized inner-aperture coordinates of experience/assets/wrist-artifact.webp
+  // Exact normalized inner-aperture bounds of experience/assets/wrist-artifact.webp
   var APERTURE = {
     u0: 0.38574,
     v0: 0.40820,
@@ -83,8 +78,7 @@
         angle: wrapAngle(ang),
         dist: dist,
         height: 5.8 + rnd() * 7.2,
-        crownW: 3.4 + rnd() * 4.8,
-        swayPhase: rnd() * Math.PI * 2
+        crownW: 3.4 + rnd() * 4.8
       });
     }
     arr.sort(function (a, b) { return b.dist - a.dist; });
@@ -119,6 +113,8 @@
     "uniform float u_camMirror;",
     "uniform float u_walkPhase;",
     "uniform float u_encounterMix;",
+    "uniform float u_playEnergy;",
+    "uniform float u_welcomeBloom;",
     "uniform vec4 u_drops[6];",
     "uniform vec3 u_dropHues[6];",
     "uniform vec4 u_guide;",
@@ -171,7 +167,7 @@
     "  float aurN = fbm(vec2(worldAz * 1.8 + u_time * 0.04, dy * 4.2 - u_time * 0.07));",
     "  float aurCurtain = smoothstep(0.46, 0.84, aurN) * smoothstep(0.0, 0.34, -dy) * (1.0 - smoothstep(0.24, 0.52, -dy));",
     "  vec3 aurTint = mix(vec3(0.24, 0.74, 0.62), u_guideHue, 0.45 + 0.35 * sin(worldAz * 2.0 + u_time * 0.4));",
-    "  arSky += aurCurtain * aurTint * 0.26;",
+    "  arSky += aurCurtain * aurTint * (0.26 + u_playEnergy * 0.22 + u_welcomeBloom * 0.36);",
 
     "  vec2 sc = vec2(worldAz * 19.3, dy * 38.0);",
     "  vec2 si = floor(sc);",
@@ -249,6 +245,14 @@
     "    arGround += contour * mix(vec3(0.24, 0.68, 0.58), vec3(0.92, 0.72, 0.38), sunClearing + 0.25) * (0.34 + 0.26 * smoothstep(3.0, 14.0, zFwd)) * groundFog;",
     "    arGround += smoothstep(0.46, 0.82, mistN) * vec3(0.14, 0.34, 0.32) * 0.22 * groundFog;",
 
+    "    // Live-play granular pad standing-wave shimmer across the earth around your feet",
+    "    if (u_playEnergy > 0.01) {",
+    "      float rFeet = length(vec2(xRight, zFwd));",
+    "      float cymPlay = smoothstep(0.45, 0.98, 0.5 + 0.5 * sin(rFeet * 1.25 - u_time * 6.2));",
+    "      float playMask = exp(-rFeet * 0.055) * u_playEnergy;",
+    "      arGround += mix(vec3(0.39, 0.82, 0.70), vec3(0.92, 0.71, 0.36), cymPlay) * cymPlay * playMask * 0.46;",
+    "    }",
+
     "    if (u_camMix > 0.01) {",
     "      vec3 camFloor = arSky;",
     "      arGround = mix(camFloor, camFloor + contour * u_guideHue * 0.58 + arGround * 0.35, 0.82);",
@@ -265,7 +269,6 @@
     "    col = mix(col, groundMix, isGround);",
     "  }",
 
-    "  // River of light (fades back softly during close-up Object Encounter so sculpture takes center stage)",
     "  float wayMix = 1.0 - u_encounterMix * 0.65;",
     "  if (isGround > 0.01 && u_guide.y > 1.2) {",
     "    float rG = length(vec2(xRight, zFwd));",
@@ -334,9 +337,8 @@
     "    }",
     "  }",
 
-    "  // Encounter center aura behind the floating kinetic cymatic artifact",
     "  if (u_encounterMix > 0.01) {",
-    "    vec2 eCenter = vec2(0.5, 0.32);",
+    "    vec2 eCenter = vec2(0.5, 0.30);",
     "    float eDist = length((v_uv - eCenter) * vec2(u_res.x / max(1.0, u_res.y), 1.0));",
     "    float eHalo = exp(-eDist * 4.2) * u_encounterMix;",
     "    float eSwirl = fbm(vec2(eDist * 8.0 - u_time * 0.6, atan(v_uv.y - eCenter.y, v_uv.x - eCenter.x) * 2.0));",
@@ -348,6 +350,13 @@
     "    float sideMask = u_guide.x < 0.0 ? (1.0 - smoothstep(0.0, 0.22, v_uv.x)) : smoothstep(0.78, 1.0, v_uv.x);",
     "    float sideWave = 0.65 + 0.35 * sin(v_uv.y * 9.0 - u_time * 3.4);",
     "    col += u_guideHue * sideMask * offAxis * sideWave * 0.34;",
+    "  }",
+
+    "  if (u_welcomeBloom > 0.01) {",
+    "    float edgeDist = min(min(v_uv.x, 1.0 - v_uv.x), min(v_uv.y, 1.0 - v_uv.y));",
+    "    float veilGlow = (1.0 - smoothstep(0.0, 0.24, edgeDist)) * u_welcomeBloom;",
+    "    float veilWave = 0.65 + 0.35 * sin(v_uv.y * 12.0 - u_time * 3.2 + v_uv.x * 6.0);",
+    "    col += mix(vec3(0.39, 0.82, 0.70), u_guideHue, 0.45) * veilGlow * veilWave * 0.42;",
     "  }",
 
     "  float vig = 1.0 - smoothstep(0.45, 0.96, length((v_uv - 0.5) * vec2(1.05, 1.0)));",
@@ -418,6 +427,8 @@
       camMirror: gl.getUniformLocation(prog, "u_camMirror"),
       walkPhase: gl.getUniformLocation(prog, "u_walkPhase"),
       encounterMix: gl.getUniformLocation(prog, "u_encounterMix"),
+      playEnergy: gl.getUniformLocation(prog, "u_playEnergy"),
+      welcomeBloom: gl.getUniformLocation(prog, "u_welcomeBloom"),
       drops: gl.getUniformLocation(prog, "u_drops[0]"),
       dropHues: gl.getUniformLocation(prog, "u_dropHues[0]"),
       guide: gl.getUniformLocation(prog, "u_guide"),
@@ -482,6 +493,8 @@
       gl.uniform1f(locs.camMirror, params.camMirror ? 1.0 : 0.0);
       gl.uniform1f(locs.walkPhase, params.walkPhase);
       gl.uniform1f(locs.encounterMix, params.encounterMix || 0.0);
+      gl.uniform1f(locs.playEnergy, params.playEnergy || 0.0);
+      gl.uniform1f(locs.welcomeBloom, params.welcomeBloom || 0.0);
 
       dropVec.fill(0);
       hueVec.fill(0);
@@ -516,10 +529,11 @@
   }
 
   // ---------------------------------------------------------------------------
-  // Main First-Person Instrument & Encounter Controller
+  // Main First-Person Horizon Lens & Stem Modulator Controller
   // ---------------------------------------------------------------------------
   window.createFirstPersonInstrument = function (bridge) {
     var fpLayer = document.getElementById("fp-layer");
+    var deviceBezel = document.getElementById("device-bezel");
     var streetCanvas = document.getElementById("street-bg-canvas");
     var streetCtx = streetCanvas.getContext("2d");
     var deviceWin = document.getElementById("device-window");
@@ -529,38 +543,35 @@
     var wristIllust = document.getElementById("wrist-illust");
     var arVideo = document.getElementById("ar-video");
 
-    var exitSkyBtn = document.getElementById("fp-exit-sky");
     var headingText = document.getElementById("fp-heading-text");
     var modeArBtn = document.getElementById("mode-ar-btn");
     var modeDevBtn = document.getElementById("mode-device-btn");
     var arCamBtn = document.getElementById("ar-cam-btn");
     var arFlipBtn = document.getElementById("ar-flip-btn");
     var compassBtn = document.getElementById("fp-compass-btn");
+    var motionModeLabel = document.getElementById("motion-mode-label");
 
     var poemWhisper = document.getElementById("fp-poem-whisper");
     var poemEyebrow = document.getElementById("fp-poem-eyebrow");
     var poemTitle = document.getElementById("fp-poem-title");
     var poemLine = document.getElementById("fp-poem-line");
 
-    // Wayfinder Cradle DOM
-    var wayfinderCradle = document.getElementById("wayfinder-cradle");
+    // Live Telemetry & Proximity Strip DOM
+    var proximityStrip = document.getElementById("proximity-strip");
     var targetNameEl = document.getElementById("fp-target-name");
     var targetDistEl = document.getElementById("fp-target-dist");
     var targetWarmthEl = document.getElementById("fp-target-warmth");
-    var wayPipsWrap = document.getElementById("fp-way-pips");
+    var openModulateBtn = document.getElementById("open-modulate-btn");
     var walkBtn = document.getElementById("fp-walk-btn");
-    var walkLabel = document.getElementById("fp-walk-label");
-    var guideBtn = document.getElementById("fp-guide-btn");
-    var guideLabel = document.getElementById("fp-guide-label");
-    var openSculptBtn = document.getElementById("fp-open-sculpt-btn");
 
-    // Object Encounter & Music Sculptor DOM
+    // In-Place Stem Modulator & Quiet Stones Drawer DOM (#encounter-panel)
     var encounterPanel = document.getElementById("encounter-panel");
     var encKindTag = document.getElementById("enc-kind-tag");
     var encObjectName = document.getElementById("enc-object-name");
     var encTabSculpt = document.getElementById("enc-tab-sculpt");
     var encTabStones = document.getElementById("enc-tab-stones");
     var encStoneCount = document.getElementById("enc-stone-count");
+    var closeEncounterBtn = document.getElementById("close-encounter-btn");
     var encPaneSculpt = document.getElementById("enc-pane-sculpt");
     var encPaneStones = document.getElementById("enc-pane-stones");
     var sliderGranular = document.getElementById("param-granular");
@@ -571,9 +582,8 @@
     var valWarmth = document.getElementById("val-warmth");
     var valPitch = document.getElementById("val-pitch");
     var valRadius = document.getElementById("val-radius");
-    var attuneBtn = document.getElementById("attune-relic-btn");
-    var attuneLabel = document.getElementById("attune-relic-label");
-    var encSwitchWayfinderBtn = document.getElementById("enc-switch-wayfinder-btn");
+    var showCheckinRow = document.getElementById("show-checkin-row");
+    var checkinShowBtn = document.getElementById("checkin-show-btn");
     var stonesLog = document.getElementById("stones-log");
     var leaveStoneForm = document.getElementById("leave-stone-form");
     var stoneInput = document.getElementById("stone-input");
@@ -582,8 +592,7 @@
 
     var fp = {
       active: false,
-      hasRevealedWristOnce: false,
-      quickEntry: false,
+      lens: "horizon", // "horizon" | "ground"
       subMode: "wayfinder", // "wayfinder" | "encounter"
       encounterDrop: null,
       encounterMix: 0,
@@ -592,19 +601,18 @@
       phase: "idle",
       phaseStart: 0,
       lockedAt: 0,
-      mode: "ar",
+      mode: "ar", // "ar" = World optical mode, "device" = pure obsidian radar mode
       arMixCurrent: 1.0,
       camMixCurrent: 0.0,
       heading: (224 * Math.PI) / 180,
+      manualHeadingOffset: 0,
+      lastRawSensorRad: null,
       vHeading: 0,
-      pitch: 0,
+      pitch: 0.01,
       vPitch: 0,
+      tiltNorm: 0.5,
       walkingHeld: false,
-      autoGuide: true,
-      tunedDropIdx: 1,
-      dwellTimer: 0,
-      lastManualLookAt: -99999,
-      lastWhisperDrop: null,
+      tunedDrop: null,
       whisperHideAt: 0,
       walkCycle: 0,
       vw: window.innerWidth,
@@ -614,6 +622,7 @@
       camFacing: "environment",
       camStream: null,
       motionActive: false,
+      hasAbsoluteMotion: false,
       dropsRef: [],
       keys: {}
     };
@@ -672,25 +681,25 @@
     }
 
     // -------------------------------------------------------------------------
-    // Dynamic Sub-Mode Switching: Wayfinder vs Object Encounter Music Sculptor
+    // Stem Modulator & Quiet Stones Drawer (#encounter-panel)
     // -------------------------------------------------------------------------
     function ensureDropParams(d) {
       if (!d.params) {
-        d.params = { granular: 38, warmth: 68, pitchIdx: 3 };
+        d.params = { granular: 44, warmth: 70, pitchIdx: 3 };
       }
       if (!d.stones) {
         d.stones = [
-          { text: d.line || "Stood quiet in the grass while the chord opened.", author: "Curator", when: "Oct Drop" }
+          { text: d.line || "Stood quiet in the grass while the chord opened.", author: "Curator", when: "Planted" }
         ];
       }
       return d.params;
     }
 
     function kindLabelFor(d) {
-      if (d.kind === "easter-egg") return "TIGHT-RADIUS EASTER EGG";
-      if (d.kind === "show") return "SECRET SHOW INVITE RADIUS";
-      if (d.kind === "loop") return "CURATED GROUND LOOP";
-      return "MULTI-TRACK SOUNDSCAPE STEM";
+      if (d.kind === "easter-egg") return "QUIET STONE · TIGHT RADIUS";
+      if (d.kind === "show") return "SECRET SHOW INVITE RING";
+      if (d.kind === "loop") return "GRANULAR GROUND LOOP";
+      return "SOUNDSCAPE STEM";
     }
 
     function setEncounterTab(which) {
@@ -721,7 +730,7 @@
         pText.textContent = "\u201C" + st.text + "\u201D";
         var pMeta = document.createElement("p");
         pMeta.className = "stone-meta";
-        pMeta.textContent = (st.author || "Walker") + " · " + (st.when || "In the ground");
+        pMeta.textContent = (st.author || "Listener") + " · " + (st.when || "In the ground");
         item.appendChild(pText);
         item.appendChild(pMeta);
         stonesLog.appendChild(item);
@@ -749,29 +758,37 @@
       valRadius.textContent = Math.round(outerM * 3.28084) + " FT";
 
       var isShow = drop.kind === "show";
-      attuneBtn.classList.toggle("is-attuned", Boolean(drop.attuned));
-      if (drop.attuned) {
-        attuneLabel.textContent = isShow ? "Checked In · Live Set Unlocked" : "Attuned in Your Satchel";
-      } else {
-        attuneLabel.textContent = isShow ? "I'm Here · Check In for Live Tape" : "Attune Relic to Satchel";
+      if (showCheckinRow && checkinShowBtn) {
+        showCheckinRow.hidden = !isShow;
+        checkinShowBtn.classList.toggle("is-attuned", Boolean(drop.liveTapeUnlocked));
+        checkinShowBtn.innerHTML = drop.liveTapeUnlocked
+          ? "<span>&#10022; Live Set Tape Unlocked in Echoes</span>"
+          : "<span>&#10022; I'm Here · Unlock Tonight's Live Set Tape</span>";
       }
 
       renderStonesList(drop);
     }
 
-    function setSubMode(mode, targetDrop) {
-      fp.subMode = mode;
-      if (mode === "encounter" && targetDrop) {
-        fp.encounterDrop = targetDrop;
-        wayfinderCradle.hidden = true;
-        encounterPanel.hidden = false;
-        setEncounterTab("sculpt");
-        syncEncounterUi(targetDrop);
-        showDropWhisper(targetDrop, 4.0);
-      } else {
-        wayfinderCradle.hidden = false;
-        encounterPanel.hidden = true;
-      }
+    function openModulator(targetDrop, initialTab) {
+      if (!targetDrop) return;
+      if (bridge.onWillOpenModulator) bridge.onWillOpenModulator();
+      fp.subMode = "encounter";
+      fp.encounterDrop = targetDrop;
+      fp.tunedDrop = targetDrop;
+      encounterPanel.hidden = false;
+      setEncounterTab(initialTab === "stones" ? "stones" : "sculpt");
+      syncEncounterUi(targetDrop);
+      showDropWhisper(targetDrop, 3.6);
+    }
+
+    function closeModulator() {
+      fp.subMode = "wayfinder";
+      fp.encounterDrop = null;
+      encounterPanel.hidden = true;
+    }
+
+    if (closeEncounterBtn) {
+      closeEncounterBtn.addEventListener("click", closeModulator);
     }
 
     function applySculptChange() {
@@ -795,28 +812,31 @@
     }
 
     [sliderGranular, sliderWarmth, sliderPitch, sliderRadius].forEach(function (el) {
-      el.addEventListener("input", applySculptChange);
+      if (el) el.addEventListener("input", applySculptChange);
     });
 
-    attuneBtn.addEventListener("click", function () {
-      var d = fp.encounterDrop;
-      if (!d) return;
-      d.attuned = true;
-      fp.attuneBurst = 1.0;
-      for (var s = 0; s < 26; s++) {
-        var a = (s / 26) * Math.PI * 2;
-        fp.sculptSparks.push({
-          x: fp.vw * 0.5,
-          y: fp.vh * 0.33,
-          vx: Math.cos(a) * (70 + Math.random() * 110),
-          vy: Math.sin(a) * (70 + Math.random() * 110),
-          life: 1.0,
-          hue: d.hue || [235, 182, 91]
-        });
-      }
-      syncEncounterUi(d);
-      if (bridge.onAttuneDrop) bridge.onAttuneDrop(d);
-    });
+    if (checkinShowBtn) {
+      checkinShowBtn.addEventListener("click", function () {
+        var d = fp.encounterDrop;
+        if (!d) return;
+        d.liveTapeUnlocked = true;
+        d.heard = true;
+        fp.attuneBurst = 1.0;
+        for (var s = 0; s < 26; s++) {
+          var a = (s / 26) * Math.PI * 2;
+          fp.sculptSparks.push({
+            x: fp.vw * 0.5,
+            y: fp.vh * 0.30,
+            vx: Math.cos(a) * (70 + Math.random() * 110),
+            vy: Math.sin(a) * (70 + Math.random() * 110),
+            life: 1.0,
+            hue: d.hue || [235, 182, 91]
+          });
+        }
+        syncEncounterUi(d);
+        if (bridge.onUnlockShowTape) bridge.onUnlockShowTape(d);
+      });
+    }
 
     leaveStoneForm.addEventListener("submit", function (e) {
       e.preventDefault();
@@ -826,7 +846,7 @@
       ensureDropParams(d);
       d.stones.unshift({
         text: txt,
-        author: bridge.getWalkerName ? bridge.getWalkerName() : "Walker",
+        author: bridge.getWalkerName ? bridge.getWalkerName() : "Listener",
         when: "Just now"
       });
       stoneInput.value = "";
@@ -835,76 +855,32 @@
       if (bridge.onLeaveStone) bridge.onLeaveStone(d);
     });
 
-    encSwitchWayfinderBtn.addEventListener("click", function () {
-      setSubMode("wayfinder");
-    });
-
-    openSculptBtn.addEventListener("click", function () {
-      var target = fp.dropsRef[clamp(fp.tunedDropIdx, 0, Math.max(0, fp.dropsRef.length - 1))];
-      if (target) setSubMode("encounter", target);
-    });
-
-    // -------------------------------------------------------------------------
-    // Dynamic Drop Tuning Pips & Poetic Whisper
-    // -------------------------------------------------------------------------
-    var lastPipCount = -1;
-    function rebuildWayPips(allDrops, activeDrop) {
-      if (!wayPipsWrap) return;
-      if (allDrops.length !== lastPipCount) {
-        lastPipCount = allDrops.length;
-        wayPipsWrap.innerHTML = "";
-        for (var i = 0; i < Math.min(8, allDrops.length); i++) {
-          (function (idx) {
-            var btn = document.createElement("button");
-            btn.type = "button";
-            btn.id = "fp-pip-" + idx;
-            btn.className = "fp-pip";
-            btn.textContent = ROMAN[idx] || String(idx + 1);
-            btn.title = allDrops[idx].label;
-            btn.addEventListener("click", function () {
-              fp.tunedDropIdx = idx;
-              fp.dwellTimer = 0;
-              fp.lastManualLookAt = -99999;
-              setAutoGuide(true);
-              if (fp.dropsRef[idx]) {
-                fp.lastWhisperDrop = fp.dropsRef[idx];
-                showDropWhisper(fp.dropsRef[idx], 4.5);
-              }
-            });
-            wayPipsWrap.appendChild(btn);
-          })(i);
+    if (openModulateBtn) {
+      openModulateBtn.addEventListener("click", function () {
+        if (fp.subMode === "encounter") {
+          closeModulator();
+          return;
         }
-      }
-      var children = wayPipsWrap.children;
-      for (var j = 0; j < children.length; j++) {
-        children[j].classList.toggle("is-tuned", Boolean(allDrops[j] && allDrops[j] === activeDrop));
-      }
+        var target = fp.tunedDrop || fp.dropsRef[0];
+        if (target) openModulator(target);
+      });
     }
 
     function showDropWhisper(drop, durationSec) {
       if (!drop || !poemWhisper) return;
+      if (bridge.isWelcomeCardVisible && bridge.isWelcomeCardVisible()) {
+        poemWhisper.classList.remove("is-visible");
+        return;
+      }
       if (poemEyebrow) poemEyebrow.textContent = drop.eyebrow || kindLabelFor(drop);
       if (poemTitle) poemTitle.textContent = drop.title || drop.label;
       if (poemLine) poemLine.textContent = drop.line || "";
       poemWhisper.classList.add("is-visible");
-      fp.whisperHideAt = performance.now() + (durationSec || 4.8) * 1000;
-    }
-
-    function setAutoGuide(on) {
-      fp.autoGuide = on;
-      if (guideBtn) guideBtn.setAttribute("aria-pressed", on ? "true" : "false");
-      if (guideLabel) guideLabel.textContent = on ? "Guiding" : "Guide";
-    }
-
-    if (guideBtn) {
-      guideBtn.addEventListener("click", function () {
-        fp.lastManualLookAt = -99999;
-        setAutoGuide(!fp.autoGuide);
-      });
+      fp.whisperHideAt = performance.now() + (durationSec || 4.4) * 1000;
     }
 
     // -------------------------------------------------------------------------
-    // Camera AR Stream & DeviceOrientation Sensors
+    // Optional AR Camera Stream & Native Mobile DeviceOrientation Sensors
     // -------------------------------------------------------------------------
     function stopCamera() {
       if (fp.camStream) {
@@ -914,16 +890,21 @@
       arVideo.srcObject = null;
       fp.camActive = false;
       arCamBtn.setAttribute("aria-pressed", "false");
-      arCamBtn.textContent = "\u25C9 Live Camera";
+      arCamBtn.textContent = "\u25C9 AR Cam";
       arFlipBtn.hidden = true;
     }
 
     function startCamera(facing) {
       if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
         arCamBtn.textContent = "No Cam API";
-        setTimeout(function () { arCamBtn.textContent = "\u25C9 Live Camera"; }, 2000);
+        setTimeout(function () { arCamBtn.textContent = "\u25C9 AR Cam"; }, 2000);
         return;
       }
+      if (fp.lens !== "horizon") {
+        if (bridge.onRequestHorizonLens) bridge.onRequestHorizonLens();
+      }
+      if (fp.mode !== "ar") setMode("ar");
+
       fp.camFacing = facing || fp.camFacing;
       if (fp.camStream) fp.camStream.getTracks().forEach(function (t) { t.stop(); });
       arCamBtn.textContent = "Opening...";
@@ -940,15 +921,15 @@
         arVideo.play().catch(function () {});
         fp.camActive = true;
         arCamBtn.setAttribute("aria-pressed", "true");
-        arCamBtn.textContent = "\u25C9 Live AR On";
+        arCamBtn.textContent = "\u25C9 AR On";
         arFlipBtn.hidden = false;
       }).catch(function () {
         fp.camActive = false;
         arCamBtn.setAttribute("aria-pressed", "false");
-        arCamBtn.textContent = "Twilight Sim";
+        arCamBtn.textContent = "No Camera";
         setTimeout(function () {
-          if (!fp.camActive) arCamBtn.textContent = "\u25C9 Live Camera";
-        }, 2200);
+          if (!fp.camActive) arCamBtn.textContent = "\u25C9 AR Cam";
+        }, 2000);
       });
     }
 
@@ -961,40 +942,89 @@
       startCamera(fp.camFacing === "environment" ? "user" : "environment");
     });
 
-    function onDeviceOrientation(e) {
-      if (!fp.motionActive || !fp.active) return;
-      var headingDeg = null;
-      if (typeof e.webkitCompassHeading === "number") headingDeg = e.webkitCompassHeading;
-      else if (typeof e.alpha === "number") headingDeg = (360 - e.alpha) % 360;
-      if (headingDeg !== null) {
-        var targetRad = (headingDeg * Math.PI) / 180;
-        fp.heading = wrapAngle(fp.heading + wrapAngle(targetRad - fp.heading) * 0.22);
-        fp.lastManualLookAt = performance.now();
+    function getScreenAngleDeg() {
+      if (window.screen && window.screen.orientation && typeof window.screen.orientation.angle === "number") {
+        return window.screen.orientation.angle;
       }
-      if (typeof e.beta === "number") {
-        fp.pitch = lerp(fp.pitch, clamp((e.beta - 78) * -0.011, -0.3, 0.3), 0.18);
+      if (typeof window.orientation === "number") {
+        return window.orientation;
+      }
+      return 0;
+    }
+
+    function handleOrientationSample(e, isAbsoluteEvent) {
+      if (!fp.motionActive || !fp.active) return;
+      if (isAbsoluteEvent) fp.hasAbsoluteMotion = true;
+      else if (fp.hasAbsoluteMotion && typeof e.webkitCompassHeading !== "number") return;
+
+      var screenDeg = getScreenAngleDeg();
+      var headingDeg = null;
+      if (typeof e.webkitCompassHeading === "number" && !isNaN(e.webkitCompassHeading)) {
+        headingDeg = (e.webkitCompassHeading + screenDeg + 360) % 360;
+      } else if (typeof e.alpha === "number" && !isNaN(e.alpha)) {
+        headingDeg = (360 - e.alpha + screenDeg + 360) % 360;
+      }
+
+      if (headingDeg !== null) {
+        var rawRad = (headingDeg * Math.PI) / 180;
+        fp.lastRawSensorRad = rawRad;
+        var targetRad = wrapAngle(rawRad + fp.manualHeadingOffset);
+        fp.heading = wrapAngle(fp.heading + wrapAngle(targetRad - fp.heading) * 0.24);
+      }
+
+      if (typeof e.beta === "number" && !isNaN(e.beta)) {
+        fp.pitch = lerp(fp.pitch, clamp((e.beta - 74) * -0.010, -0.28, 0.28), 0.18);
+        // Normalize phone tilt (35 deg flat-ish in hand -> 95 deg held high) into 0..1 synth shimmer
+        fp.tiltNorm = lerp(fp.tiltNorm, clamp((e.beta - 30) / 62, 0, 1), 0.16);
+      }
+    }
+
+    function onDeviceOrientationAbsolute(e) {
+      handleOrientationSample(e, true);
+    }
+
+    function onDeviceOrientationStandard(e) {
+      handleOrientationSample(e, false);
+    }
+
+    function setMotionUi(on) {
+      fp.motionActive = on;
+      compassBtn.setAttribute("aria-pressed", on ? "true" : "false");
+      if (motionModeLabel) motionModeLabel.textContent = on ? "Motion On" : "Motion";
+    }
+
+    function attachMotionListeners() {
+      fp.hasAbsoluteMotion = false;
+      window.addEventListener("deviceorientationabsolute", onDeviceOrientationAbsolute, true);
+      window.addEventListener("deviceorientation", onDeviceOrientationStandard, true);
+      setMotionUi(true);
+    }
+
+    function detachMotionListeners() {
+      window.removeEventListener("deviceorientationabsolute", onDeviceOrientationAbsolute, true);
+      window.removeEventListener("deviceorientation", onDeviceOrientationStandard, true);
+      setMotionUi(false);
+    }
+
+    // Must be called synchronously inside a direct user click/tap gesture on iOS 13+!
+    function enableNativeMotionFromGesture() {
+      if (fp.motionActive) return;
+      if (typeof DeviceOrientationEvent !== "undefined" && typeof DeviceOrientationEvent.requestPermission === "function") {
+        try {
+          DeviceOrientationEvent.requestPermission().then(function (res) {
+            if (res === "granted") attachMotionListeners();
+          }).catch(function () {});
+        } catch (_) {}
+      } else if (typeof DeviceOrientationEvent !== "undefined") {
+        attachMotionListeners();
       }
     }
 
     compassBtn.addEventListener("click", function () {
       if (fp.motionActive) {
-        fp.motionActive = false;
-        window.removeEventListener("deviceorientation", onDeviceOrientation, true);
-        compassBtn.setAttribute("aria-pressed", "false");
-        return;
-      }
-      if (typeof DeviceOrientationEvent !== "undefined" && typeof DeviceOrientationEvent.requestPermission === "function") {
-        DeviceOrientationEvent.requestPermission().then(function (res) {
-          if (res === "granted") {
-            fp.motionActive = true;
-            compassBtn.setAttribute("aria-pressed", "true");
-            window.addEventListener("deviceorientation", onDeviceOrientation, true);
-          }
-        }).catch(function () {});
-      } else if (typeof DeviceOrientationEvent !== "undefined") {
-        fp.motionActive = true;
-        compassBtn.setAttribute("aria-pressed", "true");
-        window.addEventListener("deviceorientation", onDeviceOrientation, true);
+        detachMotionListeners();
+      } else {
+        enableNativeMotionFromGesture();
       }
     });
 
@@ -1006,87 +1036,106 @@
       arCamBtn.hidden = !isAr;
       arFlipBtn.hidden = !isAr || !fp.camActive;
       if (!isAr && fp.camActive) stopCamera();
+      if (bridge.onOpticalModeChange) bridge.onOpticalModeChange(m);
     }
 
     modeArBtn.addEventListener("click", function () { setMode("ar"); });
     modeDevBtn.addEventListener("click", function () { setMode("device"); });
 
     // -------------------------------------------------------------------------
-    // Entry & Exit Choreography (Wayfinder Dive & Object Encounter Dive)
+    // Gloved-Wrist Portal Dive & Lens Switching (Horizon <-> Ground)
     // -------------------------------------------------------------------------
-    function startPortalEntry(aimDrop, allDrops, subMode) {
+    function pointTowardDrop(drop) {
+      if (!drop) return;
+      fp.tunedDrop = drop;
+      var pos = bridge.getPosition();
+      var dN = (drop.lat - pos.lat) * 111320;
+      var dE = (drop.lon - pos.lon) * 111320 * Math.cos((pos.lat * Math.PI) / 180);
+      if (Math.hypot(dE, dN) > 0.5) {
+        var bearing = Math.atan2(dE, dN);
+        if (fp.motionActive && fp.lastRawSensorRad !== null) {
+          fp.manualHeadingOffset = wrapAngle(bearing - fp.lastRawSensorRad);
+        }
+        fp.heading = bearing;
+      }
+    }
+
+    function enterInstrument(aimDrop, allDrops) {
+      fp.dropsRef = allDrops || [];
       if (fp.active) {
-        fp.dropsRef = allDrops || fp.dropsRef;
-        if (subMode === "encounter" && aimDrop) setSubMode("encounter", aimDrop);
-        else setSubMode("wayfinder");
+        setLens("horizon");
+        if (aimDrop) {
+          pointTowardDrop(aimDrop);
+          showDropWhisper(aimDrop, 4.2);
+        }
         return;
       }
 
       fp.active = true;
-      fp.dropsRef = allDrops || [];
-      fp.quickEntry = fp.hasRevealedWristOnce && subMode === "encounter";
-      fp.hasRevealedWristOnce = true;
-      fp.phase = fp.quickEntry ? "wrist" : "diving";
+      fp.lens = "horizon";
+      document.body.classList.remove("lens-ground");
+      fp.phase = "diving";
       fp.phaseStart = performance.now();
       fp.vHeading = 0;
       fp.vPitch = 0;
       fp.pitch = 0.02;
-      fp.dwellTimer = 0;
-      fp.lastManualLookAt = -99999;
 
       if (aimDrop) {
-        var idx = fp.dropsRef.indexOf(aimDrop);
-        if (idx >= 0) fp.tunedDropIdx = idx;
-        var pos = bridge.getPosition();
-        var dN = (aimDrop.lat - pos.lat) * 111320;
-        var dE = (aimDrop.lon - pos.lon) * 111320 * Math.cos((pos.lat * Math.PI) / 180);
-        if (Math.hypot(dE, dN) > 0.5) {
-          fp.heading = Math.atan2(dE, dN);
-        }
+        pointTowardDrop(aimDrop);
+      } else if (fp.dropsRef.length) {
+        pointTowardDrop(fp.dropsRef[0]);
       }
 
-      setSubMode(subMode || "wayfinder", aimDrop);
-      if (subMode !== "encounter") setAutoGuide(true);
-
+      closeModulator();
       if (poemWhisper) poemWhisper.classList.remove("is-visible");
-      document.body.classList.add(fp.quickEntry ? "is-fp" : "is-diving");
-      fpLayer.classList.remove("is-locked", "is-bezel-ready");
-      fpLayer.style.opacity = fp.quickEntry ? "1" : "0";
+
+      document.body.classList.add("is-diving");
+      fpLayer.classList.remove("is-locked");
+      fpLayer.style.opacity = "0";
       fpLayer.hidden = false;
+
+      if (deviceBezel) {
+        deviceBezel.classList.remove("is-ready");
+        deviceBezel.hidden = false;
+      }
       resize();
     }
 
-    function enterFromTrailhead(aimDrop, allDrops) {
-      startPortalEntry(aimDrop, allDrops, "wayfinder");
+    function setLens(lensName) {
+      fp.lens = lensName === "ground" ? "ground" : "horizon";
+      var isGround = fp.lens === "ground";
+      document.body.classList.toggle("lens-ground", isGround);
+      if (isGround && fp.camActive) {
+        stopCamera();
+      }
+      if (fp.phase === "locked") {
+        fpLayer.style.opacity = "";
+        fpLayer.hidden = isGround;
+        if (!isGround) {
+          syncCanvases(fp.vw, fp.vh);
+        }
+      }
     }
 
-    function enterObjectEncounter(targetDrop, allDrops) {
-      startPortalEntry(targetDrop, allDrops, "encounter");
-    }
-
-    function exitToSky() {
-      if (!fp.active) return;
+    function resetToThreshold() {
       stopCamera();
+      closeModulator();
       fp.walkingHeld = false;
       walkBtn.classList.remove("is-walking");
-      if (poemWhisper) poemWhisper.classList.remove("is-visible");
-      fpLayer.classList.remove("is-locked", "is-bezel-ready");
-      document.body.classList.remove("is-fp", "is-diving");
-      fpLayer.style.transition = "opacity 0.42s ease";
-      fpLayer.style.opacity = "0";
-      setTimeout(function () {
-        fp.active = false;
-        fp.phase = "idle";
-        fpLayer.hidden = true;
-        fpLayer.style.transition = "";
-        bridge.onReturnToSky();
-      }, 430);
+      fp.active = false;
+      fp.phase = "idle";
+      document.body.classList.remove("is-fp", "is-diving", "lens-ground");
+      fpLayer.classList.remove("is-locked");
+      fpLayer.style.opacity = "";
+      fpLayer.hidden = true;
+      if (deviceBezel) {
+        deviceBezel.classList.remove("is-ready", "is-welcoming");
+        deviceBezel.hidden = true;
+      }
     }
 
-    exitSkyBtn.addEventListener("click", exitToSky);
-
     // -------------------------------------------------------------------------
-    // Direct Sculpture Gesture Bending (Encounter) & 360° Drag Look (Wayfinder)
+    // Direct Wave Gesture Bending (Modulate) & 360° Horizon Drag Look
     // -------------------------------------------------------------------------
     var dragId = null;
     var lastX = 0;
@@ -1097,7 +1146,8 @@
     var lastProjectedDrops = [];
 
     deviceCanvas.addEventListener("pointerdown", function (e) {
-      if (fp.phase !== "locked") return;
+      if (fp.phase !== "locked" || fp.lens !== "horizon") return;
+      if (bridge.onCanvasInteract) bridge.onCanvasInteract();
       deviceCanvas.setPointerCapture(e.pointerId);
       dragId = e.pointerId;
       lastX = e.clientX;
@@ -1105,13 +1155,12 @@
       dragDist = 0;
       pitchAccumY = 0;
 
-      // Check if user touched near the floating cymatic sound sculpture in Encounter mode
       if (fp.subMode === "encounter" && fp.encounterDrop) {
         var rect = deviceCanvas.getBoundingClientRect();
         var lx = e.clientX - rect.left;
         var ly = e.clientY - rect.top;
-        var scY = rect.height * 0.31;
-        sculptingGesture = Math.hypot(lx - rect.width * 0.5, ly - scY) < Math.min(rect.width, rect.height) * 0.34;
+        var scY = clamp(rect.height * 0.29, 120, rect.height - 350);
+        sculptingGesture = Math.hypot(lx - rect.width * 0.5, ly - scY) < Math.min(rect.width, rect.height) * 0.32;
       } else {
         sculptingGesture = false;
       }
@@ -1126,7 +1175,6 @@
       dragDist += Math.hypot(dx, dy);
 
       if (sculptingGesture && fp.encounterDrop) {
-        // Direct touch-sculpting of the live music at this object!
         var p = ensureDropParams(fp.encounterDrop);
         p.granular = clamp(p.granular + dx * 0.34, 0, 100);
         p.warmth = clamp(p.warmth - dy * 0.30, 0, 100);
@@ -1141,7 +1189,6 @@
         sliderPitch.value = String(p.pitchIdx);
         applySculptChange();
 
-        // Emit luminous audio sparks from the user's finger
         var rect = deviceCanvas.getBoundingClientRect();
         fp.sculptSparks.push({
           x: e.clientX - rect.left,
@@ -1155,8 +1202,10 @@
         return;
       }
 
-      if (dragDist > 4) fp.lastManualLookAt = performance.now();
-      fp.vHeading = -dx * 0.0046;
+      fp.vHeading = -dx * 0.0048;
+      if (fp.motionActive && fp.lastRawSensorRad !== null) {
+        fp.manualHeadingOffset = wrapAngle(fp.manualHeadingOffset + fp.vHeading);
+      }
       fp.heading = wrapAngle(fp.heading + fp.vHeading);
       fp.vPitch = dy * 0.0022;
       fp.pitch = clamp(fp.pitch + fp.vPitch, -0.30, 0.30);
@@ -1165,26 +1214,25 @@
     function releasePointer(e) {
       if (e.pointerId !== dragId) return;
       dragId = null;
-      if (dragDist < 10 && fp.phase === "locked") {
+      if (dragDist < 10 && fp.phase === "locked" && fp.lens === "horizon") {
         var rect = deviceCanvas.getBoundingClientRect();
         var tx = e.clientX - rect.left;
         var ty = e.clientY - rect.top;
         if (fp.subMode === "encounter" && sculptingGesture && fp.encounterDrop) {
-          // Gentle tap on the floating sculpture plucks a harmonic pulse
           fp.attuneBurst = Math.max(fp.attuneBurst, 0.48);
           if (bridge.onPluckDrop) bridge.onPluckDrop(fp.encounterDrop);
         } else {
           var picked = pickDropAtPoint(tx, ty);
           if (picked) {
-            var idx = fp.dropsRef.indexOf(picked);
-            if (idx >= 0) fp.tunedDropIdx = idx;
-            if (picked.distM !== undefined && picked.distM <= (picked.outerM || 52)) {
-              setSubMode("encounter", picked);
+            fp.tunedDrop = picked;
+            var pos = bridge.getPosition();
+            var dN = (picked.lat - pos.lat) * 111320;
+            var dE = (picked.lon - pos.lon) * 111320 * Math.cos((pos.lat * Math.PI) / 180);
+            var distM = Math.hypot(dE, dN);
+            if (distM <= Math.max(36, picked.outerM || 50)) {
+              openModulator(picked);
             } else {
-              fp.dwellTimer = 0;
-              fp.lastManualLookAt = -99999;
-              setAutoGuide(true);
-              showDropWhisper(picked, 4.5);
+              showDropWhisper(picked, 4.4);
             }
           }
         }
@@ -1197,7 +1245,7 @@
     function setWalkHeld(on) {
       fp.walkingHeld = on;
       walkBtn.classList.toggle("is-walking", on);
-      walkLabel.textContent = on ? "Striding" : "Stride";
+      walkBtn.textContent = on ? "Stepping" : "Step";
     }
 
     walkBtn.addEventListener("pointerdown", function (e) {
@@ -1212,7 +1260,9 @@
       if (!fp.active) return;
       if (document.activeElement && document.activeElement.tagName === "INPUT") return;
       fp.keys[e.key.toLowerCase()] = true;
-      if (e.key === "Escape") exitToSky();
+      if (e.key === "Escape" && fp.subMode === "encounter") {
+        closeModulator();
+      }
     });
     window.addEventListener("keyup", function (e) {
       fp.keys[e.key.toLowerCase()] = false;
@@ -1224,7 +1274,8 @@
       var dE = Math.sin(fp.heading) * meters;
       bridge.setPosition(
         pos.lat + dN / 111320,
-        pos.lon + dE / (111320 * Math.cos((pos.lat * Math.PI) / 180))
+        pos.lon + dE / (111320 * Math.cos((pos.lat * Math.PI) / 180)),
+        true
       );
       fp.walkCycle += Math.abs(meters) * 2.15;
     }
@@ -1239,13 +1290,13 @@
     }
 
     // -------------------------------------------------------------------------
-    // 60fps Frame Update
+    // 60fps Frame Update (Runs for Both Horizon & Ground to Keep Bezel Synced)
     // -------------------------------------------------------------------------
     function update(now, dt, allDrops) {
       if (!fp.active) return false;
       var tSec = now * 0.001;
       var elapsed = (now - fp.phaseStart) * 0.001;
-      fp.dropsRef = allDrops;
+      fp.dropsRef = allDrops || [];
 
       var vw = fp.vw;
       var vh = fp.vh;
@@ -1258,20 +1309,20 @@
 
       if (fp.phase === "diving") {
         showStreetBg = true;
-        var fade = clamp((elapsed - 0.28) / 0.55, 0, 1);
+        var fade = clamp((elapsed - 0.22) / 0.50, 0, 1);
         fpLayer.style.opacity = fade.toFixed(3);
         placeWristPortal(imgSize0 * 0.94, vw * 0.5, vh + imgSize0 * 0.48, 28, -5.5, 0.016, 22);
-        if (elapsed >= 0.88) {
+        if (elapsed >= 0.76) {
           fp.phase = "wrist";
           fp.phaseStart = now;
-          fpLayer.style.opacity = "1";
+          fpLayer.style.opacity = "";
           document.body.classList.add("is-fp");
           document.body.classList.remove("is-diving");
         }
       } else if (fp.phase === "wrist") {
         showStreetBg = true;
-        var wristDur = fp.quickEntry ? 0.36 : 1.45;
-        var liftT = easeOutQuart(clamp(elapsed / (fp.quickEntry ? 0.32 : 1.05), 0, 1));
+        var wristDur = 1.25;
+        var liftT = easeOutQuart(clamp(elapsed / 0.92, 0, 1));
         var leanIn = clamp((elapsed - wristDur * 0.5) / (wristDur * 0.5), 0, 1) * 0.06;
         streetPitch = lerp(0.02, -0.20, liftT);
         var curCy = lerp(vh + imgSize0 * 0.38, cyWrist, liftT);
@@ -1282,7 +1333,7 @@
         }
       } else if (fp.phase === "zooming") {
         showStreetBg = true;
-        var zoomDur = fp.quickEntry ? 0.52 : 1.08;
+        var zoomDur = 0.98;
         var zt = easeInOutCubic(clamp(elapsed / zoomDur, 0, 1));
         var imgSize1 = Math.max(vw / APERTURE.uw, vh / APERTURE.vh) * 1.14;
         var curImg = lerp(imgSize0 * 1.06, imgSize1, zt);
@@ -1290,11 +1341,16 @@
         fp.pitch = streetPitch;
         placeWristPortal(curImg, vw * 0.5, lerp(cyWrist, vh * 0.5, zt), lerp(11, 0, zt), lerp(-1.3, 0, zt), lerp(0.016, 0.002, zt), lerp(22, 0, zt));
 
-        if (zt > 0.64) fpLayer.classList.add("is-bezel-ready");
+        if (zt > 0.62 && deviceBezel) {
+          deviceBezel.classList.add("is-ready");
+        }
         if (zt >= 1) {
           fp.phase = "locked";
           fp.lockedAt = now;
-          fpLayer.classList.add("is-locked", "is-bezel-ready");
+          fpLayer.style.opacity = "";
+          fpLayer.classList.add("is-locked");
+          fpLayer.hidden = fp.lens === "ground";
+          if (deviceBezel) deviceBezel.classList.add("is-ready");
           deviceWin.style.left = "0px";
           deviceWin.style.top = "0px";
           deviceWin.style.width = "100vw";
@@ -1303,72 +1359,34 @@
           deviceWin.style.transform = "none";
           syncCanvases(vw, vh);
 
-          var firstDrop = fp.subMode === "encounter"
-            ? fp.encounterDrop
-            : allDrops[clamp(fp.tunedDropIdx, 0, Math.max(0, allDrops.length - 1))];
-          if (firstDrop) showDropWhisper(firstDrop, 4.6);
+          if (bridge.onInstrumentLocked) bridge.onInstrumentLocked();
         }
       } else if (fp.phase === "locked") {
         var turnKey = (fp.keys.arrowright || fp.keys.d ? 1 : 0) - (fp.keys.arrowleft || fp.keys.a ? 1 : 0);
         if (turnKey) {
-          fp.heading = wrapAngle(fp.heading + turnKey * 1.5 * dt);
-          fp.lastManualLookAt = now;
-        } else if (dragId === null && !fp.motionActive) {
+          var turnStep = turnKey * 1.65 * dt;
+          if (fp.motionActive && fp.lastRawSensorRad !== null) {
+            fp.manualHeadingOffset = wrapAngle(fp.manualHeadingOffset + turnStep);
+          }
+          fp.heading = wrapAngle(fp.heading + turnStep);
+        } else if (dragId === null && (!fp.motionActive || fp.lastRawSensorRad === null)) {
           fp.heading = wrapAngle(fp.heading + fp.vHeading);
           fp.vHeading *= 0.88;
           fp.pitch = clamp(fp.pitch + fp.vPitch, -0.30, 0.30);
           fp.vPitch *= 0.86;
         }
 
-        if (fp.subMode === "wayfinder") {
-          var walkDir = (fp.walkingHeld || fp.keys.w || fp.keys.arrowup ? 1 : 0) - (fp.keys.s || fp.keys.arrowdown ? 0.75 : 0);
-          if (walkDir !== 0) {
-            stepForwardMeters(walkDir * 4.0 * dt);
-          } else if (fp.autoGuide && dragId === null && now - fp.lockedAt > 550 && now - fp.lastManualLookAt > 2400) {
-            var targetDrop = allDrops[clamp(fp.tunedDropIdx, 0, Math.max(0, allDrops.length - 1))];
-            if (targetDrop) {
-              var pNow = bridge.getPosition();
-              var dN = (targetDrop.lat - pNow.lat) * 111320;
-              var dE = (targetDrop.lon - pNow.lon) * 111320 * Math.cos((pNow.lat * Math.PI) / 180);
-              var distToTarget = Math.hypot(dE, dN);
-              var desiredHeading = Math.atan2(dE, dN);
-              var angErr = wrapAngle(desiredHeading - fp.heading);
-
-              fp.heading = wrapAngle(fp.heading + angErr * Math.min(1, dt * 2.5));
-              fp.pitch = lerp(fp.pitch, 0.0, Math.min(1, dt * 1.8));
-
-              var stopRadius = Math.max(4.5, (targetDrop.innerM || 14) * 0.52);
-              if (distToTarget > stopRadius) {
-                if (Math.abs(angErr) < 0.75) {
-                  var speed = lerp(2.2, 4.0, clamp((distToTarget - stopRadius) / 28, 0, 1));
-                  stepForwardMeters(speed * dt * Math.cos(angErr * 0.7));
-                }
-              } else {
-                if (fp.lastWhisperDrop !== targetDrop) {
-                  fp.lastWhisperDrop = targetDrop;
-                  showDropWhisper(targetDrop, 4.8);
-                }
-                fp.dwellTimer += dt;
-                fp.heading = wrapAngle(fp.heading + Math.sin(tSec * 0.5) * 0.08 * dt);
-                if (fp.dwellTimer >= 4.6 && allDrops.length > 1) {
-                  fp.dwellTimer = 0;
-                  fp.tunedDropIdx = (fp.tunedDropIdx + 1) % allDrops.length;
-                  if (fp.tunedDropIdx === 0 && allDrops.length > 2) fp.tunedDropIdx = 1;
-                  var nextDrop = allDrops[fp.tunedDropIdx];
-                  if (nextDrop) {
-                    fp.lastWhisperDrop = nextDrop;
-                    showDropWhisper(nextDrop, 4.6);
-                  }
-                }
-              }
-            }
-          }
+        var walkDir = (fp.walkingHeld || fp.keys.w || fp.keys.arrowup ? 1 : 0) - (fp.keys.s || fp.keys.arrowdown ? 0.78 : 0);
+        if (walkDir !== 0) {
+          stepForwardMeters(walkDir * 5.6 * dt);
         }
       }
 
-      if (poemWhisper && fp.whisperHideAt > 0 && now > fp.whisperHideAt) {
-        poemWhisper.classList.remove("is-visible");
-        fp.whisperHideAt = 0;
+      if (poemWhisper) {
+        if ((bridge.isWelcomeCardVisible && bridge.isWelcomeCardVisible()) || (fp.whisperHideAt > 0 && now > fp.whisperHideAt)) {
+          poemWhisper.classList.remove("is-visible");
+          fp.whisperHideAt = 0;
+        }
       }
 
       fp.arMixCurrent = lerp(fp.arMixCurrent, fp.mode === "ar" ? 1.0 : 0.0, Math.min(1, dt * 5.5));
@@ -1386,32 +1404,48 @@
       }
 
       var pos = bridge.getPosition();
-      var metrics = computeDropMetrics(pos.lat, pos.lon, allDrops);
-      bridge.updateAudio(metrics.audioList, metrics.stoneHush);
+      var metrics = computeDropMetrics(pos.lat, pos.lon, fp.dropsRef);
+      bridge.updateAudio(metrics.audioList, metrics.stoneHush, metrics);
 
-      rebuildWayPips(allDrops, metrics.guide ? metrics.guide.ref : null);
-
+      // Update live compass heading readout in top bezel
       var deg = Math.round((((fp.heading * 180) / Math.PI) % 360 + 360) % 360);
       headingText.textContent = (deg < 10 ? "00" : deg < 100 ? "0" : "") + deg + "° " + cardinalFromDeg(deg);
 
+      // Update live proximity telemetry strip
       if (metrics.guide) {
         var g = metrics.guide;
+        fp.tunedDrop = g.ref;
         targetNameEl.textContent = g.ref.label.toUpperCase();
         targetDistEl.textContent = Math.round(g.distM * 3.28084) + " FT";
         var absDeg = Math.abs((g.relAngle * 180) / Math.PI);
-        if (g.distM <= g.ref.innerM) {
-          targetWarmthEl.textContent = "INSIDE · TAP SCULPT";
-        } else if (absDeg < 15) {
-          targetWarmthEl.textContent = fp.autoGuide ? "LOCKED · GUIDING" : "LOCKED · STRIDE";
+        var insideRing = g.distM <= (g.ref.outerM || 46) * 0.96;
+        if (proximityStrip) proximityStrip.classList.toggle("is-inside", insideRing);
+
+        if (metrics.perfectSpot) {
+          targetWarmthEl.textContent = "PERFECT SPOT · STEREO LOCK";
+        } else if (g.distM <= (g.ref.innerM || 14)) {
+          targetWarmthEl.textContent = "SANCTUARY · 0 dB";
+        } else if (insideRing) {
+          targetWarmthEl.textContent = "IN AREA · SWELLING";
+        } else if (absDeg < 16) {
+          targetWarmthEl.textContent = "AHEAD · WALK IN";
         } else {
-          targetWarmthEl.textContent = "TURN " + (g.relAngle < 0 ? "LEFT" : "RIGHT") + " " + Math.round(absDeg) + "°";
+          targetWarmthEl.textContent = "TURN " + (g.relAngle < 0 ? "LEFT " : "RIGHT ") + Math.round(absDeg) + "°";
         }
+      }
+
+      if (fp.lens === "ground" && fp.phase === "locked") {
+        return true;
       }
 
       var earthSurface = bridge.getEarthSurface ? bridge.getEarthSurface(now) : null;
       if (showStreetBg) {
-        renderStreetBackdrop(streetCtx, vw, vh, fp.dpr, tSec, fp.heading, streetPitch, metrics.projected);
+        renderStreetBackdrop(streetCtx, vw, vh, fp.dpr, tSec, fp.heading, streetPitch);
       }
+
+      var playVis = bridge.getLivePlayVisuals ? bridge.getLivePlayVisuals() : null;
+      var playEnergy = playVis ? playVis.energy : 0;
+      var welcomeBloom = playVis ? (playVis.welcomeBloom || 0) : 0;
 
       var winW = Math.max(1, deviceCanvas.width / fp.dpr);
       var winH = Math.max(1, deviceCanvas.height / fp.dpr);
@@ -1432,12 +1466,14 @@
           camMirror: fp.camFacing === "user",
           walkPhase: fp.walkCycle,
           encounterMix: fp.encounterMix,
+          playEnergy: playEnergy,
+          welcomeBloom: welcomeBloom,
           drops: metrics.projected,
           guide: metrics.guide
         });
       }
 
-      renderInstrumentHud(devCtx, winW, winH, fp.dpr, tSec, horizonNorm, metrics, earthSurface);
+      renderInstrumentHud(devCtx, winW, winH, fp.dpr, tSec, horizonNorm, metrics, earthSurface, playVis);
       return true;
     }
 
@@ -1446,13 +1482,12 @@
       var audioList = [];
       var projected = [];
       var stoneHush = 0;
+      var stemOverlap = 0;
       var leftEar = 0;
       var rightEar = 0;
 
-      var focusRef = fp.subMode === "encounter" && fp.encounterDrop
-        ? fp.encounterDrop
-        : allDrops[clamp(fp.tunedDropIdx, 0, Math.max(0, allDrops.length - 1))] || null;
-      var guide = null;
+      var nearest = null;
+      var nearestScore = Infinity;
 
       for (var i = 0; i < allDrops.length; i++) {
         var d = allDrops[i];
@@ -1462,17 +1497,24 @@
         var bearing = Math.atan2(dE, dN);
         var relAngle = wrapAngle(bearing - fp.heading);
 
+        var innerM = d.innerM || 12;
+        var outerM = Math.max(innerM + 2, d.outerM || 48);
         var gain = 0;
         if (fp.subMode === "encounter" && fp.encounterDrop === d) {
-          // When interacting face-to-face with an object in Encounter mode, bring its stem forward clearly so you hear every parameter bend!
           gain = 1.0;
-        } else if (distM <= d.innerM) {
+        } else if (distM <= innerM) {
           gain = 1.0;
-        } else if (distM < d.outerM) {
-          var n = 1 - (distM - d.innerM) / Math.max(1, d.outerM - d.innerM);
-          gain = n * n * (3 - 2 * n);
+        } else if (distM <= outerM + 3.0) {
+          var t = clamp((distM - innerM) / Math.max(1, outerM - innerM), 0, 1);
+          // Smooth perceptual dB curve from 0 dB inner sanctuary down to -24 dB outer veil
+          var db = -24.0 * Math.pow(t, 0.92);
+          var edgeFade = distM > outerM ? 1 - (distM - outerM) / 3.0 : 1.0;
+          gain = Math.pow(10, db / 20) * edgeFade;
         }
+
+        if (gain > 0.35) d.heard = true;
         if (d.stem === "stone" && gain > stoneHush) stoneHush = gain;
+        if (d.kind === "stem" && gain > 0.36) stemOverlap += gain;
 
         var pan = fp.subMode === "encounter" && fp.encounterDrop === d
           ? 0
@@ -1481,7 +1523,7 @@
         leftEar += gain * (1 - Math.max(0, pan));
         rightEar += gain * (1 + Math.min(0, pan));
 
-        audioList.push({ ref: d, stem: d.stem, customVoice: d.customVoice, gain: gain, pan: pan });
+        audioList.push({ ref: d, stem: d.stem, gain: gain, pan: pan, distM: distM });
         var item = {
           ref: d,
           idx: i,
@@ -1493,14 +1535,39 @@
           hue: d.hue || [235, 182, 91]
         };
         projected.push(item);
-        if (d === focusRef) guide = item;
+
+        var lookWeight = 1 + Math.abs(relAngle) * 0.28;
+        var score = distM * lookWeight;
+        if (score < nearestScore) {
+          nearestScore = score;
+          nearest = item;
+        }
       }
 
-      if (!guide && projected.length) guide = projected[0];
+      var guide = null;
+      if (fp.subMode === "encounter" && fp.encounterDrop) {
+        for (var k = 0; k < projected.length; k++) {
+          if (projected[k].ref === fp.encounterDrop) guide = projected[k];
+        }
+      } else if (fp.tunedDrop) {
+        for (var j = 0; j < projected.length; j++) {
+          if (projected[j].ref === fp.tunedDrop) {
+            if (nearest && nearest.distM < (nearest.ref.outerM || 46) * 0.78 && nearest.distM + 10 < projected[j].distM) {
+              guide = nearest;
+            } else {
+              guide = projected[j];
+            }
+          }
+        }
+      }
+      if (!guide) guide = nearest || projected[0] || null;
+
       return {
         audioList: audioList,
         projected: projected,
         stoneHush: stoneHush,
+        stemOverlap: stemOverlap,
+        perfectSpot: stemOverlap >= 1.15,
         guide: guide,
         leftEar: clamp(leftEar, 0, 1.6),
         rightEar: clamp(rightEar, 0, 1.6)
@@ -1537,9 +1604,9 @@
     }
 
     // -------------------------------------------------------------------------
-    // 2D Vector HUD + Floating 3D Kinetic Cymatic Object Sculpture Renderer
+    // 2D Vector HUD, Welcome Threshold Spores, Ghost-Loop Fireflies & Modulator
     // -------------------------------------------------------------------------
-    function renderInstrumentHud(ctx, w, h, dpr, tSec, horizonNorm, metrics, earthSurface) {
+    function renderInstrumentHud(ctx, w, h, dpr, tSec, horizonNorm, metrics, earthSurface, playVis) {
       ctx.save();
       ctx.scale(dpr, dpr);
       ctx.clearRect(0, 0, w, h);
@@ -1547,12 +1614,28 @@
       var horizonY = h * horizonNorm;
       var focal = (w * 0.5) / 0.6745;
       var isCompact = w < 300 || h < 250;
+      var playDeckOpen = Boolean(playVis && playVis.deckOpen);
+      var bottomClearPx = playDeckOpen ? 316 : 132;
       lastProjectedDrops = [];
 
+      // Rising bioluminescent firefly spores when entering a sound area!
+      if (!isCompact && playVis && playVis.welcomeBloom > 0.02) {
+        drawWelcomeThresholdSpores(ctx, w, h, tSec, playVis.welcomeBloom, playVis.welcomeHue);
+      }
+
+      // Live-play cymatic standing waves pulsing into the 3D Horizon world
+      if (!isCompact && playVis && playVis.ripples && playVis.ripples.length) {
+        drawLivePlayHorizonWaves(ctx, w, h, horizonY, playVis.ripples, tSec);
+      }
+
+      // GPS-anchored woven Ghost-Loop Sound Fireflies hovering in the trees!
+      if (!isCompact && playVis && playVis.ghostLoops && playVis.ghostLoops.length) {
+        drawHorizonGhostLoops(ctx, w, h, horizonY, focal, tSec, playVis.ghostLoops, bottomClearPx);
+      }
+
       if (fp.subMode === "encounter" && fp.encounterDrop) {
-        // Draw interactive floating 3D Kinetic Cymatic Sound Sculpture in upper-center AR/Device glass!
-        var scR = isCompact ? Math.min(w, h) * 0.28 : clamp(Math.min(w, h * 0.52) * 0.28, 68, 126);
-        var scY = isCompact ? h * 0.52 : clamp(h * 0.32, 130, h - 330);
+        var scR = isCompact ? Math.min(w, h) * 0.26 : clamp(Math.min(w, h * 0.48) * 0.26, 62, 118);
+        var scY = isCompact ? h * 0.50 : clamp(h * 0.29, 122, h - 355);
         drawEncounterSculpture(ctx, w * 0.5, scY, scR, tSec, fp.encounterDrop);
       } else {
         var drops = metrics.projected;
@@ -1562,32 +1645,33 @@
           var zCam = d.distM * Math.cos(d.relAngle);
           if (zCam <= 1.0) continue;
           var sx = w * 0.5 + ((d.distM * Math.sin(d.relAngle)) / zCam) * focal;
-          var groundY = clamp(horizonY + (1.65 / Math.max(2.2, zCam)) * focal * 0.55, horizonY + 4, h * 0.82);
-          var plumeH = clamp(5.8 / Math.pow(Math.max(2, d.distM), 0.68), 0.16, 0.56) * h;
+          var groundY = clamp(horizonY + (1.65 / Math.max(2.2, zCam)) * focal * 0.55, horizonY + 4, h - bottomClearPx - 14);
+          var plumeH = clamp(5.8 / Math.pow(Math.max(2, d.distM), 0.68), 0.16, 0.52) * h;
           var topY = groundY - plumeH;
           if (sx >= -80 && sx <= w + 80) {
             lastProjectedDrops.push({ ref: d.ref, inFront: true, sx: sx, groundY: groundY, topY: topY });
             if (!isCompact && fp.phase === "locked") {
-              drawBeaconReticleAndCallout(ctx, w, h, sx, groundY, topY, tSec, d, guide && guide.ref === d.ref);
+              drawBeaconReticleAndCallout(ctx, w, h, sx, groundY, topY, tSec, d, guide && guide.ref === d.ref, bottomClearPx);
             }
           }
         }
 
-        if (!isCompact && guide && Math.abs(guide.relAngle) > 0.44 && guide.distM > guide.ref.innerM) {
-          drawOffAxisDiviningArc(ctx, w, h, horizonY, tSec, guide);
+        if (!isCompact && guide && Math.abs(guide.relAngle) > 0.44 && guide.distM > (guide.ref.innerM || 14)) {
+          drawOffAxisDiviningArc(ctx, w, h, horizonY, guide);
         }
 
         var isDevice = fp.arMixCurrent < 0.5;
         var astrolabeR = isCompact
           ? clamp(Math.min(w, h) * 0.25, 28, 46)
-          : lerp(clamp(Math.min(w, h) * 0.21, 74, 108), clamp(Math.min(w, h) * 0.15, 56, 80), fp.arMixCurrent);
+          : playDeckOpen
+            ? clamp(Math.min(w, h) * 0.11, 42, 58)
+            : lerp(clamp(Math.min(w, h) * 0.20, 70, 104), clamp(Math.min(w, h) * 0.145, 54, 76), fp.arMixCurrent);
         var astrolabeY = isCompact
           ? h * 0.64
-          : clamp(h - 114 - astrolabeR, horizonY + astrolabeR * 0.6, h - astrolabeR - 86);
+          : clamp(h - bottomClearPx - astrolabeR - 8, horizonY + astrolabeR * 0.55, h - astrolabeR - bottomClearPx);
         drawCymaticAstrolabe(ctx, w * 0.5, astrolabeY, astrolabeR, tSec, drops, guide, earthSurface, isDevice, isCompact);
       }
 
-      // Render touch-sculpting sparks
       if (fp.sculptSparks.length) {
         ctx.save();
         ctx.globalCompositeOperation = "lighter";
@@ -1602,17 +1686,109 @@
       }
 
       if (!isCompact && fp.phase === "locked") {
+        var boost = playVis ? playVis.energy * 0.55 : 0;
         drawTopAzimuthTape(ctx, w);
-        drawBinauralBezelLadders(ctx, w, h, tSec, metrics.leftEar, metrics.rightEar);
+        drawBinauralBezelLadders(ctx, w, h, tSec, metrics.leftEar + boost, metrics.rightEar + boost);
       }
 
       ctx.restore();
     }
 
-    // -------------------------------------------------------------------------
-    // Floating 3D Kinetic Cymatic Sound Sculpture (Reacts Live to Granular,
-    // Filter Warmth, Harmonic Voicing, and Direct Touch Swipes!)
-    // -------------------------------------------------------------------------
+    function drawWelcomeThresholdSpores(ctx, w, h, tSec, bloom, hue) {
+      var col = hue || [100, 203, 176];
+      var rgb = col[0] + "," + col[1] + "," + col[2];
+      ctx.save();
+      ctx.globalCompositeOperation = "lighter";
+      for (var i = 0; i < 28; i++) {
+        var side = i % 2 === 0 ? 0 : 1;
+        var seed = (i * 0.618034) % 1;
+        var bandX = side === 0
+          ? 16 + seed * Math.min(82, w * 0.22)
+          : w - 16 - seed * Math.min(82, w * 0.22);
+        var driftX = Math.sin(tSec * 1.4 + i * 1.7) * 14;
+        var rise = ((tSec * (26 + (i % 5) * 9) + i * 37) % (h * 0.82));
+        var py = h * 0.88 - rise;
+        var alpha = bloom * (0.28 + 0.52 * Math.sin((rise / (h * 0.82)) * Math.PI));
+        var rad = 1.6 + (i % 3) * 1.1;
+
+        var g = ctx.createRadialGradient(bandX + driftX, py, 0.5, bandX + driftX, py, rad * 4.2);
+        g.addColorStop(0, "rgba(255, 246, 218, " + alpha.toFixed(3) + ")");
+        g.addColorStop(0.45, "rgba(" + rgb + ", " + (alpha * 0.6).toFixed(3) + ")");
+        g.addColorStop(1, "rgba(" + rgb + ", 0)");
+        ctx.fillStyle = g;
+        ctx.beginPath();
+        ctx.arc(bandX + driftX, py, rad * 4.2, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.restore();
+    }
+
+    function drawHorizonGhostLoops(ctx, w, h, horizonY, focal, tSec, ghostLoops, bottomClearPx) {
+      ctx.save();
+      ctx.globalCompositeOperation = "lighter";
+      for (var i = 0; i < ghostLoops.length; i++) {
+        var glp = ghostLoops[i];
+        var rel = wrapAngle(glp.bearing - fp.heading);
+        var zCam = Math.max(2.0, glp.distM) * Math.cos(rel);
+        if (zCam <= 0.8 || Math.abs(rel) > 1.25) continue;
+        var sx = w * 0.5 + ((Math.max(2.0, glp.distM) * Math.sin(rel)) / zCam) * focal;
+        var cy = clamp(horizonY + (0.45 / Math.max(2.0, zCam)) * focal, horizonY - 24, h - bottomClearPx - 48);
+        var orbScale = clamp(18 / Math.pow(Math.max(2.5, glp.distM), 0.55), 4, 18);
+        var pulse = glp.pulse || 0;
+
+        for (var n = 0; n < 5; n++) {
+          var ang = tSec * 1.6 + (n / 5) * Math.PI * 2 + i;
+          var ox = sx + Math.cos(ang) * orbScale * (1.2 + pulse * 0.5);
+          var oy = cy + Math.sin(ang * 1.3) * orbScale * 0.65;
+          var fg = ctx.createRadialGradient(ox, oy, 0.5, ox, oy, 7 + pulse * 6);
+          fg.addColorStop(0, "rgba(255, 246, 214, " + (0.65 + pulse * 0.3).toFixed(3) + ")");
+          fg.addColorStop(0.5, "rgba(100, 203, 176, 0.38)");
+          fg.addColorStop(1, "rgba(100, 203, 176, 0)");
+          ctx.fillStyle = fg;
+          ctx.beginPath();
+          ctx.arc(ox, oy, 7 + pulse * 6, 0, Math.PI * 2);
+          ctx.fill();
+        }
+
+        ctx.font = "400 8.5px 'DM Mono', monospace";
+        ctx.textAlign = "center";
+        ctx.fillStyle = "rgba(155, 240, 217, 0.78)";
+        ctx.fillText((glp.author || "ECHO") + " LOOP", clamp(sx, 48, w - 48), cy - orbScale - 10);
+      }
+      ctx.restore();
+    }
+
+    function drawLivePlayHorizonWaves(ctx, w, h, horizonY, ripples, tSec) {
+      ctx.save();
+      ctx.globalCompositeOperation = "lighter";
+      var baseY = clamp(horizonY + (h - horizonY) * 0.34, horizonY + 42, h * 0.62);
+      for (var i = 0; i < ripples.length; i++) {
+        var rp = ripples[i];
+        var age = clamp(rp.age, 0, 1);
+        var alpha = (1 - age) * (0.48 + rp.bright * 0.34);
+        if (alpha <= 0.01) continue;
+        var rx = lerp(26, w * 0.46, easeOutQuart(age));
+        var ry = rx * 0.26;
+        var lobes = 5 + rp.degree;
+        ctx.beginPath();
+        for (var s = 0; s <= 72; s++) {
+          var a = (s / 72) * Math.PI * 2;
+          var wob = 1 + Math.sin(a * lobes + tSec * 5.2) * 0.045 * (0.4 + rp.bright);
+          var px = w * 0.5 + Math.cos(a) * rx * wob;
+          var py = baseY + Math.sin(a) * ry * wob;
+          if (s === 0) ctx.moveTo(px, py);
+          else ctx.lineTo(px, py);
+        }
+        ctx.closePath();
+        ctx.strokeStyle = rp.degree % 2 === 0
+          ? "rgba(100, 203, 176, " + alpha.toFixed(3) + ")"
+          : "rgba(235, 182, 91, " + alpha.toFixed(3) + ")";
+        ctx.lineWidth = 1.5 - age * 0.7;
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
+
     function drawEncounterSculpture(ctx, cx, cy, r, tSec, drop) {
       var p = ensureDropParams(drop);
       var col = drop.hue || [235, 182, 91];
@@ -1625,7 +1801,6 @@
       ctx.save();
       ctx.globalCompositeOperation = "lighter";
 
-      // Attune shockwave burst
       if (fp.attuneBurst > 0.01) {
         var bR = r * (1.0 + (1.0 - fp.attuneBurst) * 1.8);
         ctx.strokeStyle = "rgba(248, 228, 184, " + (fp.attuneBurst * 0.85).toFixed(3) + ")";
@@ -1635,7 +1810,6 @@
         ctx.stroke();
       }
 
-      // 1. Radiant core nebula
       var aura = ctx.createRadialGradient(cx, hoverY, 4, cx, hoverY, r * (1.35 + granNorm * 0.45));
       aura.addColorStop(0, "rgba(255, 248, 228, " + (0.42 + warmNorm * 0.25).toFixed(3) + ")");
       aura.addColorStop(0.42, "rgba(" + rgb + ", " + (0.28 + warmNorm * 0.18).toFixed(3) + ")");
@@ -1645,7 +1819,6 @@
       ctx.arc(cx, hoverY, r * (1.35 + granNorm * 0.45), 0, Math.PI * 2);
       ctx.fill();
 
-      // 2. Orbiting Microcosm Granular Cloud Particles (density & orbit speed scale with Granular%)
       var grainCount = Math.round(10 + granNorm * 38);
       for (var g = 0; g < grainCount; g++) {
         var gAng = (g / grainCount) * Math.PI * 2 + tSec * (0.4 + granNorm * 1.3) * (g % 2 === 0 ? 1 : -0.7);
@@ -1662,7 +1835,6 @@
         ctx.fill();
       }
 
-      // 3. Multi-petal 3D Chladni Harmonic Standing-Wave Rings (harmonics scale with Pitch Voicing!)
       var lobes = 3 + Math.round(p.pitchIdx);
       for (var layer = 0; layer < 3; layer++) {
         var ringR = r * (0.52 + layer * 0.22);
@@ -1686,9 +1858,7 @@
         ctx.stroke();
       }
 
-      // 4. Archetype-Specific Inner Sacred Artifact Core
       if (drop.kind === "easter-egg" || drop.stem === "stone") {
-        // Levitating Inscribed Sandstone Monolith
         var mw = r * 0.44;
         var mh = r * 0.72;
         ctx.strokeStyle = "rgba(248, 224, 175, 0.92)";
@@ -1703,13 +1873,10 @@
         ctx.closePath();
         ctx.fill();
         ctx.stroke();
-
-        // Inner glowing prophetic rune rings
         ctx.beginPath();
         ctx.arc(cx, hoverY, mw * 0.46, 0, Math.PI * 2);
         ctx.stroke();
       } else if (drop.stem === "violin") {
-        // Suspended Bowed-String Resonator with Vibrating Harmonic Strings
         var dh = r * 0.78;
         var dw = r * 0.46;
         ctx.strokeStyle = "rgba(248, 224, 172, 0.9)";
@@ -1733,7 +1900,6 @@
           ctx.stroke();
         }
       } else if (drop.kind === "show") {
-        // Secret-Show Transmission Prism
         for (var pRing = 0; pRing < 3; pRing++) {
           var pr = r * (0.25 + pRing * 0.22);
           ctx.save();
@@ -1745,7 +1911,6 @@
           ctx.restore();
         }
       } else {
-        // Botanical / Ferrofluid Vessel Core with Vertical Harmonic Filaments
         for (var f = -3; f <= 3; f++) {
           var fx = cx + f * (r * 0.11);
           var fH = Math.sqrt(Math.max(0, 1 - Math.pow(f / 3.6, 2))) * r * 0.56;
@@ -1761,19 +1926,21 @@
 
       ctx.restore();
 
-      // Subtle etched caption below sculpture
-      if (r > 54) {
+      if (r > 52) {
         ctx.save();
         ctx.font = "500 9.5px 'DM Mono', monospace";
         ctx.textAlign = "center";
         ctx.fillStyle = "rgba(248, 228, 184, 0.78)";
-        var attTag = drop.attuned ? " · ATTUNED" : " · SWIPE RELIC TO BEND SOUND";
-        ctx.fillText((PITCH_VOICINGS[p.pitchIdx].label + " · GRAIN " + Math.round(p.granular) + "%" + attTag).toUpperCase(), cx, hoverY + r * 1.18);
+        ctx.fillText(
+          (PITCH_VOICINGS[p.pitchIdx].label + " · GRAIN " + Math.round(p.granular) + "% · SWIPE WAVE TO MODULATE").toUpperCase(),
+          cx,
+          hoverY + r * 1.16
+        );
         ctx.restore();
       }
     }
 
-    function drawBeaconReticleAndCallout(ctx, w, h, sx, groundY, topY, tSec, d, isGuide) {
+    function drawBeaconReticleAndCallout(ctx, w, h, sx, groundY, topY, tSec, d, isGuide, bottomClearPx) {
       var col = d.hue;
       var rgb = col[0] + ", " + col[1] + ", " + col[2];
       var heartY = lerp(groundY, topY, 0.42);
@@ -1783,7 +1950,7 @@
       ctx.save();
       if (isGuide) {
         var alignLock = clamp(1 - Math.abs(d.relAngle) / 0.38, 0, 1);
-        var retR = lerp(32, 20, alignLock) + Math.sin(tSec * 2.6) * 1.5;
+        var retR = lerp(30, 19, alignLock) + Math.sin(tSec * 2.6) * 1.5;
         ctx.strokeStyle = "rgba(235, 182, 91, " + (0.35 + 0.45 * alignLock).toFixed(3) + ")";
         ctx.lineWidth = 1.15;
         for (var seg = 0; seg < 2; seg++) {
@@ -1808,7 +1975,9 @@
       var edgeFade = isGuide ? clamp((edgeClear - 12) / 36, 0.25, 1.0) : clamp((edgeClear - 28) / 56, 0.0, 1.0);
       if (edgeFade > 0.02) {
         var whisperActive = poemWhisper && poemWhisper.classList.contains("is-visible");
-        var labelY = clamp(topY - 12, whisperActive ? 168 : 114, h - 252);
+        var minY = whisperActive ? 168 : 108;
+        var maxY = Math.max(minY + 12, h - bottomClearPx - 110);
+        var labelY = clamp(topY - 12, minY, maxY);
         ctx.font = (isGuide ? "500 10px" : "400 9.5px") + " 'DM Mono', monospace";
         ctx.textAlign = "center";
         ctx.fillStyle = isGuide
@@ -1822,17 +1991,17 @@
       ctx.restore();
     }
 
-    function drawOffAxisDiviningArc(ctx, w, h, horizonY, tSec, guide) {
+    function drawOffAxisDiviningArc(ctx, w, h, horizonY, guide) {
       var isLeft = guide.relAngle < 0;
       var strength = clamp((Math.abs(guide.relAngle) - 0.44) / 1.1, 0, 1);
       var col = guide.hue;
       var rgb = col[0] + ", " + col[1] + ", " + col[2];
-      var yMid = clamp(horizonY + 8, h * 0.34, h * 0.50);
+      var yMid = clamp(horizonY + 8, h * 0.30, h * 0.46);
       var dir = isLeft ? -1 : 1;
 
       ctx.save();
       var startX = w * 0.5 + dir * 24;
-      var endX = isLeft ? 48 : w - 48;
+      var endX = isLeft ? 46 : w - 46;
       var grad = ctx.createLinearGradient(startX, yMid, endX, yMid);
       grad.addColorStop(0, "rgba(235, 182, 91, 0)");
       grad.addColorStop(1, "rgba(" + rgb + ", " + (0.78 * strength).toFixed(3) + ")");
@@ -1850,7 +2019,7 @@
       ctx.fillStyle = "rgba(248, 228, 184, " + (0.85 * strength).toFixed(3) + ")";
       ctx.fillText(
         isLeft ? "\u2039 TURN LEFT · " + guide.ref.label.toUpperCase() : guide.ref.label.toUpperCase() + " · TURN RIGHT \u203A",
-        isLeft ? 52 : w - 52,
+        isLeft ? 50 : w - 50,
         yMid - 12
       );
       ctx.restore();
@@ -1956,8 +2125,8 @@
     }
 
     function drawTopAzimuthTape(ctx, w) {
-      var y0 = 47;
-      var spanW = Math.min(230, w * 0.48);
+      var y0 = 72;
+      var spanW = Math.min(220, w * 0.46);
       ctx.save();
       ctx.beginPath();
       ctx.rect((w - spanW) * 0.5, y0 - 4, spanW, 14);
@@ -1968,10 +2137,10 @@
         var diff = wrapAngle((d * Math.PI) / 180 - fp.heading);
         var tx = w * 0.5 + diff * pxPerRad;
         var major = ((d % 30) + 30) % 30 === 0;
-        ctx.strokeStyle = major ? "rgba(235, 182, 91, 0.55)" : "rgba(239, 234, 224, 0.2)";
+        ctx.strokeStyle = major ? "rgba(235, 182, 91, 0.52)" : "rgba(239, 234, 224, 0.2)";
         ctx.beginPath();
         ctx.moveTo(tx, y0);
-        ctx.lineTo(tx, y0 + (major ? 6 : 3.5));
+        ctx.lineTo(tx, y0 + (major ? 5.5 : 3.2));
         ctx.stroke();
       }
       ctx.restore();
@@ -1979,8 +2148,8 @@
 
     function drawBinauralBezelLadders(ctx, w, h, tSec, leftEar, rightEar) {
       var rungs = 11;
-      var spanH = clamp(h * 0.24, 100, 180);
-      var yTop = h * 0.46 - spanH * 0.5;
+      var spanH = clamp(h * 0.22, 92, 168);
+      var yTop = h * 0.43 - spanH * 0.5;
       ctx.save();
       for (var side = 0; side < 2; side++) {
         var isLeft = side === 0;
@@ -1991,7 +2160,7 @@
           var norm = 1 - Math.abs((k / (rungs - 1)) * 2 - 1);
           var y = yTop + (k / (rungs - 1)) * spanH;
           var wave = 0.65 + 0.35 * Math.sin(tSec * 4.1 + k * 0.7 + side * 1.9);
-          var len = 3 + norm * 6 * energy * wave;
+          var len = 3 + norm * 6.5 * energy * wave;
           ctx.strokeStyle = "rgba(235, 182, 91, " + (0.16 + 0.48 * norm * energy).toFixed(3) + ")";
           ctx.lineWidth = 1.1;
           ctx.beginPath();
@@ -2005,9 +2174,30 @@
 
     return {
       isActive: function () { return fp.active; },
-      enterFromTrailhead: enterFromTrailhead,
-      enterObjectEncounter: enterObjectEncounter,
-      exitToSky: exitToSky,
+      isLocked: function () { return fp.phase === "locked"; },
+      getLens: function () { return fp.lens; },
+      setLens: setLens,
+      getHeading: function () { return fp.heading; },
+      setHeading: function (rad) {
+        if (fp.motionActive && fp.lastRawSensorRad !== null) {
+          fp.manualHeadingOffset = wrapAngle(rad - fp.lastRawSensorRad);
+        }
+        fp.heading = wrapAngle(rad);
+      },
+      getTiltNorm: function () { return fp.tiltNorm; },
+      getOpticalMode: function () { return fp.mode; },
+      isMotionActive: function () { return fp.motionActive; },
+      enableNativeMotionFromGesture: enableNativeMotionFromGesture,
+      enterInstrument: enterInstrument,
+      pointTowardDrop: function (drop, withWhisper) {
+        pointTowardDrop(drop);
+        if (withWhisper !== false && drop) showDropWhisper(drop, 4.0);
+      },
+      openModulator: openModulator,
+      closeModulator: closeModulator,
+      isModulatorOpen: function () { return fp.subMode === "encounter"; },
+      notifyStride: function (meters) { fp.walkCycle += Math.abs(meters) * 2.15; },
+      resetToThreshold: resetToThreshold,
       update: update
     };
   };

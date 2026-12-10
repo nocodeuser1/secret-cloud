@@ -143,10 +143,16 @@
   function createEarthCompositor() {
     var canvas = document.createElement("canvas");
     var ctx = canvas.getContext("2d", { alpha: false });
+    var sqCanvas = document.createElement("canvas");
+    sqCanvas.width = 512;
+    sqCanvas.height = 512;
+    var sqCtx = sqCanvas.getContext("2d", { alpha: false });
     var cache = new Map();
     var maxEntries = 160;
     var width = 640;
     var height = 480;
+    var tileGen = 1;
+    var sqState = { lat: -999, lon: -999, zoom: -1, gen: -1, seq: 0 };
 
     function resize(vw, vh) {
       // Cap internal satellite raster to ~1280px max edge for sub-millisecond GPU upload
@@ -181,6 +187,7 @@
       img.onload = function () {
         entry.loaded = true;
         entry.loadedAt = performance.now();
+        tileGen++;
       };
       img.onerror = function () {
         entry.failed = true;
@@ -202,7 +209,7 @@
       return entry;
     }
 
-    function drawParentFallback(z, tx, ty, dx, dy, dw, dh) {
+    function drawParentFallbackOn(targetCtx, z, tx, ty, dx, dy, dw, dh) {
       for (var step = 1; step <= 4; step++) {
         var pz = z - step;
         if (pz < 11) break;
@@ -216,10 +223,9 @@
           var subSize = TILE_SIZE / div;
           var sx = (tx - ptx * div) * subSize;
           var sy = (ty - pty * div) * subSize;
-          ctx.drawImage(pEntry.img, sx, sy, subSize, subSize, dx, dy, dw + 0.6, dh + 0.6);
+          targetCtx.drawImage(pEntry.img, sx, sy, subSize, subSize, dx, dy, dw + 0.6, dh + 0.6);
           return true;
         } else if (step === 2) {
-          // Kick off a coarse overview tile so fast flights always have imagery
           getTile(pz, ptx, pty);
         }
       }
@@ -227,7 +233,6 @@
     }
 
     function render(lat, lon, zoom, now) {
-      // Procedural organic earth base so unloaded regions still read as living terrain
       var grd = ctx.createLinearGradient(0, 0, width, height);
       grd.addColorStop(0, "#1d2b24");
       grd.addColorStop(0.5, "#263529");
@@ -268,7 +273,7 @@
           if (tile.loaded) {
             var age = now - tile.loadedAt;
             if (age < 420) {
-              drawParentFallback(tileZ, tx, ty, dx, dy, drawW, drawH);
+              drawParentFallbackOn(ctx, tileZ, tx, ty, dx, dy, drawW, drawH);
               ctx.save();
               ctx.globalAlpha = clamp(age / 420, 0, 1);
               ctx.drawImage(tile.img, dx, dy, drawW + 0.6, drawH + 0.6);
@@ -277,14 +282,64 @@
               ctx.drawImage(tile.img, dx, dy, drawW + 0.6, drawH + 0.6);
             }
           } else {
-            drawParentFallback(tileZ, tx, ty, dx, dy, drawW, drawH);
+            drawParentFallbackOn(ctx, tileZ, tx, ty, dx, dy, drawW, drawH);
           }
         }
       }
       return canvas;
     }
 
-    return { canvas: canvas, resize: resize, render: render };
+    // Fast 512x512 360-symmetric Earth patch for First-Person 3D terrain & Astrolabe dish
+    function renderSquare(lat, lon, zoom) {
+      var S = 512;
+      if (
+        Math.abs(lat - sqState.lat) < 0.0000032 &&
+        Math.abs(lon - sqState.lon) < 0.0000032 &&
+        Math.abs(zoom - sqState.zoom) < 0.01 &&
+        tileGen === sqState.gen
+      ) {
+        return { canvas: sqCanvas, sizePx: S, seq: sqState.seq };
+      }
+
+      sqState.lat = lat;
+      sqState.lon = lon;
+      sqState.zoom = zoom;
+      sqState.gen = tileGen;
+      sqState.seq++;
+
+      sqCtx.fillStyle = "#1d2b24";
+      sqCtx.fillRect(0, 0, S, S);
+
+      var tileZ = clamp(Math.floor(zoom + 0.32), 13, 19);
+      var effScale = Math.pow(2, zoom - tileZ);
+      var centerWorld = latLonToWorld(lat, lon, tileZ);
+      var halfTiles = (S * 0.5) / (TILE_SIZE * effScale) + 1;
+      var centerTx = centerWorld.x / TILE_SIZE;
+      var centerTy = centerWorld.y / TILE_SIZE;
+      var minTx = Math.floor(centerTx - halfTiles);
+      var maxTx = Math.ceil(centerTx + halfTiles);
+      var minTy = Math.floor(centerTy - halfTiles);
+      var maxTy = Math.ceil(centerTy + halfTiles);
+      var drawS = TILE_SIZE * effScale;
+
+      sqCtx.imageSmoothingEnabled = true;
+      for (var ty = minTy; ty <= maxTy; ty++) {
+        for (var tx = minTx; tx <= maxTx; tx++) {
+          var dx = S * 0.5 + (tx * TILE_SIZE - centerWorld.x) * effScale;
+          var dy = S * 0.5 + (ty * TILE_SIZE - centerWorld.y) * effScale;
+          var tile = getTile(tileZ, tx, ty);
+          if (!tile) continue;
+          if (tile.loaded) {
+            sqCtx.drawImage(tile.img, dx, dy, drawS + 0.6, drawS + 0.6);
+          } else {
+            drawParentFallbackOn(sqCtx, tileZ, tx, ty, dx, dy, drawS, drawS);
+          }
+        }
+      }
+      return { canvas: sqCanvas, sizePx: S, seq: sqState.seq };
+    }
+
+    return { canvas: canvas, resize: resize, render: render, renderSquare: renderSquare };
   }
 
   // ---------------------------------------------------------------------------
@@ -979,6 +1034,7 @@
   // DOM Elements
   var thresholdEl = document.getElementById("threshold");
   var enterBtn = document.getElementById("enter-field-btn");
+  var enterSkyBtn = document.getElementById("enter-sky-btn");
   var coordReadout = document.getElementById("coord-readout");
   var zoomReadout = document.getElementById("zoom-readout");
   var placeEyebrow = document.getElementById("place-eyebrow");
@@ -1014,12 +1070,23 @@
           cam.lat = lat;
           cam.lon = lon;
         },
+        getEarthSurface: function () {
+          var fpZoom = 17.85;
+          var sq = earth.renderSquare(cam.lat, cam.lon, fpZoom);
+          var spanM = Math.max(80, sq.sizePx * metersPerPixel(cam.lat, fpZoom));
+          return {
+            canvas: sq.canvas,
+            seq: sq.seq,
+            spanEastM: spanM,
+            spanNorthM: spanM
+          };
+        },
         updateAudio: function (audioList, stoneHush) {
           sound.updateSpatial(audioList, stoneHush);
         },
         onReturnToSky: function () {
-          cam.zoom = 18.6;
-          flyTo(cam.lat, cam.lon, 17.95, 1800);
+          cam.zoom = 18.55;
+          flyTo(cam.lat, cam.lon, 17.92, 1800);
         }
       })
     : null;
@@ -1028,8 +1095,9 @@
     if (!fpInstrument || fpInstrument.isActive()) return;
     pendingTrailheadStart = false;
     setDrifting(false);
-    flyTo(chapters[0].lat, chapters[0].lon, 18.72, 1020);
-    fpInstrument.enterFromTrailhead(chapters[1] || chapters[0]);
+    var th = chapters[0];
+    flyTo(th.lat, th.lon, 18.68, 1080);
+    fpInstrument.enterFromTrailhead(chapters[1] || chapters[0], chapters);
   }
 
   if (startWalkBtn) {
@@ -1037,7 +1105,7 @@
       sound.init();
       var th = chapters[0];
       var dist = distanceMeters(cam.lat, cam.lon, th.lat, th.lon);
-      if (dist <= 62) {
+      if (dist <= 65) {
         launchTrailheadFirstPerson();
       } else {
         setDrifting(false);
@@ -1045,7 +1113,7 @@
         updateNarrativeDom(th);
         state.chapterIdx = 0;
         updateChapterButtons();
-        flyTo(th.lat, th.lon, 18.1, 1350);
+        flyTo(th.lat, th.lon, 18.1, 1300);
       }
     });
   }
@@ -1068,16 +1136,31 @@
     driftBtn.setAttribute("aria-pressed", on ? "true" : "false");
   }
 
-  // Enter the field from threshold
+  // Primary Enter CTA: immediately dive to Trailhead, raise gloved wrist tool, and zoom phone into the tool
   enterBtn.addEventListener("click", function () {
     state.entered = true;
     document.body.classList.remove("is-threshold");
     thresholdEl.classList.add("is-entered");
     sound.init();
     addRipple(state.vw * 0.5, state.vh * 0.5, 280);
-    setDrifting(true);
-    selectChapter(0, true, 3600);
+    cam.lat = chapters[0].lat;
+    cam.lon = chapters[0].lon;
+    updateNarrativeDom(chapters[0]);
+    launchTrailheadFirstPerson();
   });
+
+  // Secondary whisper link: enter high aerial Living Earth map first
+  if (enterSkyBtn) {
+    enterSkyBtn.addEventListener("click", function () {
+      state.entered = true;
+      document.body.classList.remove("is-threshold");
+      thresholdEl.classList.add("is-entered");
+      sound.init();
+      addRipple(state.vw * 0.5, state.vh * 0.5, 280);
+      setDrifting(true);
+      selectChapter(0, true, 3400);
+    });
+  }
 
   wayButtons.forEach(function (btn, idx) {
     btn.addEventListener("click", function () {
@@ -1424,13 +1507,13 @@
       startWalkBtn.classList.toggle("is-ready", inZone);
       if (inZone) {
         startWalkStatus.textContent = "In Trailhead Zone (" + thFt + " ft)";
-        startWalkCta.textContent = "Start Walk";
+        startWalkCta.textContent = "Raise Wrist Instrument";
         if (pendingTrailheadStart && thDistM <= 24) {
           launchTrailheadFirstPerson();
         }
       } else {
         startWalkStatus.textContent = "Trailhead " + thFt + " ft";
-        startWalkCta.textContent = "Approach & Start";
+        startWalkCta.textContent = "Approach & Raise";
       }
     }
 

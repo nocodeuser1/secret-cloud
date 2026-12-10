@@ -574,6 +574,7 @@
     var closeEncounterBtn = document.getElementById("close-encounter-btn");
     var encPaneSculpt = document.getElementById("enc-pane-sculpt");
     var encPaneStones = document.getElementById("enc-pane-stones");
+    var encGestureHint = document.getElementById("enc-gesture-hint");
     var sliderGranular = document.getElementById("param-granular");
     var sliderWarmth = document.getElementById("param-warmth");
     var sliderPitch = document.getElementById("param-pitch");
@@ -737,11 +738,19 @@
       }
     }
 
+    function syncEncounterGestureHint() {
+      if (!encGestureHint) return;
+      encGestureHint.textContent = fp.lens === "ground"
+        ? "Dial this ring's grain, warmth, voicing, and radius in real time:"
+        : "Swipe the floating wave above or dial this stem's sound in the field:";
+    }
+
     function syncEncounterUi(drop) {
       if (!drop) return;
       var p = ensureDropParams(drop);
       encKindTag.textContent = kindLabelFor(drop);
       encObjectName.textContent = drop.title || drop.label;
+      syncEncounterGestureHint();
 
       sliderGranular.value = String(Math.round(p.granular));
       valGranular.textContent = Math.round(p.granular) + "%";
@@ -1105,6 +1114,7 @@
       fp.lens = lensName === "ground" ? "ground" : "horizon";
       var isGround = fp.lens === "ground";
       document.body.classList.toggle("lens-ground", isGround);
+      syncEncounterGestureHint();
       if (isGround && fp.camActive) {
         stopCamera();
       }
@@ -1234,6 +1244,8 @@
             } else {
               showDropWhisper(picked, 4.4);
             }
+          } else if (fp.subMode === "encounter") {
+            closeModulator();
           }
         }
       }
@@ -1522,9 +1534,16 @@
           gain = Math.pow(10, db / 20) * edgeFade;
         }
 
-        if (gain > 0.35) d.heard = true;
+        if (gain >= 0.68 && !(fp.subMode === "encounter" && fp.encounterDrop === d)) {
+          if (!d.heard) {
+            d.heard = true;
+            if (bridge.onAwakenDrop) bridge.onAwakenDrop(d);
+          }
+        }
         if (d.stem === "stone" && gain > stoneHush) stoneHush = gain;
-        if (d.kind === "stem" && gain > 0.36) stemOverlap += gain;
+        if (d.kind === "stem" && gain > 0.36 && !(fp.subMode === "encounter" && fp.encounterDrop === d)) {
+          stemOverlap += gain;
+        }
 
         var pan = fp.subMode === "encounter" && fp.encounterDrop === d
           ? 0
@@ -1625,7 +1644,8 @@
       var focal = (w * 0.5) / 0.6745;
       var isCompact = w < 300 || h < 250;
       var playDeckOpen = Boolean(playVis && playVis.deckOpen);
-      var bottomClearPx = playDeckOpen ? 316 : 132;
+      var welcomeOpen = Boolean(playVis && playVis.welcomeVisible);
+      var bottomClearPx = playDeckOpen ? 404 : 154;
       lastProjectedDrops = [];
 
       // Rising bioluminescent firefly spores when entering a sound area!
@@ -1644,8 +1664,8 @@
       }
 
       if (fp.subMode === "encounter" && fp.encounterDrop) {
-        var scR = isCompact ? Math.min(w, h) * 0.26 : clamp(Math.min(w, h * 0.48) * 0.26, 62, 118);
-        var scY = isCompact ? h * 0.50 : clamp(h * 0.29, 122, h - 355);
+        var scR = isCompact ? Math.min(w, h) * 0.26 : clamp(Math.min(w, h * 0.46) * 0.25, 58, 114);
+        var scY = isCompact ? h * 0.50 : clamp(h * 0.28, 118, h - 362);
         drawEncounterSculpture(ctx, w * 0.5, scY, scR, tSec, fp.encounterDrop);
       } else {
         var drops = metrics.projected;
@@ -1661,25 +1681,28 @@
           if (sx >= -80 && sx <= w + 80) {
             lastProjectedDrops.push({ ref: d.ref, inFront: true, sx: sx, groundY: groundY, topY: topY });
             if (!isCompact && fp.phase === "locked") {
-              drawBeaconReticleAndCallout(ctx, w, h, sx, groundY, topY, tSec, d, guide && guide.ref === d.ref, bottomClearPx);
+              drawBeaconReticleAndCallout(ctx, w, h, sx, groundY, topY, tSec, d, guide && guide.ref === d.ref, bottomClearPx, !welcomeOpen);
             }
           }
         }
 
-        if (!isCompact && guide && Math.abs(guide.relAngle) > 0.44 && guide.distM > (guide.ref.innerM || 14)) {
+        if (!isCompact && !welcomeOpen && !playDeckOpen && guide && Math.abs(guide.relAngle) > 0.44 && guide.distM > (guide.ref.innerM || 14)) {
           drawOffAxisDiviningArc(ctx, w, h, horizonY, guide);
         }
 
-        var isDevice = fp.arMixCurrent < 0.5;
-        var astrolabeR = isCompact
-          ? clamp(Math.min(w, h) * 0.25, 28, 46)
-          : playDeckOpen
-            ? clamp(Math.min(w, h) * 0.11, 42, 58)
-            : lerp(clamp(Math.min(w, h) * 0.20, 70, 104), clamp(Math.min(w, h) * 0.145, 54, 76), fp.arMixCurrent);
-        var astrolabeY = isCompact
-          ? h * 0.64
-          : clamp(h - bottomClearPx - astrolabeR - 8, horizonY + astrolabeR * 0.55, h - astrolabeR - bottomClearPx);
-        drawCymaticAstrolabe(ctx, w * 0.5, astrolabeY, astrolabeR, tSec, drops, guide, earthSurface, isDevice, isCompact);
+        // Keep the open sky clear when Play deck is raised on mobile screens
+        if (!playDeckOpen || h >= 790) {
+          var isDevice = fp.arMixCurrent < 0.5;
+          var astrolabeR = isCompact
+            ? clamp(Math.min(w, h) * 0.25, 28, 46)
+            : playDeckOpen
+              ? clamp(Math.min(w, h) * 0.095, 38, 52)
+              : lerp(clamp(Math.min(w, h) * 0.19, 64, 98), clamp(Math.min(w, h) * 0.138, 50, 72), fp.arMixCurrent);
+          var astrolabeY = isCompact
+            ? h * 0.64
+            : clamp(h - bottomClearPx - astrolabeR - 8, horizonY + astrolabeR * 0.45, h - astrolabeR - bottomClearPx);
+          drawCymaticAstrolabe(ctx, w * 0.5, astrolabeY, astrolabeR, tSec, drops, guide, earthSurface, isDevice, isCompact);
+        }
       }
 
       if (fp.sculptSparks.length) {
@@ -1950,7 +1973,7 @@
       }
     }
 
-    function drawBeaconReticleAndCallout(ctx, w, h, sx, groundY, topY, tSec, d, isGuide, bottomClearPx) {
+    function drawBeaconReticleAndCallout(ctx, w, h, sx, groundY, topY, tSec, d, isGuide, bottomClearPx, showLabel) {
       var col = d.hue;
       var rgb = col[0] + ", " + col[1] + ", " + col[2];
       var heartY = lerp(groundY, topY, 0.42);
@@ -1983,7 +2006,7 @@
 
       var edgeClear = Math.min(sx, w - sx);
       var edgeFade = isGuide ? clamp((edgeClear - 12) / 36, 0.25, 1.0) : clamp((edgeClear - 28) / 56, 0.0, 1.0);
-      if (edgeFade > 0.02) {
+      if (showLabel !== false && edgeFade > 0.02) {
         var whisperActive = poemWhisper && poemWhisper.classList.contains("is-visible");
         var minY = whisperActive ? 168 : 108;
         var maxY = Math.max(minY + 12, h - bottomClearPx - 110);

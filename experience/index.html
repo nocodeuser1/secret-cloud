@@ -2,17 +2,23 @@
 <html lang="en">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="robots" content="noindex, nofollow">
   <title>The Secret Cloud · Musician's Real-World Field Instrument</title>
-  <meta name="description" content="Explore real-world spatial soundscapes with native mobile GPS and motion orientation, chime in live on an ethereal granular pad, modulate stems where you stand, and plant drops.">
+  <meta name="description" content="Explore real-world spatial soundscapes with native mobile GPS and motion orientation, chime in live on an ethereal granular pad, shape stems where you stand, and plant drops.">
   <meta name="theme-color" content="#070b0e">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="Secret Cloud">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="apple-touch-icon" href="assets/icon-192.png">
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23ebb65b' stroke-width='1.8'%3E%3Ccircle cx='12' cy='12' r='9'/%3E%3Ccircle cx='12' cy='12' r='5'/%3E%3Ccircle cx='12' cy='12' r='1.8' fill='%23ebb65b'/%3E%3C/svg%3E">
   <link rel="preload" as="image" href="assets/wrist-artifact.webp" type="image/webp">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&family=Fraunces:ital,opsz,wght,SOFT,WONK@0,9..144,300..700,0..100,0..1;1,9..144,300..700,0..100,0..1&family=Newsreader:ital,opsz,wght@0,6..72,400..500;1,6..72,400..500&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="experience.css">
+  <link rel="stylesheet" href="experience.css?v=2026101b">
 </head>
 <body class="is-threshold">
 
@@ -35,9 +41,9 @@
         <span class="arrival-beacon-core"></span>
       </span>
       <span class="arrival-copy">
-        <span id="arrival-eyebrow" class="arrival-eyebrow">THE SECRET CLOUD · SOUNDSCAPE NEARBY</span>
-        <span id="arrival-title" class="arrival-title">Guthrie · Mineral Wells Park</span>
-        <span id="arrival-sub" class="arrival-sub">Tap here to enter the soundscape &amp; listen as you walk</span>
+        <span id="arrival-eyebrow" class="arrival-eyebrow">SOUNDSCAPE NEARBY · LIVE FIELD</span>
+        <span id="arrival-title" class="arrival-title">Guthrie · Mineral Wells</span>
+        <span id="arrival-sub" class="arrival-sub">Tap to tune in &amp; walk the trees</span>
       </span>
       <span class="arrival-cta-chip">Enter &#8594;</span>
     </button>
@@ -103,8 +109,8 @@
         </button>
 
         <div class="pass-footer-links">
-          <button type="button" id="boot-guide-btn" class="pass-link-btn pass-link-accent">&#10022; How It Works · Field Guide</button>
-          <button type="button" id="boot-scan-qr-btn" class="pass-link-btn">&#9635; Show QR Card</button>
+          <button type="button" id="boot-guide-btn" class="pass-link-btn pass-link-accent">&#10022; Field Guide</button>
+          <button type="button" id="boot-scan-qr-btn" class="pass-link-btn">&#9635; QR Card</button>
           <a class="pass-link-btn" href="../">&#8592; Plan Zine</a>
         </div>
       </div>
@@ -250,9 +256,17 @@
            ================================================================== -->
       <div id="live-play-deck" class="live-play-deck" hidden>
         <div class="play-deck-top">
-          <div class="play-key-tag">
-            <span class="play-live-dot" aria-hidden="true"></span>
-            <span id="play-scale-label">D MAJ9 · GRANULAR</span>
+          <div class="play-deck-bar">
+            <div class="play-key-tag">
+              <span class="play-live-dot" aria-hidden="true"></span>
+              <span id="play-scale-label">D MAJ9</span>
+            </div>
+
+            <div class="play-util-btns">
+              <button type="button" id="play-oct-btn" class="mini-synth-btn" title="Shift octave">Oct 0</button>
+              <button type="button" id="play-latch-btn" class="mini-synth-btn" aria-pressed="false" title="Hold & sustain drone while walking">Hold</button>
+              <button type="button" id="play-weave-btn" class="mini-synth-btn weave-btn" aria-pressed="false" title="Weave a 7.5-second granular phrase anchored to this GPS spot">&#9679; Weave</button>
+            </div>
           </div>
 
           <div class="play-voice-pills" role="group" aria-label="Live instrument timbre">
@@ -260,22 +274,16 @@
             <button type="button" class="voice-btn" data-voice="glass" aria-pressed="false">Bowed Glass</button>
             <button type="button" class="voice-btn" data-voice="spores" aria-pressed="false">Grain Pluck</button>
           </div>
-
-          <div class="play-util-btns">
-            <button type="button" id="play-oct-btn" class="mini-synth-btn" title="Shift octave">Oct 0</button>
-            <button type="button" id="play-latch-btn" class="mini-synth-btn" aria-pressed="false" title="Hold & sustain drone while walking">Hold</button>
-            <button type="button" id="play-weave-btn" class="mini-synth-btn weave-btn" aria-pressed="false" title="Weave a 6-second granular phrase anchored to this GPS spot">&#9679; Weave</button>
-          </div>
         </div>
 
         <div class="play-macros-row">
           <label class="macro-ctrl" for="play-grain-slider">
-            <span>Grain Cloud</span>
+            <span>Grain</span>
             <input id="play-grain-slider" class="art-slider" type="range" min="0" max="100" value="68">
             <span id="play-grain-val" class="macro-val">68%</span>
           </label>
           <label class="macro-ctrl" for="play-space-slider">
-            <span>Velvet Hall</span>
+            <span>Hall</span>
             <input id="play-space-slider" class="art-slider" type="range" min="0" max="100" value="76">
             <span id="play-space-val" class="macro-val">76%</span>
           </label>
@@ -311,7 +319,7 @@
         </div>
 
         <div id="enc-pane-sculpt" class="enc-pane">
-          <p class="enc-gesture-hint">Swipe the floating cymatic wave above or dial this drop's sound in the field:</p>
+          <p id="enc-gesture-hint" class="enc-gesture-hint">Swipe the floating wave above or dial this stem's sound in the field:</p>
           <div class="enc-sliders-grid">
             <div class="enc-param">
               <label for="param-granular"><span>Microcosm Grain</span><span id="val-granular">48%</span></label>
@@ -341,7 +349,7 @@
         <div id="enc-pane-stones" class="enc-pane" hidden>
           <div id="stones-log" class="stones-log" role="list"></div>
           <form id="leave-stone-form" class="stone-form">
-            <input id="stone-input" class="sheet-input" type="text" maxlength="110" placeholder="Leave a quiet stone or note in the ground here...">
+            <input id="stone-input" class="sheet-input" type="text" maxlength="110" placeholder="Leave a quiet stone note here...">
             <button type="submit" class="sheet-cta-btn">Leave Stone</button>
           </form>
         </div>
@@ -614,8 +622,8 @@
     </article>
   </div>
 
-  <script src="guide-content.js"></script>
-  <script src="instrument.js"></script>
-  <script src="experience.js"></script>
+  <script src="guide-content.js?v=2026101b"></script>
+  <script src="instrument.js?v=2026101b"></script>
+  <script src="experience.js?v=2026101b"></script>
 </body>
 </html>

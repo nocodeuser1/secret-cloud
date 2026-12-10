@@ -129,6 +129,7 @@
     return {
       id: "guthrie",
       name: "Guthrie · Mineral Wells",
+      shortName: "Mineral Wells",
       subtitle: "Monthly Park Drop · Oct Dusk",
       originLat: oLat,
       originLon: oLon,
@@ -254,16 +255,17 @@
     };
   }
 
-  function buildAroundCenterRegion(id, name, subtitle, cLat, cLon) {
-    var d0 = offsetLatLon(cLat, cLon, 13, 15);
-    var d1 = offsetLatLon(cLat, cLon, -19, 13);
-    var d2 = offsetLatLon(cLat, cLon, -5, 27);
-    var d3 = offsetLatLon(cLat, cLon, 22, -17);
-    var d4 = offsetLatLon(cLat, cLon, -25, -22);
+  function buildAroundCenterRegion(id, name, subtitle, cLat, cLon, shortName) {
+    var d0 = offsetLatLon(cLat, cLon, 18, 21);
+    var d1 = offsetLatLon(cLat, cLon, -23, 18);
+    var d2 = offsetLatLon(cLat, cLon, -5, 34);
+    var d3 = offsetLatLon(cLat, cLon, 24, -18);
+    var d4 = offsetLatLon(cLat, cLon, -26, -23);
 
     return {
       id: id,
       name: name,
+      shortName: shortName || name.split(" · ")[0],
       subtitle: subtitle,
       originLat: cLat,
       originLon: cLon,
@@ -947,6 +949,18 @@
       started = true;
     }
 
+    function resumeIfInterrupted() {
+      if (started && ctx && (ctx.state === "suspended" || ctx.state === "interrupted")) {
+        ctx.resume().catch(function () {});
+      }
+    }
+
+    document.addEventListener("visibilitychange", function () {
+      if (document.visibilityState === "visible") resumeIfInterrupted();
+    });
+    window.addEventListener("pageshow", resumeIfInterrupted);
+    window.addEventListener("pointerdown", resumeIfInterrupted, { passive: true });
+
     function syncPlayMacros() {
       if (!ctx || !playDryOut) return;
       var now = ctx.currentTime;
@@ -1606,8 +1620,8 @@
   function loadRegions() {
     var base = [
       buildGuthrieRegion(),
-      buildAroundCenterRegion("river", "Riverbend Fog Archive", "OKC River · Dusk Loops", 35.4588, -97.5295),
-      buildAroundCenterRegion("overlook", "Redbud Overlook · Trailhead", "Traveler Drop · Pine & Glass", 35.7342, -97.4812)
+      buildAroundCenterRegion("river", "Riverbend Fog Archive", "OKC River · Dusk Loops", 35.4588, -97.5295, "Riverbend"),
+      buildAroundCenterRegion("overlook", "Redbud Overlook · Trailhead", "Traveler Drop · Pine & Glass", 35.7342, -97.4812, "Redbud Trail")
     ];
     try {
       var raw = localStorage.getItem(STORAGE_KEY);
@@ -1617,6 +1631,9 @@
           parsed.regions.forEach(function (r) {
             if (!Array.isArray(r.ghostLoops)) {
               r.ghostLoops = [makeSeededGhostLoop(r.originLat, r.originLon, "Kellen")];
+            }
+            if (!r.shortName) {
+              r.shortName = r.id === "guthrie" ? "Mineral Wells" : r.id === "river" ? "Riverbend" : (r.name || "").split(" · ")[0];
             }
           });
           return {
@@ -1662,12 +1679,12 @@
   };
 
   var viewCam = {
-    distM: 72,
-    targetDistM: 72,
+    distM: 86,
+    targetDistM: 86,
     yaw: (224 * Math.PI) / 180,
     vYaw: 0,
-    cyRatio: 0.58,
-    targetCyRatio: 0.58
+    cyRatio: 0.49,
+    targetCyRatio: 0.49
   };
 
   var state = {
@@ -1909,12 +1926,17 @@
 
   // Platform-specific boot defaults
   loginHandleInput.value = state.walkerName;
-  if (bootSensorModeEl) {
-    bootSensorModeEl.textContent = isMobile ? "GPS + MOTION NATIVE" : "ARROWS / WASD + MOUSE";
+  function syncResponsiveModeHints() {
+    var mobileSized = isMobile || window.innerWidth <= 820;
+    if (bootSensorModeEl) {
+      bootSensorModeEl.textContent = mobileSized ? "GPS + MOTION NATIVE" : "ARROWS / WASD + MOUSE";
+    }
+    if (desktopKeyHint) {
+      desktopKeyHint.hidden = mobileSized;
+    }
   }
-  if (desktopKeyHint) {
-    desktopKeyHint.hidden = isMobile;
-  }
+  syncResponsiveModeHints();
+  window.addEventListener("resize", syncResponsiveModeHints, { passive: true });
   bootRegBtns.forEach(function (btn) {
     var rId = btn.getAttribute("data-region");
     btn.setAttribute("aria-pressed", rId === state.bootChoice ? "true" : "false");
@@ -1933,9 +1955,9 @@
     if (!arrivalBanner) return;
     if (fieldGuideModal && !fieldGuideModal.hidden) return;
     state.pendingArrivalRegion = opts.region || null;
-    if (arrivalEyebrow) arrivalEyebrow.textContent = opts.eyebrow || "THE SECRET CLOUD · SOUNDSCAPE NEARBY";
-    if (arrivalTitle) arrivalTitle.textContent = opts.title || "Guthrie · Mineral Wells Park";
-    if (arrivalSub) arrivalSub.textContent = opts.sub || "Tap here to enter the soundscape & listen as you walk";
+    if (arrivalEyebrow) arrivalEyebrow.textContent = opts.eyebrow || "SOUNDSCAPE NEARBY · LIVE FIELD";
+    if (arrivalTitle) arrivalTitle.textContent = opts.title || "Guthrie · Mineral Wells";
+    if (arrivalSub) arrivalSub.textContent = opts.sub || "Tap to tune in & walk the trees";
     arrivalBanner.hidden = false;
     window.requestAnimationFrame(function () {
       arrivalBanner.classList.add("is-shown");
@@ -1958,23 +1980,23 @@
     if (fieldGuideModal && !fieldGuideModal.hidden) return;
     if (state.bootChoice === "my-gps") {
       showParkArrivalNotification({
-        eyebrow: "THE SECRET CLOUD · SOUNDSCAPE NEARBY",
-        title: "Park Soundscape Where You Stand",
-        sub: "Tap here to enter the soundscape with live GPS & Motion"
+        eyebrow: "SOUNDSCAPE NEARBY · LIVE GPS",
+        title: "Soundscape Where You Stand",
+        sub: "Tap to enter with live GPS & Motion"
       });
     } else if (state.bootChoice === "river") {
       showParkArrivalNotification({
         region: findRegion("river"),
-        eyebrow: "THE SECRET CLOUD · SOUNDSCAPE DETECTED",
-        title: "Riverbend Fog Archive · Dusk Drops",
-        sub: "Tap here to enter this park's soundscape"
+        eyebrow: "SOUNDSCAPE NEARBY",
+        title: "Riverbend · Dusk Archive",
+        sub: "Tap to enter this park's soundscape"
       });
     } else {
       showParkArrivalNotification({
         region: findRegion("guthrie"),
-        eyebrow: "THE SECRET CLOUD · SOUNDSCAPE DETECTED",
-        title: "Guthrie · Mineral Wells Park",
-        sub: "Tap here to enter the soundscape & explore the trees"
+        eyebrow: "SOUNDSCAPE NEARBY",
+        title: "Guthrie · Mineral Wells",
+        sub: "Tap to tune in & explore the trees"
       });
     }
   }
@@ -2125,8 +2147,18 @@
     });
   }
 
+  if (welcomeCard) {
+    welcomeCard.addEventListener("click", function (e) {
+      if (welcomeActivityBtn && (e.target === welcomeActivityBtn || welcomeActivityBtn.contains(e.target))) {
+        return;
+      }
+      hideWelcomeCard();
+    });
+  }
+
   if (welcomeActivityBtn) {
-    welcomeActivityBtn.addEventListener("click", function () {
+    welcomeActivityBtn.addEventListener("click", function (e) {
+      e.stopPropagation();
       var kind = state.welcomeActionKind;
       var target = state.welcomeTargetDrop;
       hideWelcomeCard();
@@ -2338,6 +2370,7 @@
           return {
             deckOpen: state.playDeckOpen,
             energy: state.playEnergy,
+            welcomeVisible: state.welcomeVisible,
             welcomeBloom: state.welcomeBloom,
             welcomeHue: state.welcomeHue,
             ripples: state.liveRipples,
@@ -2347,6 +2380,14 @@
         updateAudio: function (audioList, stoneHush, fullMetrics) {
           sound.updateSpatial(audioList, stoneHush, state.atmoMode === "rain", state.atmoMode === "dusk");
           if (fullMetrics) evaluateAreaEntryTransitions(fullMetrics);
+        },
+        onAwakenDrop: function (drop) {
+          if (drop && drop.kind === "stem") {
+            sound.playChime([440, 554.37, 659.25], 0.82);
+            gentleHaptic(18);
+            syncTriadCrestUi();
+          }
+          saveState();
         },
         onInstrumentLocked: function () {
           // Seed initial insideDropSet and welcome the listener into the park!
@@ -2440,7 +2481,7 @@
     }
     state.insideDropSet.clear();
     state.inPerfectSpot = false;
-    activeRegionLabel.textContent = reg.name;
+    activeRegionLabel.textContent = reg.shortName || (reg.name || "").split(" · ")[0] || reg.name;
     if (teleportWalker !== false) {
       walker.lat = reg.originLat;
       walker.lon = reg.originLon;
@@ -2709,7 +2750,7 @@
     } else {
       playWeaveBtn.setAttribute("aria-pressed", "false");
       playWeaveBtn.classList.toggle("has-loop", userLoops > 0);
-      playWeaveBtn.textContent = userLoops > 0 ? "\u2726 Woven (" + loops.length + ")" : "\u25CF Weave";
+      playWeaveBtn.textContent = userLoops > 0 ? "\u25CF Weave · " + loops.length : "\u25CF Weave";
       if (weaveProgressBar) weaveProgressBar.style.width = "0%";
     }
     syncPlayRibbonHint();
@@ -2869,7 +2910,7 @@
     var oct = sound.cycleOctave();
     playOctBtn.textContent = oct > 0 ? "Oct +1" : oct < 0 ? "Oct -1" : "Oct 0";
     if (playScaleLabel) {
-      playScaleLabel.textContent = oct > 0 ? "D MAJ9 · SHIMMER +1" : oct < 0 ? "D MAJ9 · WARM SUB -1" : "D MAJ9 · GRANULAR";
+      playScaleLabel.textContent = oct > 0 ? "D MAJ9 +1" : oct < 0 ? "D MAJ9 -1" : "D MAJ9";
     }
   });
 
@@ -3210,7 +3251,7 @@
     echoesSheet.hidden = true;
     regionPickerBtn.setAttribute("aria-expanded", "false");
     state.plantPreview = null;
-    viewCam.targetCyRatio = 0.58;
+    viewCam.targetCyRatio = 0.49;
   }
 
   function syncDockButtons() {
@@ -3391,7 +3432,7 @@
 
   function openPlantSheet() {
     plantCoordPreview.textContent = Math.abs(walker.lat).toFixed(4) + "° " + (walker.lat >= 0 ? "N" : "S");
-    viewCam.targetCyRatio = 0.33;
+    viewCam.targetCyRatio = 0.24;
     syncPlantPreview();
     plantSheet.hidden = false;
   }
@@ -3944,13 +3985,30 @@
   var pointers = new Map();
   var lastPinchDist = 0;
   var dragMoved = 0;
+  var hadOpenOverlayOnDown = false;
+
+  function hasAnyGroundOverlayOpen() {
+    return (
+      !regionSheet.hidden ||
+      !echoesSheet.hidden ||
+      !plantSheet.hidden ||
+      state.playDeckOpen ||
+      Boolean(fpInstrument && fpInstrument.isModulatorOpen())
+    );
+  }
+
+  function dismissAllGroundOverlays() {
+    closeAllSheets();
+    if (state.playDeckOpen) setPlayDeckOpen(false);
+    if (fpInstrument && fpInstrument.isModulatorOpen()) fpInstrument.closeModulator();
+    syncDockButtons();
+  }
 
   stage.addEventListener("pointerdown", function (e) {
     if (!state.entered || state.activeLens !== "ground") return;
     sound.init();
-    if (!regionSheet.hidden || !echoesSheet.hidden) {
-      closeAllSheets();
-      syncDockButtons();
+    if (pointers.size === 0) {
+      hadOpenOverlayOnDown = hasAnyGroundOverlayOpen();
     }
     stage.setPointerCapture(e.pointerId);
     pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
@@ -3993,6 +4051,17 @@
     if (pointers.size < 2) lastPinchDist = 0;
     if (pointers.size === 0 && dragMoved < 11) {
       var hitDrop = pickOverworldDropAt(e.clientX, e.clientY);
+      if (hadOpenOverlayOnDown) {
+        hadOpenOverlayOnDown = false;
+        if (hitDrop && plantSheet.hidden) {
+          closeAllSheets();
+          syncDockButtons();
+          focusOrApproachDrop(hitDrop);
+        } else {
+          dismissAllGroundOverlays();
+        }
+        return;
+      }
       if (hitDrop) {
         focusOrApproachDrop(hitDrop);
       } else if (!state.gpsLive) {
@@ -4005,6 +4074,9 @@
           walker.pendingModulateDrop = null;
         }
       }
+    }
+    if (pointers.size === 0) {
+      hadOpenOverlayOnDown = false;
     }
   }
   stage.addEventListener("pointerup", endStagePointer);
@@ -4341,18 +4413,29 @@
     // G. Etched Cymatic Listener Presence Transducer at Your Exact GPS Standing Point
     drawListenerTransducer(ctx, camP, tSec, isZine, hasInReach, perfectGlow);
 
-    // H. Sort & Render 3D Spatial Sound Stems & dB Rings Back-to-Front
+    // H. Sort & Render 3D Spatial Sound Stems & dB Rings Back-to-Front, then Collision-Free Labels
     var drawList = [];
     for (var i = 0; i < dropMetrics.length; i++) {
       var dm = dropMetrics[i];
       var baseP = project3D(camP, dm.eastM, dm.northM, 0);
       if (!baseP || baseP.sx < -120 || baseP.sx > vw + 120 || baseP.sy < -80 || baseP.sy > vh + 120) continue;
-      drawList.push({ metric: dm, baseP: baseP, zCam: baseP.zCam });
+      drawList.push({ metric: dm, baseP: baseP, zCam: baseP.zCam, labelSpec: null });
     }
     drawList.sort(function (a, b) { return b.zCam - a.zCam; });
 
+    var occupiedRects = [];
     for (var k = 0; k < drawList.length; k++) {
-      draw3DSoundNode(ctx, camP, drawList[k].metric, drawList[k].baseP, tSec, isZine);
+      drawList[k].labelSpec = draw3DSoundNode(ctx, camP, drawList[k].metric, drawList[k].baseP, tSec, isZine, occupiedRects);
+    }
+
+    // Draw label pills front-to-back (closest stems claim priority) with vertical anti-collision
+    if (camP.distM < 260) {
+      for (var lk = drawList.length - 1; lk >= 0; lk--) {
+        var spec = drawList[lk].labelSpec;
+        if (spec) {
+          drawGroundNodeLabelPill(ctx, spec, occupiedRects);
+        }
+      }
     }
 
     ctx.restore();
@@ -4439,7 +4522,50 @@
     ctx.restore();
   }
 
-  function draw3DSoundNode(ctx, camP, dm, baseP, tSec, isZine) {
+  function rectsOverlap(a, b) {
+    return a.x0 < b.x1 && a.x1 > b.x0 && a.y0 < b.y1 && a.y1 > b.y0;
+  }
+
+  function drawGroundNodeLabelPill(ctx, spec, occupiedRects) {
+    ctx.save();
+    ctx.font = (spec.inReach ? "500 9.8px" : "400 9px") + " 'DM Mono', monospace";
+    ctx.textAlign = "center";
+    var text = spec.tag.toUpperCase();
+    var tw = ctx.measureText(text).width + 13;
+    var lx = clamp(spec.sx, tw * 0.5 + 16, state.vw - tw * 0.5 - 16);
+    var ly = clamp(spec.idealY, 96, state.vh - 162);
+
+    var box = { x0: lx - tw * 0.5 - 3, x1: lx + tw * 0.5 + 3, y0: ly - 11, y1: ly + 8 };
+    for (var attempt = 0; attempt < 5; attempt++) {
+      var hit = false;
+      for (var r = 0; r < occupiedRects.length; r++) {
+        if (rectsOverlap(box, occupiedRects[r])) {
+          hit = true;
+          break;
+        }
+      }
+      if (!hit) break;
+      ly = clamp(ly - 19, 88, state.vh - 162);
+      box.y0 = ly - 11;
+      box.y1 = ly + 8;
+    }
+    occupiedRects.push(box);
+
+    ctx.fillStyle = spec.inReach ? "rgba(10, 18, 22, 0.90)" : "rgba(7, 12, 16, 0.78)";
+    ctx.strokeStyle = spec.inReach ? "rgba(235, 182, 91, 0.75)" : "rgba(239, 233, 220, 0.22)";
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    if (ctx.roundRect) ctx.roundRect(lx - tw * 0.5, ly - 10, tw, 16, 8);
+    else ctx.rect(lx - tw * 0.5, ly - 10, tw, 16);
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.fillStyle = spec.inReach ? "#f8e4b8" : "rgba(239, 233, 220, 0.86)";
+    ctx.fillText(text, lx, ly + 1);
+    ctx.restore();
+  }
+
+  function draw3DSoundNode(ctx, camP, dm, baseP, tSec, isZine, occupiedRects) {
     var d = dm.ref;
     var col = d.hue || [235, 182, 91];
     var rgb = isZine ? "35, 107, 89" : col[0] + ", " + col[1] + ", " + col[2];
@@ -4473,7 +4599,7 @@
     var hPx = Math.max(16, sy - ty);
     var rIcon = clamp(hPx * 0.27, 7, 18);
 
-    if (!dm.veiled) {
+    if (!dm.veiled && sx >= 16 && sx <= state.vw - 16) {
       var beam = ctx.createLinearGradient(sx, sy, sx, ty - rIcon);
       beam.addColorStop(0, "rgba(" + rgb + ", " + (0.48 + dm.gain * 0.4).toFixed(3) + ")");
       beam.addColorStop(1, "rgba(" + rgb + ", 0)");
@@ -4486,7 +4612,10 @@
     }
 
     var crownY = ty;
-    if (dm.veiled) {
+    var labelSpec = null;
+    var insideFrame = sx >= 16 && sx <= state.vw - 16 && crownY >= 78 && crownY <= state.vh - 140;
+
+    if (dm.veiled && insideFrame) {
       ctx.fillStyle = "rgba(232, 126, 88, 0.26)";
       ctx.strokeStyle = "rgba(232, 126, 88, 0.65)";
       ctx.lineWidth = 1.2;
@@ -4498,7 +4627,10 @@
       ctx.textAlign = "center";
       ctx.fillStyle = "rgba(239, 233, 220, 0.65)";
       ctx.fillText("?", sx, crownY + 3);
-    } else {
+      if (occupiedRects) {
+        occupiedRects.push({ x0: sx - 10, x1: sx + 10, y0: crownY - 10, y1: crownY + 10 });
+      }
+    } else if (!dm.veiled && insideFrame) {
       if (inReach) {
         var halo = ctx.createRadialGradient(sx, crownY, 2, sx, crownY, rIcon * 2.2);
         halo.addColorStop(0, "rgba(255, 246, 218, 0.62)");
@@ -4555,39 +4687,37 @@
       ctx.arc(sx, crownY, rIcon * 0.3, 0, Math.PI * 2);
       ctx.fill();
 
-      if (camP.distM < 255) {
-        var ft = Math.round(dm.distM * 3.28084);
-        var tag = inReach ? "\u2726 " + d.label : d.label + " · " + ft + "FT";
-        ctx.font = (inReach ? "500 9.8px" : "400 9px") + " 'DM Mono', monospace";
-        ctx.textAlign = "center";
-        var tw = ctx.measureText(tag.toUpperCase()).width + 12;
-        var lx = clamp(sx, tw * 0.5 + 12, state.vw - tw * 0.5 - 12);
-        var ly = crownY - rIcon * 1.32 - 10;
-
-        ctx.fillStyle = inReach ? "rgba(10, 18, 22, 0.88)" : "rgba(7, 12, 16, 0.70)";
-        ctx.strokeStyle = inReach ? "rgba(235, 182, 91, 0.72)" : "rgba(239, 233, 220, 0.18)";
-        ctx.lineWidth = 1;
-        ctx.beginPath();
-        if (ctx.roundRect) ctx.roundRect(lx - tw * 0.5, ly - 10, tw, 16, 8);
-        else ctx.rect(lx - tw * 0.5, ly - 10, tw, 16);
-        ctx.fill();
-        ctx.stroke();
-
-        ctx.fillStyle = inReach ? "#f8e4b8" : "rgba(239, 233, 220, 0.82)";
-        ctx.fillText(tag.toUpperCase(), lx, ly + 1);
+      if (occupiedRects) {
+        occupiedRects.push({
+          x0: sx - rIcon * 1.25,
+          x1: sx + rIcon * 1.25,
+          y0: crownY - rIcon * 1.25,
+          y1: crownY + rIcon * 1.25
+        });
       }
+
+      var ft = Math.round(dm.distM * 3.28084);
+      labelSpec = {
+        sx: sx,
+        idealY: crownY - rIcon * 1.35 - 11,
+        inReach: inReach,
+        tag: inReach ? "\u2726 " + d.label : d.label + " · " + ft + "FT"
+      };
     }
 
-    var pad = Math.max(24, rIcon * 1.7);
-    state.projectedHitBoxes.push({
-      drop: d,
-      x0: sx - pad,
-      x1: sx + pad,
-      y0: crownY - pad - 16,
-      y1: sy + 14
-    });
+    if (insideFrame) {
+      var pad = Math.max(24, rIcon * 1.7);
+      state.projectedHitBoxes.push({
+        drop: d,
+        x0: sx - pad,
+        x1: sx + pad,
+        y0: crownY - pad - 16,
+        y1: sy + 14
+      });
+    }
 
     ctx.restore();
+    return labelSpec;
   }
 
   window.requestAnimationFrame(frame);

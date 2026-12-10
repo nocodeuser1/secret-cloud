@@ -1103,12 +1103,10 @@
     if (!startBlock && !endBlock) { hidePill(); return; }
     if (inSvg(range.startContainer) || inSvg(range.endContainer)) {
       hidePill();
-      showHint(range);
       return;
     }
     if (startBlock !== endBlock) {
       hidePill();
-      showHint(range);
       return;
     }
 

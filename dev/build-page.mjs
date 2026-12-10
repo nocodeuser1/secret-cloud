@@ -81,7 +81,7 @@ const DESIGN_LABELS = "Love it|Maybe|Not this";
 // The moods a look option can try on. Each has a light and a dark set in
 // site.css and follows the system theme until the chip's Light / Dark switch
 // pins one. "riso" is the original palette worn on purpose.
-const MOODS = ["riso", "night-walk", "field-kit", "kingdom-glass", "copy-shop", "cut-paste"];
+const MOODS = ["riso", "night-walk", "field-kit", "kingdom-glass", "copy-shop", "cut-paste", "dead-air", "acid-puddle", "secret-library"];
 
 const SIZE_WORD = { S: "days", M: "weeks", L: "a season" };
 

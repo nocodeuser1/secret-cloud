@@ -150,7 +150,7 @@
           "short": "The look",
           "eyebrow": "DESIGN CALL",
           "title": "What the whole thing looks like",
-          "html": "Kellen, the look of this is yours to steer, and these six are a starting point to push against. The last two are the loudest, cut from copy-shop flyers and old magazines. Each one shows the app on a phone, light and dark side by side. Tap Try it on the page to wear one across this whole plan, vote Love it, Maybe or Not this on each, and highlight any line to say what you would change.",
+          "html": "Kellen, the look of this is yours to steer, and these nine are a starting point to push against. The last three lean into an indie art-world direction where opening the site or app feels like stepping through a doorway into a strange, quiet world of its own. Each one shows the app on a phone, light and dark side by side. Tap Try it on the page to wear one across this whole plan, vote Love it, Maybe or Not this on each, and highlight any line to say what you would change.",
           "options": [
             {
               "key": "riso",
@@ -199,6 +199,30 @@
               "html": "Every word cut from a different magazine and glued down crooked, with stickers and tape over the seams and colours that should clash.",
               "stance": "design-look-cut-paste",
               "mood": "cut-paste"
+            },
+            {
+              "key": "dead-air",
+              "id": "vision-design-look-dead-air",
+              "name": "Dead air",
+              "html": "A hidden frequency you tune into by accident: cold ash or pitch black, crimson signal blips, jagged horizon lines, and cryptic coordinates.",
+              "stance": "design-look-dead-air",
+              "mood": "dead-air"
+            },
+            {
+              "key": "acid-puddle",
+              "id": "vision-design-look-acid-puddle",
+              "name": "Acid puddle",
+              "html": "An indie record sleeve come alive: stark gallery stock or vinyl black, spaced-out uppercase type with slashes, and iridescent oil-slick colour.",
+              "stance": "design-look-acid-puddle",
+              "mood": "acid-puddle"
+            },
+            {
+              "key": "secret-library",
+              "id": "vision-design-look-secret-library",
+              "name": "Secret library",
+              "html": "An underground listening archive you hold a card to: ruled index cards, catalog numbers, rubber stamps, and a quiet room full of clues.",
+              "stance": "design-look-secret-library",
+              "mood": "secret-library"
             }
           ]
         },

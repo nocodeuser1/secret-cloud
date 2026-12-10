@@ -298,11 +298,127 @@ ${player(336, { btn: "sf-accent" })}
 ${reply(366, "sf-accent")}`;
 }
 
+// ------------------------------------------------------------- dead air
+// Hidden frequency transmission: jagged horizon mountains, telemetry
+// crosshairs, crimson glitch-echo rings, cryptic coordinate bar, stark mono.
+
+function deadair(ctx) {
+  const blend = "s-blend";
+  // jagged mountain horizon silhouette behind the rings
+  const ridge = "M0 108 L18 88 L30 96 L46 72 L62 90 L78 66 L94 82 L114 60 L132 84 L148 70 L164 92 L180 78 V116 H0 Z";
+  const ridge2 = "M0 116 L24 98 L44 108 L68 86 L92 104 L118 82 L142 102 L162 90 L180 104 V120 H0 Z";
+  return `
+<path d="M0 142 H180 M90 46 V232" class="ss-line" stroke-width=".6" stroke-dasharray="2 3" opacity=".65"/>
+<path d="${ridge}" class="sf-surface" opacity="${ctx.dark ? 0.9 : 0.85}"/>
+<path d="${ridge2}" class="sf-ink" opacity="${ctx.dark ? 0.16 : 0.08}"/>
+<path d="M0 108 L18 88 L30 96 L46 72 L62 90 L78 66 L94 82 L114 60 L132 84 L148 70 L164 92 L180 78" fill="none" class="ss-accent" stroke-width="1" opacity=".7"/>
+${text(14, 48, "CH.04 // LIVE", { font: "mono", size: 7.5, cls: "sf-accent", anchor: "start", spacing: 1 })}
+${text(166, 48, "35.8N", { font: "mono", size: 7.5, cls: "sf-soft", anchor: "end", spacing: 0.8 })}
+<g class="${blend}" transform="translate(3.5 0)">${rings(RC.x, RC.y, [58, 38, 19], "ss-accent2", 1.2, 'opacity=".75"')}</g>
+${rings(RC.x, RC.y, [58], "ss-ink", 1.1, 'stroke-dasharray="4 3"')}
+${rings(RC.x, RC.y, [38], "ss-accent", 1.8)}
+<rect x="${RC.x - 16}" y="${RC.y - 16}" width="32" height="32" fill="none" class="ss-ink" stroke-width="1" opacity=".5"/>
+${rings(RC.x, RC.y, [19], "ss-ink", 1.2)}
+<rect x="${RC.x - 3}" y="${RC.y - 3}" width="6" height="6" class="sf-accent"/>
+${you("sf-accent", "ss-ink")}
+<rect x="20" y="209" width="140" height="17" class="sf-surface ss-ink" stroke-width="1"/>
+<rect x="20" y="209" width="4" height="17" class="sf-accent"/>
+${text(CX + 2, 220.5, "SIG // WARMER  -18FT", { font: "mono", size: 8, cls: "sf-ink", spacing: 1.2, weight: 500 })}
+<g class="${blend}" transform="translate(2.5 0)">${text(CX, 260, "HACKBERRY,", { font: "mono", size: 15, cls: "sf-accent2", weight: 500, spacing: 2.2 })}</g>
+${text(CX, 260, "HACKBERRY,", { font: "mono", size: 15, cls: "sf-ink", weight: 500, spacing: 2.2 })}
+${text(CX, 278, "[ BY THE CREEK ]", { font: "mono", size: 8.5, cls: "sf-soft", spacing: 1.5 })}
+${level(306, { lit: "sf-accent", dim: "sf-soft", shape: "square" })}
+${player(336, { btn: "sf-accent", glyph: "sf-bg", square: true })}
+${reply(366, "sf-accent")}`;
+}
+
+// ------------------------------------------------------------- acid puddle
+// Indie record-sleeve energy: iridescent oil-slick pools behind spectral rings,
+// spaced-out uppercase slash typography (H A C K / B E R R Y), stark frame.
+
+function puddle(ctx) {
+  const p1 = ctx.id("slick-a"), p2 = ctx.id("slick-b"), p3 = ctx.id("slick-c");
+  const o = ctx.dark ? 0.42 : 0.34;
+  return `
+<defs>
+  <radialGradient id="${p1}" cx=".5" cy=".5" r=".5"><stop offset="0" class="sg-accent2" stop-opacity="${o}"/><stop offset="1" class="sg-accent2" stop-opacity="0"/></radialGradient>
+  <radialGradient id="${p2}" cx=".5" cy=".5" r=".5"><stop offset="0" class="sg-accent" stop-opacity="${o}"/><stop offset="1" class="sg-accent" stop-opacity="0"/></radialGradient>
+  <radialGradient id="${p3}" cx=".5" cy=".5" r=".5"><stop offset="0" class="sg-hi" stop-opacity="${o * 0.85}"/><stop offset="1" class="sg-hi" stop-opacity="0"/></radialGradient>
+</defs>
+<circle cx="48" cy="116" r="76" fill="url(#${p1})"/>
+<circle cx="136" cy="158" r="76" fill="url(#${p2})"/>
+<circle cx="96" cy="96" r="64" fill="url(#${p3})"/>
+${text(CX, 48, "S E C R E T / C L O U D", { font: "mono", size: 7.5, cls: "sf-soft", spacing: 1.5 })}
+<path d="M16 58 H164" class="ss-line" stroke-width=".7" opacity=".7"/>
+${rings(RC.x, RC.y, [58], "ss-moss", 1.8)}
+${rings(RC.x, RC.y, [45], "ss-hi", 1.6)}
+${rings(RC.x, RC.y, [32], "ss-accent2", 2.2)}
+${rings(RC.x, RC.y, [19], "ss-accent", 2.4)}
+<circle cx="${RC.x}" cy="${RC.y}" r="4.5" class="sf-ink"/>
+${you("sf-hi", "ss-ink")}
+<path d="M24 218 H54 M126 218 H156" class="ss-accent2" stroke-width="1.4"/>
+${text(CX, 221, "W A R M E R", { font: "mono", size: 8.5, cls: "sf-accent", spacing: 2.2, weight: 500 })}
+<g class="s-blend" transform="translate(2 1)">${text(CX, 258, "H A C K / B E R R Y", { font: "display", size: 12.5, cls: "sf-accent2", weight: 700, spacing: 1.4 })}</g>
+${text(CX, 258, "H A C K / B E R R Y", { font: "display", size: 12.5, cls: "sf-ink", weight: 700, spacing: 1.4 })}
+${text(CX, 277, "b y _ t h e _ c r e e k", { font: "mono", size: 8.5, cls: "sf-soft", spacing: 1.2 })}
+<rect x="34" y="286" width="28" height="2.4" class="sf-accent2"/>
+<rect x="62" y="286" width="28" height="2.4" class="sf-hi"/>
+<rect x="90" y="286" width="28" height="2.4" class="sf-moss"/>
+<rect x="118" y="286" width="28" height="2.4" class="sf-accent"/>
+${level(308, { lit: "sf-accent2", dim: "sf-soft", shape: "square" })}
+${player(338, { btn: "sf-accent", glyph: "sf-bg" })}
+${reply(366, "sf-accent")}`;
+}
+
+// ------------------------------------------------------------- secret library
+// Underground archive index card: ruled card stock, red top rule,
+// catalog stamp CAT. 014, double-ruled WARMER stamp, crisp archival layout.
+
+function library(ctx) {
+  let rules = "";
+  for (let y = 78; y <= 232; y += 16) {
+    rules += `<path d="M16 ${y} H164" class="ss-line" stroke-width=".6" opacity=".6"/>`;
+  }
+  return `
+<rect x="12" y="38" width="156" height="200" rx="2" class="sf-surface ss-line" stroke-width="1"/>
+<path d="M12 60 H168" class="ss-accent2" stroke-width="1.4"/>
+<path d="M12 63 H168" class="ss-accent2" stroke-width=".6"/>
+${rules}
+${text(20, 52, "CAT. 014", { font: "mono", size: 8, cls: "sf-accent", anchor: "start", weight: 500, spacing: 1 })}
+${text(160, 52, "GUTHRIE", { font: "mono", size: 8, cls: "sf-soft", anchor: "end", spacing: 1 })}
+${rings(RC.x, RC.y + 4, [54], "ss-ink", 1.1, 'stroke-dasharray="2 3"')}
+${rings(RC.x, RC.y + 4, [36], "ss-accent", 1.6)}
+<circle cx="${RC.x}" cy="${RC.y + 4}" r="18" class="sf-hi" opacity=".28"/>
+${rings(RC.x, RC.y + 4, [18], "ss-ink", 1.2)}
+<path d="M${RC.x - 6} ${RC.y + 4} H${RC.x + 6} M${RC.x} ${RC.y - 2} V${RC.y + 10}" class="ss-accent2" stroke-width="1.2"/>
+${you("sf-accent", "ss-ink")}
+<g transform="rotate(-2 ${CX} 220)">
+  <rect x="${CX - 42}" y="209" width="84" height="19" rx="1" class="sf-bg ss-accent2" stroke-width="1.4"/>
+  <rect x="${CX - 39.5}" y="211.5" width="79" height="14" rx=".5" fill="none" class="ss-accent2" stroke-width=".6"/>
+  ${text(CX, 221.5, "WARMER // IN", { font: "mono", size: 8, cls: "sf-accent", spacing: 1.2, weight: 500 })}
+</g>
+${text(CX, 261, TITLE, { font: "display", size: 20, cls: "sf-ink", weight: 500 })}
+${text(CX, 279, "FILED UNDER: CREEK WALK", { font: "mono", size: 7.5, cls: "sf-soft", spacing: 1.1 })}
+${level(306, { lit: "sf-accent", dim: "sf-soft", shape: "square" })}
+${player(336, { btn: "sf-ink", glyph: "sf-bg", square: true })}
+${reply(366, "sf-accent")}`;
+}
+
 // palette key -> screen
-export const LOOK = { riso, night, field, glass, copy, paste };
+export const LOOK = { riso, night, field, glass, copy, paste, deadair, puddle, library };
 
 // The look call's option keys are the page's mood keys.
-export const MOOD_PALETTE = { riso: "riso", "night-walk": "night", "field-kit": "field", "kingdom-glass": "glass", "copy-shop": "copy", "cut-paste": "paste" };
+export const MOOD_PALETTE = {
+  riso: "riso",
+  "night-walk": "night",
+  "field-kit": "field",
+  "kingdom-glass": "glass",
+  "copy-shop": "copy",
+  "cut-paste": "paste",
+  "dead-air": "deadair",
+  "acid-puddle": "puddle",
+  "secret-library": "library",
+};
 
 export function listening(moodKey) {
   const pal = MOOD_PALETTE[moodKey];

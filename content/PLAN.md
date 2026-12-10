@@ -56,7 +56,7 @@ Vote on each pillar, and leave a note where you would say it differently.
 
 **DESIGN CALL: What the whole thing looks like**
 
-Kellen, the look of this is yours to steer, and these six are a starting point to push against. The last two are the loudest, cut from copy-shop flyers and old magazines. Each one shows the app on a phone, light and dark side by side. Tap Try it on the page to wear one across this whole plan, vote Love it, Maybe or Not this on each, and highlight any line to say what you would change.
+Kellen, the look of this is yours to steer, and these nine are a starting point to push against. The last three lean into an indie art-world direction where opening the site or app feels like stepping through a doorway into a strange, quiet world of its own. Each one shows the app on a phone, light and dark side by side. Tap Try it on the page to wear one across this whole plan, vote Love it, Maybe or Not this on each, and highlight any line to say what you would change.
 
 - **Riso zine.** What you are reading now: paper stock, two inks that never quite line up, and rings everywhere. *(Try it on the page.)*
 - **Night walk.** The park after dark. Deep forest green, lantern amber and moss, with type you can read by the light of a phone. *(Try it on the page.)*
@@ -64,6 +64,9 @@ Kellen, the look of this is yours to steer, and these six are a starting point t
 - **Kingdom glass.** Deep blue and gold, with warm light coming through like a stained-glass window. Only for the kingdom. *(Try it on the page.)*
 - **Copy shop.** A gig flyer run off at the copy shop at 2am: black toner on cheap paper, one highlighter swipe, and corrections in red marker. *(Try it on the page.)*
 - **Cut and paste.** Every word cut from a different magazine and glued down crooked, with stickers and tape over the seams and colours that should clash. *(Try it on the page.)*
+- **Dead air.** A hidden frequency you tune into by accident: cold ash or pitch black, crimson signal blips, jagged horizon lines, and cryptic coordinates. *(Try it on the page.)*
+- **Acid puddle.** An indie record sleeve come alive: stark gallery stock or vinyl black, spaced-out uppercase type with slashes, and iridescent oil-slick colour. *(Try it on the page.)*
+- **Secret library.** An underground listening archive you hold a card to: ruled index cards, catalog numbers, rubber stamps, and a quiet room full of clues. *(Try it on the page.)*
 
 *Vote on each: Love it, Maybe, Not this.*
 

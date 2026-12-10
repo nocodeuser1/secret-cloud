@@ -195,7 +195,7 @@ const escHtml = (x) => String(x).replace(/&/g, "&amp;").replace(/</g, "&lt;").re
 for (const s of plan.sections) for (const b of s.blocks) {
   if (b.type !== "design") continue;
   if (!/^[a-z]+$/.test(b.call)) fail(`design call "${b.id}" needs a lowercase "call" key`);
-  if (b.options.length < 3 || b.options.length > (b.call === "look" ? 6 : 4)) fail(`design call "${b.id}" has ${b.options.length} options (want 3 to 4, or up to 6 for the look)`);
+  if (b.options.length < 3 || b.options.length > (b.call === "look" ? 9 : 4)) fail(`design call "${b.id}" has ${b.options.length} options (want 3 to 4, or up to 9 for the look)`);
   if (!new RegExp(`<aside class="design" id="${b.id}" data-block="${b.id}"`).test(html)) fail(`design call "${b.id}" card is missing its id and data-block`);
   // design titles are cut into word scraps: compare the heading's text
   const tm = html.match(new RegExp(`<h3 class="design-title" id="${b.id}-title">([\\s\\S]*?)</h3>`));
@@ -266,7 +266,7 @@ once('<button type="button" class="mood-scheme-btn" data-scheme="dark" aria-pres
 if (!/sessionStorage\.getItem\("sc\.theme"\)/.test(html.slice(0, html.indexOf("</head>")))) fail("the head script must re-apply the remembered Light / Dark choice");
 
 // ---- phone mockups: every design option shows a light and a dark phone
-const LOOK_PAL = { riso: "riso", "night-walk": "night", "field-kit": "field", "kingdom-glass": "glass", "copy-shop": "copy", "cut-paste": "paste" };
+const LOOK_PAL = { riso: "riso", "night-walk": "night", "field-kit": "field", "kingdom-glass": "glass", "copy-shop": "copy", "cut-paste": "paste", "dead-air": "deadair", "acid-puddle": "puddle", "secret-library": "library" };
 let phonePairs = 0;
 for (const s of plan.sections) for (const b of s.blocks) {
   if (b.type !== "design") continue;
@@ -327,7 +327,7 @@ for (const k of moodKeys) {
 }
 
 // ---- the twelve palettes: tokens present, phone classes present, contrast
-const PALS = ["riso", "night", "field", "glass", "copy", "paste"];
+const PALS = ["riso", "night", "field", "glass", "copy", "paste", "deadair", "puddle", "library"];
 // pinned look phones take their display face from the palette, never the page's
 if (!/\.ph \.t-display \{[^}]*font-family:\s*var\(--s-display\)/.test(css)) fail("site.css .ph .t-display must read var(--s-display) so pinned phones keep their own face");
 const PAL_KEYS = ["bg", "surface", "ink", "soft", "line", "accent", "accent2", "hi", "moss"];

@@ -1304,15 +1304,333 @@ main { display: block; }
   .design[data-call="mark"] { --stk-r: -14deg; }
 }
 
-/* the options: paper cards pinned to the board */
+/* --------------------------------------------------------------------------
+   15b. Design viewer stage: sticky name index on the left + scrolling stack
+   on the right (desktop >= 760px); framed viewer with a locked header,
+   prev/next controls, and a slide-in left navigation drawer (mobile < 760px).
+   -------------------------------------------------------------------------- */
+:root.design-lock { overflow: hidden; }
+.design.is-drawer-open { z-index: 46; }
+
+.design-stage {
+  position: relative;
+}
+
+/* desktop: sticky left index + right scrolling mock-up stack */
+@media (min-width: 760px) {
+  .design-stage {
+    display: grid;
+    grid-template-columns: 12.25rem minmax(0, 1fr);
+    gap: 1.5rem;
+    align-items: start;
+  }
+  .design-mbar,
+  .design-rail-scrim,
+  .design-rail-close { display: none; }
+
+  .design-rail {
+    position: sticky;
+    top: calc(var(--pnav-top, calc(var(--bar-h) + env(safe-area-inset-top, 0px))) + 1.15rem);
+    max-height: calc(100vh - var(--pnav-top, 3.25rem) - 2.25rem);
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    scrollbar-width: thin;
+    padding: .85rem .7rem .95rem;
+    background: var(--card);
+    border: 1px solid var(--card-rim);
+    border-radius: 3px;
+    box-shadow: var(--board-shadow);
+  }
+}
+
+/* mobile: framed viewer that locks its header and releases with the last card */
+@media (max-width: 759px) {
+  .design-stage {
+    border: 1.5px solid var(--ink);
+    border-radius: 6px;
+    background: color-mix(in srgb, var(--paper) 65%, var(--paper-2));
+    box-shadow: var(--board-shadow);
+  }
+  .design-mbar {
+    position: sticky;
+    top: calc(var(--pnav-top, calc(var(--bar-h) + 2.25rem + env(safe-area-inset-top, 0px))) + 3rem);
+    z-index: 35;
+    display: flex;
+    align-items: center;
+    gap: .5rem;
+    padding: .45rem .55rem;
+    background: var(--paper-2);
+    border-bottom: 1.5px solid var(--ink);
+    border-radius: 4.5px 4.5px 0 0;
+    box-shadow: 0 4px 12px -6px color-mix(in srgb, var(--tint-black) 40%, transparent);
+  }
+  .design-mbar-menu {
+    display: inline-flex;
+    align-items: center;
+    gap: .4rem;
+    flex: none;
+    min-height: 34px;
+    padding: .25rem .55rem;
+    border: 1px solid var(--ink);
+    border-radius: 3px;
+    background: var(--paper);
+    color: var(--ink);
+    font-family: var(--font-mono);
+    font-size: .68rem;
+    letter-spacing: .06em;
+    cursor: pointer;
+  }
+  .design-mbar-burger {
+    display: inline-flex;
+    flex-direction: column;
+    justify-content: space-between;
+    width: 13px;
+    height: 10px;
+  }
+  .design-mbar-burger span {
+    display: block;
+    width: 100%;
+    height: 1.5px;
+    background: currentColor;
+    border-radius: 1px;
+  }
+  .design-mbar-now {
+    flex: 1 1 auto;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-family: var(--font-display);
+    font-size: .95rem;
+    font-weight: 500;
+    color: var(--ink);
+    text-align: center;
+  }
+  .design-mbar-step {
+    display: inline-flex;
+    align-items: center;
+    gap: .25rem;
+    flex: none;
+  }
+  .design-mbar-prev,
+  .design-mbar-next {
+    display: inline-grid;
+    place-items: center;
+    width: 34px;
+    height: 34px;
+    padding: 0;
+    border: 1px solid var(--ink);
+    border-radius: 3px;
+    background: var(--paper);
+    color: var(--ink);
+    font-family: var(--font-mono);
+    font-size: 1.15rem;
+    line-height: 1;
+    cursor: pointer;
+  }
+  .design-mbar-prev:disabled,
+  .design-mbar-next:disabled {
+    opacity: .32;
+    cursor: default;
+  }
+  .design-mbar-prog {
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: -1.5px;
+    height: 2.5px;
+    background: var(--riso-blue);
+    transform-origin: left;
+    transform: scaleX(var(--rail-p, 0));
+    pointer-events: none;
+  }
+
+  /* slide-in collapsible navigation drawer from the left */
+  .design-rail-scrim {
+    position: fixed;
+    inset: 0;
+    z-index: 45;
+    background: var(--tint-black);
+    opacity: .42;
+    touch-action: none;
+  }
+  .design-rail {
+    position: fixed;
+    top: 0;
+    bottom: 0;
+    left: 0;
+    z-index: 46;
+    width: min(17.5rem, 84vw);
+    padding: calc(1rem + env(safe-area-inset-top, 0px)) .9rem calc(1.5rem + env(safe-area-inset-bottom, 0px));
+    background: var(--paper);
+    border-right: 1.5px solid var(--ink);
+    box-shadow: var(--shadow);
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    -webkit-overflow-scrolling: touch;
+    transform: translateX(-105%);
+    visibility: hidden;
+  }
+  .design-stage.is-drawer-open .design-rail {
+    transform: translateX(0);
+    visibility: visible;
+  }
+  .design-rail-close {
+    display: inline-grid;
+    place-items: center;
+    width: 32px;
+    height: 32px;
+    margin-left: auto;
+    padding: 0;
+    border: 1px solid var(--line);
+    border-radius: 3px;
+    background: var(--paper-2);
+    color: var(--ink);
+    font-size: 1.2rem;
+    line-height: 1;
+    cursor: pointer;
+  }
+  .design-opts {
+    padding: 1.25rem .7rem 1.25rem;
+  }
+}
+@media (max-width: 759px) and (prefers-reduced-motion: no-preference) {
+  .design-rail { transition: transform .22s ease, visibility 0s linear .22s; }
+  .design-stage.is-drawer-open .design-rail { transition: transform .22s ease, visibility 0s; }
+}
+
+/* shared rail header, tracker line and clickable items */
+.design-rail-head {
+  display: flex;
+  align-items: center;
+  gap: .5rem;
+  margin-bottom: .65rem;
+  padding-bottom: .5rem;
+  border-bottom: 1px solid var(--line);
+  font-family: var(--font-mono);
+  font-size: .66rem;
+  letter-spacing: .12em;
+  text-transform: uppercase;
+  color: var(--ink-soft);
+}
+.design-rail-label { font-weight: 500; color: var(--ink); }
+.design-rail-pos { margin-left: auto; color: var(--riso-blue); font-weight: 500; }
+@media (max-width: 759px) {
+  .design-rail-pos { margin-left: .25rem; }
+}
+.design-rail-list {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: .28rem;
+  padding-left: .85rem;
+}
+.design-rail-track {
+  position: absolute;
+  top: .7rem;
+  bottom: .7rem;
+  left: .22rem;
+  width: 2px;
+  background: var(--line);
+  border-radius: 2px;
+  pointer-events: none;
+}
+.design-rail-fill {
+  position: absolute;
+  inset: 0;
+  background: var(--riso-blue);
+  border-radius: 2px;
+  transform-origin: top;
+  transform: scaleY(var(--rail-p, 0));
+}
+.design-rail-item {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: .45rem;
+  width: 100%;
+  min-height: 32px;
+  padding: .32rem .5rem;
+  border: 1px solid transparent;
+  border-radius: 3px;
+  background: transparent;
+  color: var(--ink-soft);
+  font-family: var(--font-body);
+  font-size: .88rem;
+  line-height: 1.25;
+  text-align: left;
+  cursor: pointer;
+}
+.design-rail-item:hover {
+  background: var(--paper-2);
+  color: var(--ink);
+}
+.design-rail-item:focus-visible {
+  outline: 2px solid var(--riso-blue);
+  outline-offset: 1px;
+}
+.design-rail-dot {
+  position: absolute;
+  left: -.82rem;
+  top: 50%;
+  width: 8px;
+  height: 8px;
+  border: 1.5px solid var(--ink-soft);
+  border-radius: 50%;
+  background: var(--paper);
+  transform: translateY(-50%);
+}
+.design-rail-item.is-past .design-rail-dot {
+  border-color: var(--ink);
+  background: var(--ink);
+}
+.design-rail-let {
+  flex: none;
+  display: inline-grid;
+  place-items: center;
+  width: 1.35rem;
+  height: 1.35rem;
+  border-radius: 50%;
+  background: var(--paper-2);
+  color: var(--ink-soft);
+  font-family: var(--font-mono);
+  font-size: .62rem;
+  font-weight: 500;
+}
+.design-rail-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.design-rail-item.is-active {
+  background: color-mix(in srgb, var(--riso-blue) 10%, var(--card));
+  border-color: var(--riso-blue);
+  color: var(--ink);
+  font-weight: 500;
+}
+.design-stage.is-in-view .design-rail-item.is-active {
+  box-shadow: 2px 2px 0 var(--riso-blue);
+}
+.design-rail-item.is-active .design-rail-dot {
+  width: 10px;
+  height: 10px;
+  left: -.88rem;
+  border-color: var(--riso-blue);
+  background: var(--riso-blue);
+  box-shadow: 1.5px 1px 0 var(--riso-pink);
+}
+.design-rail-item.is-active .design-rail-let {
+  background: var(--riso-blue);
+  color: var(--paper);
+}
+
+/* the options: paper cards stacked in the right column (or inside the mobile frame) */
 .design-opts {
   counter-reset: opt;
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 2rem 1.4rem;
-}
-@media (max-width: 479px) {
-  .design-opts { grid-template-columns: minmax(0, 1fr); gap: 1.9rem; }
+  grid-template-columns: minmax(0, 1fr);
+  gap: 2rem;
 }
 .design-opt {
   position: relative;
@@ -1320,7 +1638,7 @@ main { display: block; }
   flex-direction: column;
   align-items: flex-start;
   min-width: 0;
-  padding: 1.15rem .8rem .9rem;
+  padding: 1.15rem .95rem .95rem;
   background: var(--card);
   border: 1px solid var(--card-rim);
   border-radius: 2px;
@@ -1360,22 +1678,13 @@ main { display: block; }
 .design-opt:nth-child(5n)::before,
 .design[data-call="invite"] .design-opt:nth-child(3)::before,
 .design[data-call="mark"] .design-opt:nth-child(1)::before { width: 3.6rem; }
-/* cards lie flat so their words stay crisp; only the taped photo sits crooked.
-   On wide screens one card per board drops a little, so the grid stops looking
-   machine-set. */
+/* cards lie flat so their words stay crisp; only the taped photo sits crooked */
 @media (min-width: 640px) {
   .design .phone-pair { rotate: var(--tilt, 0deg); }
-  .design-opt:nth-child(4n+1) { --tilt: -1.1deg; }
-  .design-opt:nth-child(4n+2) { --tilt: .9deg; }
-  .design-opt:nth-child(4n+3) { --tilt: .6deg; }
-  .design-opt:nth-child(4n) { --tilt: -.8deg; }
-  .design[data-call="look"] .design-opt:nth-child(2),
-  .design[data-call="drop"] .design-opt:nth-child(3),
-  .design[data-call="invite"] .design-opt:nth-child(2),
-  .design[data-call="first"] .design-opt:nth-child(1),
-  .design[data-call="mark"] .design-opt:nth-child(4) { margin-top: .9rem; }
-  .design[data-call="look"] .design-opt:nth-child(5),
-  .design[data-call="first"] .design-opt:nth-child(4) { margin-top: -.5rem; }
+  .design-opt:nth-child(4n+1) { --tilt: -.9deg; }
+  .design-opt:nth-child(4n+2) { --tilt: .8deg; }
+  .design-opt:nth-child(4n+3) { --tilt: .5deg; }
+  .design-opt:nth-child(4n) { --tilt: -.7deg; }
 }
 @media (min-width: 640px) and (hover: hover) and (prefers-reduced-motion: no-preference) {
   .design-opt { transition: translate .2s ease; }

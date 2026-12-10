@@ -56,7 +56,7 @@ Vote on each pillar, and leave a note where you would say it differently.
 
 **DESIGN CALL: What the whole thing looks like**
 
-Kellen, the look of this is yours to steer, and these nine are a starting point to push against. The last three lean into an indie art-world direction where opening the site or app feels like stepping through a doorway into a strange, quiet world of its own. Each one shows the app on a phone, light and dark side by side. Tap Try it on the page to wear one across this whole plan, vote Love it, Maybe or Not this on each, and highlight any line to say what you would change.
+Israel and Kellen, the look of this is yours to steer together, and these nine are a starting point to push against. The last three lean into an indie art-world direction where opening the site or app feels like stepping through a doorway into a strange, quiet world of its own. Each one shows the app on a phone, light and dark side by side. Tap Try it on the page to wear one across this whole plan, vote Love it, Maybe or Not this on each, and highlight any line to say what you would change.
 
 - **Riso zine.** What you are reading now: paper stock, two inks that never quite line up, and rings everywhere. *(Try it on the page.)*
 - **Night walk.** The park after dark. Deep forest green, lantern amber and moss, with type you can read by the light of a phone. *(Try it on the page.)*

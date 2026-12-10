@@ -266,6 +266,14 @@ function renderDesign(b) {
     ${stance(o.stance, `${b.short}: ${o.name}`, DESIGN_LABELS)}
   </div>`;
   });
+  const railItems = b.options.map((o, i) =>
+    `      <button type="button" class="design-rail-item${i === 0 ? " is-active" : ""}" data-opt-idx="${i}"${i === 0 ? ' aria-current="true"' : ""}>` +
+    `<span class="design-rail-dot" aria-hidden="true"></span>` +
+    `<span class="design-rail-let">${String.fromCharCode(65 + i)}</span>` +
+    `<span class="design-rail-name">${esc(o.name)}</span></button>`
+  ).join("\n");
+  const firstName = b.options[0] ? esc(b.options[0].name) : "";
+  const total = b.options.length;
   return `<aside class="design" id="${b.id}" data-block="${b.id}" data-call="${b.call}" aria-labelledby="${b.id}-title">
   <span class="design-dots" aria-hidden="true"></span>
   <div class="design-head" data-n="${n}">
@@ -274,8 +282,34 @@ function renderDesign(b) {
     <p class="design-intro">${b.html}</p>
     ${scribble(n)}
   </div>
-  <div class="design-opts">
+  <div class="design-stage" data-stage="${b.id}">
+    <div class="design-mbar" role="region" aria-label="${esc(b.short)} viewer">
+      <button type="button" class="design-mbar-menu" aria-expanded="false" aria-label="Open ${esc(b.short)} list">
+        <span class="design-mbar-burger" aria-hidden="true"><span></span><span></span><span></span></span>
+        <span class="design-mbar-count">1/${total}</span>
+      </button>
+      <span class="design-mbar-now">${firstName}</span>
+      <div class="design-mbar-step">
+        <button type="button" class="design-mbar-prev" aria-label="Previous option" disabled>&#8249;</button>
+        <button type="button" class="design-mbar-next" aria-label="Next option"${total <= 1 ? " disabled" : ""}>&#8250;</button>
+      </div>
+      <span class="design-mbar-prog" aria-hidden="true"></span>
+    </div>
+    <div class="design-rail-scrim" hidden></div>
+    <div class="design-rail" role="region" aria-label="${esc(b.short)} list">
+      <div class="design-rail-head">
+        <span class="design-rail-label">${esc(b.short)}</span>
+        <span class="design-rail-pos">1 / ${total}</span>
+        <button type="button" class="design-rail-close" aria-label="Close list">&#215;</button>
+      </div>
+      <div class="design-rail-list">
+        <span class="design-rail-track" aria-hidden="true"><span class="design-rail-fill"></span></span>
+${railItems}
+      </div>
+    </div>
+    <div class="design-opts">
 ${opts.join("\n")}
+    </div>
   </div>
 </aside>`;
 }
@@ -1006,6 +1040,159 @@ const MOOD_SCRIPT = `(function () {
   paint();
 })();`;
 
+const DESIGN_VIEWER_SCRIPT = `(function () {
+  var stages = Array.prototype.slice.call(document.querySelectorAll(".design-stage"));
+  if (!stages.length) return;
+  var reduce = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  var activeDrawer = null;
+
+  function barOffset(stage) {
+    var root = document.documentElement;
+    var pnavTop = parseFloat(getComputedStyle(root).getPropertyValue("--pnav-top")) || 56;
+    var mobile = window.innerWidth < 760;
+    var mbar = stage.querySelector(".design-mbar");
+    var mbarH = (mobile && mbar) ? mbar.getBoundingClientRect().height : 0;
+    return pnavTop + (mobile ? 52 + mbarH : 24);
+  }
+
+  function closeDrawer(entry) {
+    if (!entry || !entry.open) return;
+    entry.open = false;
+    entry.stage.classList.remove("is-drawer-open");
+    if (entry.card) entry.card.classList.remove("is-drawer-open");
+    if (entry.scrim) entry.scrim.hidden = true;
+    if (entry.menuBtn) entry.menuBtn.setAttribute("aria-expanded", "false");
+    document.documentElement.classList.remove("design-lock");
+    if (activeDrawer === entry) activeDrawer = null;
+  }
+
+  function openDrawer(entry) {
+    if (activeDrawer && activeDrawer !== entry) closeDrawer(activeDrawer);
+    entry.open = true;
+    entry.stage.classList.add("is-drawer-open");
+    if (entry.card) entry.card.classList.add("is-drawer-open");
+    if (entry.scrim) entry.scrim.hidden = false;
+    if (entry.menuBtn) entry.menuBtn.setAttribute("aria-expanded", "true");
+    document.documentElement.classList.add("design-lock");
+    activeDrawer = entry;
+  }
+
+  var entries = stages.map(function (stage) {
+    var card = stage.closest(".design");
+    var opts = Array.prototype.slice.call(stage.querySelectorAll(".design-opts > .design-opt"));
+    var items = Array.prototype.slice.call(stage.querySelectorAll(".design-rail-item"));
+    var names = opts.map(function (o) {
+      var h = o.querySelector(".design-opt-name");
+      return h ? h.textContent.trim() : "";
+    });
+    var entry = {
+      stage: stage,
+      card: card,
+      opts: opts,
+      items: items,
+      names: names,
+      idx: 0,
+      open: false,
+      menuBtn: stage.querySelector(".design-mbar-menu"),
+      countEl: stage.querySelector(".design-mbar-count"),
+      nowEl: stage.querySelector(".design-mbar-now"),
+      prevBtn: stage.querySelector(".design-mbar-prev"),
+      nextBtn: stage.querySelector(".design-mbar-next"),
+      progEl: stage.querySelector(".design-mbar-prog"),
+      posEl: stage.querySelector(".design-rail-pos"),
+      fillEl: stage.querySelector(".design-rail-fill"),
+      scrim: stage.querySelector(".design-rail-scrim"),
+      closeBtn: stage.querySelector(".design-rail-close"),
+    };
+
+    function goTo(i) {
+      var target = opts[Math.max(0, Math.min(opts.length - 1, i))];
+      if (!target) return;
+      closeDrawer(entry);
+      var y = window.scrollY + target.getBoundingClientRect().top - barOffset(stage);
+      window.scrollTo({ top: Math.max(0, y), behavior: reduce ? "auto" : "smooth" });
+    }
+
+    items.forEach(function (btn, i) {
+      btn.addEventListener("click", function () { goTo(i); });
+    });
+    if (entry.prevBtn) entry.prevBtn.addEventListener("click", function () { goTo(entry.idx - 1); });
+    if (entry.nextBtn) entry.nextBtn.addEventListener("click", function () { goTo(entry.idx + 1); });
+    if (entry.menuBtn) {
+      entry.menuBtn.addEventListener("click", function () {
+        if (entry.open) closeDrawer(entry);
+        else openDrawer(entry);
+      });
+    }
+    if (entry.closeBtn) entry.closeBtn.addEventListener("click", function () { closeDrawer(entry); });
+    if (entry.scrim) entry.scrim.addEventListener("click", function () { closeDrawer(entry); });
+    return entry;
+  });
+
+  document.addEventListener("keydown", function (e) {
+    if (e.key === "Escape" && activeDrawer) {
+      var btn = activeDrawer.menuBtn;
+      closeDrawer(activeDrawer);
+      if (btn) btn.focus();
+    }
+  });
+
+  function updateEntry(e) {
+    if (!e.opts.length) return;
+    var pad = barOffset(e.stage);
+    var focal = pad + Math.min(160, window.innerHeight * 0.22);
+    var stageRect = e.stage.getBoundingClientRect();
+    var inView = stageRect.top <= focal && stageRect.bottom >= pad + 32;
+    e.stage.classList.toggle("is-in-view", inView);
+
+    var best = 0;
+    for (var i = 0; i < e.opts.length; i++) {
+      if (e.opts[i].getBoundingClientRect().top <= focal) best = i;
+    }
+
+    var firstTop = e.opts[0].getBoundingClientRect().top;
+    var lastTop = e.opts[e.opts.length - 1].getBoundingClientRect().top;
+    var span = Math.max(1, lastTop - firstTop);
+    var p = Math.max(0, Math.min(1, (focal - firstTop) / span));
+
+    if (e.fillEl) e.fillEl.style.setProperty("--rail-p", p.toFixed(4));
+    if (e.progEl) e.progEl.style.setProperty("--rail-p", p.toFixed(4));
+
+    if (best !== e.idx || !e.inited) {
+      e.inited = true;
+      e.idx = best;
+      var total = e.opts.length;
+      e.items.forEach(function (btn, idx) {
+        var on = idx === best;
+        btn.classList.toggle("is-active", on);
+        btn.classList.toggle("is-past", idx < best);
+        if (on) btn.setAttribute("aria-current", "true");
+        else btn.removeAttribute("aria-current");
+      });
+      if (e.posEl) e.posEl.textContent = (best + 1) + " / " + total;
+      if (e.countEl) e.countEl.textContent = (best + 1) + "/" + total;
+      if (e.nowEl) e.nowEl.textContent = e.names[best] || "";
+      if (e.prevBtn) e.prevBtn.disabled = best <= 0;
+      if (e.nextBtn) e.nextBtn.disabled = best >= total - 1;
+    }
+  }
+
+  var raf = 0;
+  function tick() {
+    raf = 0;
+    for (var i = 0; i < entries.length; i++) updateEntry(entries[i]);
+  }
+  function schedule() {
+    if (!raf) raf = window.requestAnimationFrame(tick);
+  }
+  window.addEventListener("scroll", schedule, { passive: true });
+  window.addEventListener("resize", function () {
+    if (window.innerWidth >= 760 && activeDrawer) closeDrawer(activeDrawer);
+    schedule();
+  }, { passive: true });
+  tick();
+})();`;
+
 resetIds();
 const html = `<!doctype html>
 <html lang="en">
@@ -1074,6 +1261,9 @@ ${PAGE_SCRIPT}
 </script>
 <script>
 ${MOOD_SCRIPT}
+</script>
+<script>
+${DESIGN_VIEWER_SCRIPT}
 </script>
 <script defer src="${v("assets/config.js")}"></script>
 <script defer src="${v("assets/review.js")}"></script>

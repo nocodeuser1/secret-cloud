@@ -10,7 +10,7 @@
       testers to automatically see the updated Field Guide on their next visit.
    ========================================================================== */
 window.SECRET_CLOUD_GUIDE = {
-  version: "2026.10.2",
+  version: "2026.10.3",
   autoShowOnFirstVisit: true,
 
   header: {
@@ -108,8 +108,8 @@ window.SECRET_CLOUD_GUIDE = {
         { badge: "World / Radar", desc: "Satellite canopy vs. dark radar (+ live AR Cam)." },
         { badge: "Play & \u25CF Weave", desc: "Play live in key or anchor a 7.5s firefly loop." },
         { badge: "Shape & Notes", desc: "Sculpt a stem's grain & warmth or leave a note." },
-        { badge: "+ Drop & Park \u25BE", desc: "Plant new audio rings, switch parks, or weather." },
-        { badge: "Echoes", desc: "Nearby bearings, QR cards, and unlocked live tapes." }
+        { badge: "+ Drop & Park \u25BE", desc: "Record mic, drop audio loops, or switch parks." },
+        { badge: "Echoes & \u263E Eyes-Up", desc: "Live show tapes, QR cards, and dark pocket mode." }
       ]
     }
   ],

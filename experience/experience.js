@@ -98,6 +98,211 @@
   }
 
   // ---------------------------------------------------------------------------
+  // 0B. IndexedDB Custom Audio Blob Store & Compact Shareable URL Codec
+  // ---------------------------------------------------------------------------
+  var audioBlobStore = (function () {
+    var DB_NAME = "secret_cloud_audio_blobs_v1";
+    var STORE_NAME = "blobs";
+
+    function openDb(cb) {
+      if (typeof indexedDB === "undefined") {
+        cb(null);
+        return;
+      }
+      try {
+        var req = indexedDB.open(DB_NAME, 1);
+        req.onupgradeneeded = function () {
+          var db = req.result;
+          if (!db.objectStoreNames.contains(STORE_NAME)) {
+            db.createObjectStore(STORE_NAME, { keyPath: "id" });
+          }
+        };
+        req.onsuccess = function () { cb(req.result); };
+        req.onerror = function () { cb(null); };
+      } catch (_) {
+        cb(null);
+      }
+    }
+
+    return {
+      save: function (dropId, blob) {
+        if (!dropId || !blob) return;
+        openDb(function (db) {
+          if (!db) return;
+          try {
+            var tx = db.transaction(STORE_NAME, "readwrite");
+            tx.objectStore(STORE_NAME).put({ id: String(dropId), blob: blob, savedAt: Date.now() });
+          } catch (_) {}
+        });
+      },
+      loadAll: function (onRecord) {
+        openDb(function (db) {
+          if (!db) return;
+          try {
+            var tx = db.transaction(STORE_NAME, "readonly");
+            var req = tx.objectStore(STORE_NAME).getAll();
+            req.onsuccess = function () {
+              var list = req.result || [];
+              for (var i = 0; i < list.length; i++) {
+                if (list[i] && list[i].id && list[i].blob) {
+                  onRecord(list[i].id, list[i].blob);
+                }
+              }
+            };
+          } catch (_) {}
+        });
+      }
+    };
+  })();
+
+  function copyTextToClipboard(text, onDone) {
+    if (navigator.clipboard && typeof navigator.clipboard.writeText === "function") {
+      navigator.clipboard.writeText(text).then(function () {
+        if (onDone) onDone(true);
+      }).catch(function () {
+        fallbackCopyText(text, onDone);
+      });
+      return;
+    }
+    fallbackCopyText(text, onDone);
+  }
+
+  function fallbackCopyText(text, onDone) {
+    try {
+      var ta = document.createElement("textarea");
+      ta.value = text;
+      ta.setAttribute("readonly", "readonly");
+      ta.style.position = "fixed";
+      ta.style.opacity = "0";
+      ta.style.left = "-9999px";
+      document.body.appendChild(ta);
+      ta.select();
+      var ok = document.execCommand("copy");
+      document.body.removeChild(ta);
+      if (onDone) onDone(Boolean(ok));
+    } catch (_) {
+      if (onDone) onDone(false);
+    }
+  }
+
+  function encodeBase64UrlUtf8(str) {
+    try {
+      var bytes = new TextEncoder().encode(str);
+      var bin = "";
+      for (var i = 0; i < bytes.length; i++) bin += String.fromCharCode(bytes[i]);
+      return btoa(bin).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+    } catch (_) {
+      return "";
+    }
+  }
+
+  function decodeBase64UrlUtf8(b64) {
+    try {
+      var norm = String(b64 || "").replace(/-/g, "+").replace(/_/g, "/");
+      while (norm.length % 4) norm += "=";
+      var bin = atob(norm);
+      var bytes = new Uint8Array(bin.length);
+      for (var i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+      return new TextDecoder().decode(bytes);
+    } catch (_) {
+      return "";
+    }
+  }
+
+  function encodeCloudSharePayload(reg) {
+    if (!reg) return "";
+    var oLat = Number((reg.originLat || GUTHRIE_LAT).toFixed(5));
+    var oLon = Number((reg.originLon || GUTHRIE_LON).toFixed(5));
+    var cosLat = Math.max(0.15, Math.cos((oLat * Math.PI) / 180));
+    var compactDrops = (reg.drops || []).slice(0, 12).map(function (d) {
+      var eastM = Math.round((d.lon - oLon) * 111320 * cosLat);
+      var northM = Math.round((d.lat - oLat) * 111320);
+      var p = d.params || { granular: 48, warmth: 72, pitchIdx: 3 };
+      var firstNote = (d.stones && d.stones[0] && d.stones[0].text) ? d.stones[0].text : (d.line || "");
+      return [
+        String(d.title || d.label || "Drop").slice(0, 32),
+        String(d.label || d.title || "Drop").slice(0, 22),
+        String(firstNote).slice(0, 96),
+        d.kind || "stem",
+        d.stem === "recorded" ? "pad" : (d.stem || "pad"),
+        eastM,
+        northM,
+        Math.round(d.outerM || 44),
+        Math.round(d.innerM || 12),
+        Math.round(p.granular === undefined ? 48 : p.granular),
+        Math.round(p.warmth === undefined ? 72 : p.warmth),
+        Math.round(p.pitchIdx === undefined ? 3 : p.pitchIdx)
+      ];
+    });
+    return encodeBase64UrlUtf8(JSON.stringify({
+      v: 1,
+      id: String(reg.id || ("shared-" + Date.now())).slice(0, 28),
+      n: String(reg.name || "Shared Park Cloud").slice(0, 36),
+      s: String(reg.shortName || (reg.name || "Shared Park").split(" · ")[0]).slice(0, 20),
+      sub: String(reg.subtitle || "Shared Listening Cloud").slice(0, 36),
+      o: [oLat, oLon],
+      d: compactDrops
+    }));
+  }
+
+  function decodeCloudSharePayload(encoded) {
+    var jsonStr = decodeBase64UrlUtf8(encoded);
+    if (!jsonStr) return null;
+    try {
+      var obj = JSON.parse(jsonStr);
+      if (!obj || !Array.isArray(obj.o) || obj.o.length < 2 || !Array.isArray(obj.d) || !obj.d.length) {
+        return null;
+      }
+      var oLat = clamp(Number(obj.o[0]) || GUTHRIE_LAT, -85, 85);
+      var oLon = clamp(Number(obj.o[1]) || GUTHRIE_LON, -180, 180);
+      var regId = String(obj.id || "shared-cloud");
+      var drops = obj.d.map(function (row, idx) {
+        var pt = offsetLatLon(oLat, oLon, Number(row[5]) || 0, Number(row[6]) || 0);
+        var kind = row[3] || "stem";
+        var hue = kind === "easter-egg"
+          ? [232, 126, 88]
+          : kind === "show"
+            ? [226, 88, 62]
+            : (row[4] === "violin" ? [242, 192, 102] : [100, 203, 176]);
+        var line = String(row[2] || "Step inside the ring as the sound opens.");
+        return {
+          id: regId + "-sd-" + idx,
+          eyebrow: (idx + 1) + " · SHARED FREQUENCY",
+          title: String(row[0] || "Shared Stem"),
+          label: String(row[1] || row[0] || "Shared Stem"),
+          line: line,
+          kind: kind,
+          stem: row[4] || "pad",
+          noteIdx: idx + 1,
+          lat: pt.lat,
+          lon: pt.lon,
+          outerM: clamp(Number(row[7]) || 44, 10, 95),
+          innerM: clamp(Number(row[8]) || 12, 4, 42),
+          hue: hue,
+          params: {
+            granular: clamp(Number(row[9]) || 48, 0, 100),
+            warmth: clamp(Number(row[10]) || 72, 0, 100),
+            pitchIdx: clamp(Number(row[11]) || 3, 0, 8)
+          },
+          stones: [{ text: line, author: "Shared Cloud", when: "Field Link" }]
+        };
+      });
+      return {
+        id: regId,
+        name: String(obj.n || "Shared Park Cloud"),
+        shortName: String(obj.s || "Shared Park"),
+        subtitle: String(obj.sub || "Shared Listening Cloud"),
+        originLat: oLat,
+        originLon: oLon,
+        ghostLoops: [makeSeededGhostLoop(oLat, oLon, "Kellen")],
+        drops: drops
+      };
+    } catch (_) {
+      return null;
+    }
+  }
+
+  // ---------------------------------------------------------------------------
   // 1. Park Soundscape Regions & Pre-Seeded Woven Ghost Loops
   // ---------------------------------------------------------------------------
   function makeSeededGhostLoop(lat, lon, author) {
@@ -828,8 +1033,20 @@
     var started = false;
     var unlockedOnce = false;
     var onStateChangeHook = null;
+    var onTapeStateHook = null;
     var dropVoices = new Map();
+    var customBuffers = new Map();
+    var pendingRawBlobs = new Map();
+    var activeAudition = null;
     var lastSpatialAt = 0;
+    var rainDropClock = 1.4;
+
+    // Unlocked Secret-Show "Blanket Set in the Woods" Live Set Tape Player State (76 BPM)
+    var liveTapeBus = null;
+    var liveTapeActive = false;
+    var liveTapeTimerId = null;
+    var liveTapeStep = 0;
+    var liveTapeNextTime = 0;
 
     // High-Fidelity Mechanical Typewriter Foley State
     var typewriterBuffers = null;
@@ -1691,8 +1908,32 @@
       fieldAirGain.connect(master);
       fieldAirSrc.start();
 
+      // Unlocked Secret-Show Live Set Tape Bus (routed to dry master + Velvet Hall + Microcosm Grain)
+      liveTapeBus = ctx.createGain();
+      liveTapeBus.gain.setValueAtTime(0.0001, ctx.currentTime);
+      var tapeDry = ctx.createGain();
+      tapeDry.gain.value = 0.78;
+      var tapeHall = ctx.createGain();
+      tapeHall.gain.value = 0.48;
+      var tapeGrain = ctx.createGain();
+      tapeGrain.gain.value = 0.26;
+      liveTapeBus.connect(tapeDry);
+      tapeDry.connect(master);
+      liveTapeBus.connect(tapeHall);
+      tapeHall.connect(velvetConvolver);
+      liveTapeBus.connect(tapeGrain);
+      tapeGrain.connect(grainBus);
+
       started = true;
       notifyAudioState();
+      if (pendingRawBlobs.size > 0) {
+        pendingRawBlobs.forEach(function (blob, dropId) {
+          decodeAudioBlob(blob).then(function (buf) {
+            if (buf) registerDropAudioBuffer(dropId, buf);
+          }).catch(function () {});
+        });
+        pendingRawBlobs.clear();
+      }
       if (ctx.state === "running" && introDesired) {
         startIntroSchedulerIfReady();
       }
@@ -2052,6 +2293,376 @@
       }
     }
 
+    // --- Custom Recorded / Uploaded Audio Buffer Decoding & Auditioning ---
+    function stopAudition() {
+      if (!activeAudition) return;
+      var cur = activeAudition;
+      activeAudition = null;
+      if (cur.timer) clearTimeout(cur.timer);
+      if (ctx && cur.gain) {
+        try {
+          var now = ctx.currentTime;
+          cur.gain.gain.cancelScheduledValues(now);
+          cur.gain.gain.setTargetAtTime(0.0001, now, 0.03);
+        } catch (_) {}
+      }
+      setTimeout(function () {
+        try { cur.src.stop(); cur.src.disconnect(); cur.gain.disconnect(); } catch (_) {}
+      }, 110);
+      if (typeof cur.onState === "function") cur.onState(false);
+    }
+
+    function toggleAuditionBuffer(audioBuffer, onState) {
+      if (!audioBuffer) return;
+      if (activeAudition) {
+        stopAudition();
+        return;
+      }
+      unlockFromGesture();
+      if (!ctx) return;
+
+      var now = ctx.currentTime;
+      var src = ctx.createBufferSource();
+      src.buffer = audioBuffer;
+      var g = ctx.createGain();
+      var previewDur = Math.min(audioBuffer.duration || 6, 8.5);
+      g.gain.setValueAtTime(0.0001, now);
+      g.gain.linearRampToValueAtTime(0.72, now + 0.06);
+      if (previewDur > 0.35) {
+        g.gain.setValueAtTime(0.72, now + previewDur - 0.24);
+        g.gain.exponentialRampToValueAtTime(0.0001, now + previewDur);
+      }
+
+      src.connect(g);
+      g.connect(master);
+      if (velvetConvolver) {
+        var hallTap = ctx.createGain();
+        hallTap.gain.setValueAtTime(0.18, now);
+        g.connect(hallTap);
+        hallTap.connect(velvetConvolver);
+      }
+
+      var rec = { src: src, gain: g, onState: onState, timer: null };
+      activeAudition = rec;
+      if (typeof onState === "function") onState(true);
+
+      rec.timer = setTimeout(function () {
+        if (activeAudition === rec) stopAudition();
+      }, Math.round(previewDur * 1000) + 60);
+
+      src.onended = function () {
+        if (activeAudition === rec) stopAudition();
+      };
+      src.start(now, 0, previewDur + 0.04);
+    }
+
+    function decodeAudioBlob(blob) {
+      if (!blob || typeof blob.arrayBuffer !== "function") {
+        return Promise.reject(new Error("Invalid audio blob"));
+      }
+      if (!started) init();
+      if (!ctx) return Promise.reject(new Error("AudioContext unavailable"));
+      return blob.arrayBuffer().then(function (ab) {
+        return new Promise(function (resolve, reject) {
+          try {
+            var p = ctx.decodeAudioData(
+              ab.slice(0),
+              function (decoded) { resolve(decoded); },
+              function (err) { reject(err || new Error("Audio decode failed")); }
+            );
+            if (p && typeof p.then === "function") {
+              p.then(resolve).catch(reject);
+            }
+          } catch (e) {
+            reject(e);
+          }
+        });
+      });
+    }
+
+    function attachCustomBufferToVoice(v, audioBuffer) {
+      if (!ctx || !v || !audioBuffer) return;
+      if (v.bufferSource) {
+        try { v.bufferSource.stop(); v.bufferSource.disconnect(); } catch (_) {}
+      }
+      if (v.oscList && v.oscList.length) {
+        v.oscList.forEach(function (o) {
+          try { o.stop(); o.disconnect(); } catch (_) {}
+        });
+        v.oscList = [];
+      }
+      var bufSrc = ctx.createBufferSource();
+      bufSrc.buffer = audioBuffer;
+      bufSrc.loop = true;
+      var bufGain = ctx.createGain();
+      bufGain.gain.value = 0.88;
+      bufSrc.connect(bufGain);
+      bufGain.connect(v.filter);
+      bufSrc.start();
+      v.bufferSource = bufSrc;
+    }
+
+    function registerDropAudioBuffer(dropId, audioBuffer) {
+      if (!dropId || !audioBuffer) return;
+      var key = String(dropId);
+      customBuffers.set(key, audioBuffer);
+      if (dropVoices.has(key)) {
+        attachCustomBufferToVoice(dropVoices.get(key), audioBuffer);
+      }
+    }
+
+    function queueRawAudioBlob(dropId, blob) {
+      if (!dropId || !blob) return;
+      var key = String(dropId);
+      if (started && ctx) {
+        decodeAudioBlob(blob).then(function (buf) {
+          if (buf) registerDropAudioBuffer(key, buf);
+        }).catch(function () {});
+      } else {
+        pendingRawBlobs.set(key, blob);
+      }
+    }
+
+    // --- Unlocked Show Reward: "Blanket Set in the Woods" Live Set Tape Player ---
+    var TAPE_STEP_SEC = 60 / 76 / 2; // 76 BPM intimate eighth-note fingerpicking grid
+    var TAPE_BARS = [
+      {
+        // I: Dadd9 (open D acoustic guitar tuning)
+        pad: [146.83, 220.00, 293.66, 369.99],
+        pick: [146.83, 220.00, 293.66, 369.99, 329.63, 293.66, 220.00, 369.99],
+        violinFreq: 587.33,
+        violinTo: 554.37
+      },
+      {
+        // IV: G6(add9)
+        pad: [98.00, 196.00, 246.94, 329.63],
+        pick: [98.00, 196.00, 246.94, 329.63, 369.99, 329.63, 246.94, 293.66],
+        violinFreq: 493.88,
+        violinTo: 440.00
+      },
+      {
+        // vi: Bm11
+        pad: [123.47, 185.00, 246.94, 329.63],
+        pick: [123.47, 185.00, 293.66, 369.99, 329.63, 293.66, 185.00, 246.94],
+        violinFreq: 369.99,
+        violinTo: 440.00
+      },
+      {
+        // V: A6sus4 -> Aadd9
+        pad: [110.00, 164.81, 220.00, 293.66],
+        pick: [110.00, 220.00, 293.66, 329.63, 277.18, 220.00, 329.63, 277.18],
+        violinFreq: 440.00,
+        violinTo: 369.99
+      }
+    ];
+
+    function notifyTapeState() {
+      if (typeof onTapeStateHook === "function") {
+        onTapeStateHook(liveTapeActive);
+      }
+    }
+
+    function scheduleTapeGuitarPluck(freq, time, accent, panPos) {
+      if (!ctx || !liveTapeBus) return;
+      var dur = TAPE_STEP_SEC * (accent ? 2.6 : 2.1);
+      var lp = ctx.createBiquadFilter();
+      lp.type = "lowpass";
+      lp.Q.setValueAtTime(1.45, time);
+      lp.frequency.setValueAtTime(accent ? 2150 : 1620, time);
+      lp.frequency.exponentialRampToValueAtTime(340, time + dur);
+
+      var g = ctx.createGain();
+      var peak = accent ? 0.145 : 0.105;
+      g.gain.setValueAtTime(0.0001, time);
+      g.gain.linearRampToValueAtTime(peak, time + 0.009);
+      g.gain.exponentialRampToValueAtTime(0.0001, time + dur);
+
+      var o1 = ctx.createOscillator();
+      o1.type = "triangle";
+      o1.frequency.setValueAtTime(freq, time);
+      var o2 = ctx.createOscillator();
+      o2.type = "sawtooth";
+      o2.frequency.setValueAtTime(freq * 1.0016, time);
+      var g2 = ctx.createGain();
+      g2.gain.setValueAtTime(0.26, time);
+      o2.connect(g2);
+
+      o1.connect(lp);
+      g2.connect(lp);
+
+      if (ctx.createStereoPanner) {
+        var pan = ctx.createStereoPanner();
+        pan.pan.setValueAtTime(panPos, time);
+        lp.connect(pan);
+        pan.connect(g);
+      } else {
+        lp.connect(g);
+      }
+      g.connect(liveTapeBus);
+
+      o1.start(time);
+      o2.start(time);
+      o1.stop(time + dur + 0.03);
+      o2.stop(time + dur + 0.03);
+    }
+
+    function scheduleTapeWarmBlanketPad(freqs, time, durSec) {
+      if (!ctx || !liveTapeBus) return;
+      var lp = ctx.createBiquadFilter();
+      lp.type = "lowpass";
+      lp.frequency.setValueAtTime(460, time);
+      lp.frequency.linearRampToValueAtTime(720, time + durSec * 0.5);
+      lp.frequency.linearRampToValueAtTime(420, time + durSec + 0.8);
+
+      var g = ctx.createGain();
+      g.gain.setValueAtTime(0.0001, time);
+      g.gain.linearRampToValueAtTime(0.085, time + 0.65);
+      g.gain.setValueAtTime(0.078, time + durSec - 0.25);
+      g.gain.exponentialRampToValueAtTime(0.0001, time + durSec + 0.9);
+      lp.connect(g);
+      g.connect(liveTapeBus);
+
+      for (var i = 0; i < freqs.length; i++) {
+        var o = ctx.createOscillator();
+        o.type = i === 0 ? "triangle" : "sine";
+        o.frequency.setValueAtTime(freqs[i] * (1 + (i - 1.5) * 0.0014), time);
+        o.connect(lp);
+        o.start(time);
+        o.stop(time + durSec + 0.95);
+      }
+    }
+
+    function scheduleTapeBowedLine(fStart, fEnd, time, durSec) {
+      if (!ctx || !liveTapeBus) return;
+      var body = ctx.createBiquadFilter();
+      body.type = "bandpass";
+      body.frequency.setValueAtTime(720, time);
+      body.Q.setValueAtTime(1.6, time);
+
+      var g = ctx.createGain();
+      g.gain.setValueAtTime(0.0001, time);
+      g.gain.linearRampToValueAtTime(0.056, time + durSec * 0.36);
+      g.gain.setValueAtTime(0.050, time + durSec * 0.72);
+      g.gain.exponentialRampToValueAtTime(0.0001, time + durSec + 0.45);
+
+      var o = ctx.createOscillator();
+      o.type = "sawtooth";
+      o.frequency.setValueAtTime(fStart, time);
+      o.frequency.exponentialRampToValueAtTime(fEnd, time + durSec * 0.66);
+
+      var vib = ctx.createOscillator();
+      vib.frequency.setValueAtTime(4.6, time);
+      var vibG = ctx.createGain();
+      vibG.gain.setValueAtTime(2.1, time);
+      vib.connect(vibG);
+      vibG.connect(o.frequency);
+
+      o.connect(body);
+      body.connect(g);
+      if (ctx.createStereoPanner) {
+        var pan = ctx.createStereoPanner();
+        pan.pan.setValueAtTime(0.24, time);
+        g.connect(pan);
+        pan.connect(liveTapeBus);
+      } else {
+        g.connect(liveTapeBus);
+      }
+
+      vib.start(time);
+      o.start(time);
+      vib.stop(time + durSec + 0.5);
+      o.stop(time + durSec + 0.5);
+    }
+
+    function pumpLiveTapeScheduler() {
+      if (!started || !ctx || !liveTapeActive || ctx.state !== "running") return;
+      var now = ctx.currentTime;
+      if (liveTapeNextTime < now - 0.12 || liveTapeNextTime > now + 1.5) {
+        liveTapeNextTime = now + 0.04;
+      }
+      while (liveTapeNextTime < now + 0.24) {
+        var barIdx = Math.floor(liveTapeStep / 8) % TAPE_BARS.length;
+        var slot = liveTapeStep % 8;
+        var bar = TAPE_BARS[barIdx];
+        if (slot === 0) {
+          scheduleTapeWarmBlanketPad(bar.pad, liveTapeNextTime, TAPE_STEP_SEC * 8);
+        }
+        if (slot === 2) {
+          scheduleTapeBowedLine(bar.violinFreq, bar.violinTo, liveTapeNextTime, TAPE_STEP_SEC * 5.6);
+        }
+        var pickFreq = bar.pick[slot % bar.pick.length];
+        var pan = -0.22 + ((slot % 4) - 1.5) * 0.14;
+        scheduleTapeGuitarPluck(pickFreq, liveTapeNextTime, slot === 0 || slot === 3, pan);
+
+        liveTapeNextTime += TAPE_STEP_SEC;
+        liveTapeStep = (liveTapeStep + 1) % (8 * TAPE_BARS.length);
+      }
+    }
+
+    function stopLiveSetTape() {
+      if (!liveTapeActive && liveTapeTimerId === null) return;
+      liveTapeActive = false;
+      if (liveTapeTimerId !== null) {
+        clearInterval(liveTapeTimerId);
+        liveTapeTimerId = null;
+      }
+      if (ctx && liveTapeBus) {
+        var now = ctx.currentTime;
+        liveTapeBus.gain.cancelScheduledValues(now);
+        liveTapeBus.gain.setTargetAtTime(0.0001, now, 0.18);
+      }
+      notifyTapeState();
+    }
+
+    function toggleLiveSetTape() {
+      if (liveTapeActive) {
+        stopLiveSetTape();
+        return false;
+      }
+      unlockFromGesture();
+      if (!ctx || !liveTapeBus) return false;
+      if (muted) setMuted(false);
+      liveTapeActive = true;
+      liveTapeStep = 0;
+      var now = ctx.currentTime;
+      liveTapeNextTime = now + 0.05;
+      liveTapeBus.gain.cancelScheduledValues(now);
+      liveTapeBus.gain.setTargetAtTime(0.84, now, 0.32);
+      pumpLiveTapeScheduler();
+      if (liveTapeTimerId !== null) clearInterval(liveTapeTimerId);
+      liveTapeTimerId = setInterval(pumpLiveTapeScheduler, 80);
+      notifyTapeState();
+      return true;
+    }
+
+    function triggerRainCanopyHarmonic() {
+      if (!ctx || muted || !velvetConvolver) return;
+      var notes = [587.33, 659.25, 739.99, 880.00, 1108.73, 1174.66];
+      var freq = notes[Math.floor(Math.random() * notes.length)];
+      var now = ctx.currentTime;
+      var dur = 1.05 + Math.random() * 0.45;
+      var o = ctx.createOscillator();
+      o.type = "sine";
+      o.frequency.setValueAtTime(freq, now);
+      var g = ctx.createGain();
+      g.gain.setValueAtTime(0.0001, now);
+      g.gain.linearRampToValueAtTime(0.025, now + 0.018);
+      g.gain.exponentialRampToValueAtTime(0.0001, now + dur);
+      o.connect(g);
+      if (ctx.createStereoPanner) {
+        var pan = ctx.createStereoPanner();
+        pan.pan.setValueAtTime((Math.random() * 2 - 1) * 0.78, now);
+        g.connect(pan);
+        pan.connect(velvetConvolver);
+        pan.connect(grainBus);
+      } else {
+        g.connect(velvetConvolver);
+        g.connect(grainBus);
+      }
+      o.start(now);
+      o.stop(now + dur + 0.04);
+    }
+
     function createVoiceForDrop(drop) {
       if (!ctx) return null;
       var filter = ctx.createBiquadFilter();
@@ -2064,7 +2675,7 @@
       gain.gain.value = 0.0;
 
       var grainSend = ctx.createGain();
-      grainSend.gain.value = 0.25;
+      grainSend.gain.value = 0.0;
 
       if (panner) {
         filter.connect(panner);
@@ -2079,8 +2690,21 @@
       var oscList = [];
       var baseFreqs = [];
       var stem = drop.stem || "custom";
+      var dropKey = String(drop.id || drop.label);
+      var customBuf = customBuffers.get(dropKey);
+      var bufferSource = null;
 
-      if (stem === "breeze") {
+      if (customBuf) {
+        // Real recorded voice / guitar / uploaded loop buffer spatialized through filter -> panner -> dB ring gain!
+        bufferSource = ctx.createBufferSource();
+        bufferSource.buffer = customBuf;
+        bufferSource.loop = true;
+        var bufGain = ctx.createGain();
+        bufGain.gain.value = 0.88;
+        bufferSource.connect(bufGain);
+        bufGain.connect(filter);
+        bufferSource.start();
+      } else if (stem === "breeze") {
         var len = ctx.sampleRate * 2;
         var buf = ctx.createBuffer(1, len, ctx.sampleRate);
         var data = buf.getChannelData(0);
@@ -2115,45 +2739,77 @@
           oscList.push(o);
         });
       } else if (stem === "pad") {
+        // Organic breathing tape-pad: slow 0.085 Hz (~11.8s) chorus drift & upper-harmonic swell
+        var padLfo = ctx.createOscillator();
+        padLfo.type = "sine";
+        padLfo.frequency.value = 0.085;
+        var padDriftG = ctx.createGain();
+        padDriftG.gain.value = 3.2; // subtle +-3.2 cents analog tape wow
+        var padSwellG = ctx.createGain();
+        padSwellG.gain.value = 0.032;
+        padLfo.connect(padDriftG);
+        padLfo.connect(padSwellG);
+        padLfo.start();
+
         baseFreqs = [73.42, 110.0, 146.83, 185.0, 329.63];
         baseFreqs.forEach(function (f, idx) {
           var o = ctx.createOscillator();
           o.type = idx < 2 ? "triangle" : "sine";
           o.frequency.value = f * (1 + (idx - 2) * 0.0018);
+          if (idx >= 2) padDriftG.connect(o.detune);
           var g = ctx.createGain();
-          g.gain.value = idx === 0 ? 0.15 : 0.08;
+          g.gain.value = idx === 0 ? 0.15 : 0.076;
+          if (idx >= 3) padSwellG.connect(g.gain);
           o.connect(g);
           g.connect(filter);
           o.start();
           oscList.push(o);
         });
       } else if (stem === "voice") {
-        var formant = ctx.createBiquadFilter();
-        formant.type = "bandpass";
-        formant.frequency.value = 780;
-        formant.Q.value = 2.8;
-        var lfo = ctx.createOscillator();
-        lfo.frequency.value = 0.16;
-        var lfoG = ctx.createGain();
-        lfoG.gain.value = 220;
-        lfo.connect(lfoG);
-        lfoG.connect(formant.frequency);
-        lfo.start();
-        formant.connect(filter);
+        // Dual counter-moving vowel formants (oo <-> ah <-> eh) for organic wordless choir breathing
+        var formantA = ctx.createBiquadFilter();
+        formantA.type = "bandpass";
+        formantA.frequency.value = 720;
+        formantA.Q.value = 2.9;
+        var formantB = ctx.createBiquadFilter();
+        formantB.type = "bandpass";
+        formantB.frequency.value = 1480;
+        formantB.Q.value = 3.2;
+
+        var lfoA = ctx.createOscillator();
+        lfoA.frequency.value = 0.14;
+        var lfoAG = ctx.createGain();
+        lfoAG.gain.value = 210;
+        lfoA.connect(lfoAG);
+        lfoAG.connect(formantA.frequency);
+        lfoA.start();
+
+        var lfoB = ctx.createOscillator();
+        lfoB.frequency.value = 0.095;
+        var lfoBG = ctx.createGain();
+        lfoBG.gain.value = -310;
+        lfoB.connect(lfoBG);
+        lfoBG.connect(formantB.frequency);
+        lfoB.start();
+
+        formantA.connect(filter);
+        formantB.connect(filter);
 
         baseFreqs = [220.0, 277.18, 329.63];
         baseFreqs.forEach(function (f, idx) {
           var o = ctx.createOscillator();
           o.type = "sawtooth";
-          o.frequency.value = f * (1 + idx * 0.002);
+          o.frequency.value = f * (1 + idx * 0.0022);
           var g = ctx.createGain();
-          g.gain.value = 0.075;
+          g.gain.value = 0.056;
           o.connect(g);
-          g.connect(formant);
+          g.connect(formantA);
+          g.connect(formantB);
           o.start();
           oscList.push(o);
         });
       } else if (stem === "violin") {
+        // Expressive slow bow-pressure phrasing swell (0.125 Hz ~ 8s bow stroke) + body resonance
         var body = ctx.createBiquadFilter();
         body.type = "peaking";
         body.frequency.value = 540;
@@ -2161,22 +2817,54 @@
         body.gain.value = 5;
         body.connect(filter);
 
-        baseFreqs = [369.99, 554.37];
+        var bowLfo = ctx.createOscillator();
+        bowLfo.type = "sine";
+        bowLfo.frequency.value = 0.125;
+        var bowSwellG = ctx.createGain();
+        bowSwellG.gain.value = 0.032;
+        bowLfo.connect(bowSwellG);
+        bowLfo.start();
+
+        baseFreqs = [369.99, 554.37, 739.99];
         baseFreqs.forEach(function (f, idx) {
           var o = ctx.createOscillator();
-          o.type = idx === 0 ? "sawtooth" : "triangle";
+          o.type = idx === 0 ? "sawtooth" : (idx === 1 ? "triangle" : "sine");
           o.frequency.value = f;
           var vib = ctx.createOscillator();
-          vib.frequency.value = 4.5 + idx;
+          vib.frequency.value = 4.4 + idx * 0.5;
           var vibG = ctx.createGain();
-          vibG.gain.value = 2.2;
+          vibG.gain.value = idx === 2 ? 1.4 : 2.1;
           vib.connect(vibG);
           vibG.connect(o.frequency);
           vib.start();
           var g = ctx.createGain();
-          g.gain.value = idx === 0 ? 0.09 : 0.035;
+          g.gain.value = idx === 0 ? 0.082 : (idx === 1 ? 0.036 : 0.018);
+          if (idx === 0) bowSwellG.connect(g.gain);
           o.connect(g);
           g.connect(body);
+          o.start();
+          oscList.push(o);
+        });
+      } else if (stem === "pluck") {
+        // Interlocking polyrhythmic felt-kalimba / harmonic bell droplets (gated 100% upstream of filter -> gain)
+        baseFreqs = [293.66, 369.99, 440.0, 554.37, 659.25];
+        var pulseRates = [0.58, 0.43, 0.71, 0.34, 0.51];
+        baseFreqs.forEach(function (f, idx) {
+          var o = ctx.createOscillator();
+          o.type = idx % 2 === 0 ? "triangle" : "sine";
+          o.frequency.value = f;
+          var g = ctx.createGain();
+          g.gain.value = 0.034;
+          var pLfo = ctx.createOscillator();
+          pLfo.type = "sine";
+          pLfo.frequency.value = pulseRates[idx];
+          var pLfoG = ctx.createGain();
+          pLfoG.gain.value = 0.032;
+          pLfo.connect(pLfoG);
+          pLfoG.connect(g.gain);
+          pLfo.start();
+          o.connect(g);
+          g.connect(filter);
           o.start();
           oscList.push(o);
         });
@@ -2215,7 +2903,7 @@
       var shimBase = (baseFreqs[0] || 293.66) * 2;
       shimmerOsc.frequency.value = shimBase;
       var shimmerGain = ctx.createGain();
-      shimmerGain.gain.value = 0.008;
+      shimmerGain.gain.value = customBuf ? 0.0 : 0.008;
       shimmerOsc.connect(shimmerGain);
       // Route upstream through filter -> panner -> v.gain so outside a ring it is 100% silent!
       shimmerGain.connect(filter);
@@ -2228,6 +2916,7 @@
         grainSend: grainSend,
         oscList: oscList,
         baseFreqs: baseFreqs,
+        bufferSource: bufferSource,
         shimmerOsc: shimmerOsc,
         shimBase: shimBase,
         shimmerGain: shimmerGain,
@@ -2255,13 +2944,16 @@
 
       var st = PITCH_SEMITONES[clamp(Math.round(p.pitchIdx), 0, PITCH_SEMITONES.length - 1)] || 0;
       var ratio = Math.pow(2, st / 12);
+      if (v.bufferSource) {
+        v.bufferSource.playbackRate.setTargetAtTime(clamp(ratio, 0.45, 2.2), now, 0.08);
+      }
       for (var i = 0; i < v.oscList.length; i++) {
         v.oscList[i].frequency.setTargetAtTime(v.baseFreqs[i] * ratio, now, 0.08);
       }
       v.shimmerOsc.frequency.setTargetAtTime(v.shimBase * ratio, now, 0.08);
 
       var gran = clamp(p.granular / 100, 0, 1);
-      v.shimmerGain.gain.setTargetAtTime(gran * 0.022, now, 0.09);
+      v.shimmerGain.gain.setTargetAtTime(v.bufferSource ? 0.0 : gran * 0.022, now, 0.09);
       v.filter.Q.setTargetAtTime(0.8 + gran * 2.6, now, 0.1);
     }
 
@@ -2298,8 +2990,17 @@
         rainGain.gain.setTargetAtTime(isRain ? 0.16 : 0.0001, now, 0.45);
       }
 
-      // Gentle 2 dB conversational ducking of stems while the musician is actively chiming in live!
-      var playDuck = activeNotes.size > 0 ? 0.80 : 1.0;
+      // Delicate non-repeating raindrop bell harmonics on leaves during Rain Take
+      if (isRain && !muted && !introDesired && !liveTapeActive) {
+        rainDropClock -= dt;
+        if (rainDropClock <= 0) {
+          rainDropClock = 1.45 + Math.random() * 2.35;
+          triggerRainCanopyHarmonic();
+        }
+      }
+
+      // Gentle conversational ducking while chiming in live or listening to the unlocked Live Set Tape
+      var playDuck = (activeNotes.size > 0 ? 0.80 : 1.0) * (liveTapeActive ? 0.28 : 1.0);
       var maxStemPresence = 0;
 
       for (var i = 0; i < dropsWithMetrics.length; i++) {
@@ -2329,7 +3030,8 @@
         var presenceLevel = clamp(m.gain * smoothSwell, 0, 1);
         if (presenceLevel > maxStemPresence) maxStemPresence = presenceLevel;
 
-        var targetGain = presenceLevel < 0.0008 ? 0.0 : clamp(presenceLevel * hush * playDuck * 0.40, 0, 0.46);
+        var stemScale = v.bufferSource ? 0.62 : 0.40;
+        var targetGain = presenceLevel < 0.0008 ? 0.0 : clamp(presenceLevel * hush * playDuck * stemScale, 0, 0.68);
         v.gain.gain.setTargetAtTime(targetGain, now, 0.25);
 
         // Strictly gate grainSend to 0 outside the soundscape ring so zero repeating delay drone leaks!
@@ -2341,7 +3043,7 @@
         }
 
         var warmNorm = clamp(p.warmth / 100, 0, 1);
-        var duskFactor = isDusk ? 0.78 : 1.0;
+        var duskFactor = isDusk ? 0.76 : 1.0;
         var presence = 0.25 + 0.75 * presenceLevel;
         var cutoff = (230 + warmNorm * 3800) * presence * duskFactor;
         v.filter.frequency.setTargetAtTime(clamp(cutoff, 175, 6200), now, 0.26);
@@ -2357,12 +3059,14 @@
 
       // Consistent, peaceful low-frequency nocturnal air ambiance outside soundscapes or while driving
       if (fieldAirGain) {
-        var airTarget = introDesired ? 0.0001 : lerp(0.026, 0.009, clamp(maxStemPresence * 1.4, 0, 1));
+        var airTarget = (introDesired || liveTapeActive) ? 0.0001 : lerp(0.026, 0.009, clamp(maxStemPresence * 1.4, 0, 1));
         fieldAirGain.gain.setTargetAtTime(airTarget, now, 0.65);
       }
     }
 
     function silenceAllSpatialStems() {
+      stopAudition();
+      stopLiveSetTape();
       if (!started || !ctx) return;
       var now = ctx.currentTime;
       dropVoices.forEach(function (v) {
@@ -2377,6 +3081,10 @@
 
     function setMuted(m) {
       muted = Boolean(m);
+      if (muted) {
+        stopAudition();
+        stopLiveSetTape();
+      }
       if (!started && !muted) init();
       if (ctx) {
         var now = ctx.currentTime;
@@ -2400,6 +3108,15 @@
       silenceAllSpatialStems: silenceAllSpatialStems,
       isRunning: function () { return Boolean(ctx && ctx.state === "running"); },
       setOnStateChange: function (fn) { onStateChangeHook = fn; },
+      setOnTapeStateChange: function (fn) { onTapeStateHook = fn; },
+      decodeAudioBlob: decodeAudioBlob,
+      registerDropAudioBuffer: registerDropAudioBuffer,
+      queueRawAudioBlob: queueRawAudioBlob,
+      toggleAuditionBuffer: toggleAuditionBuffer,
+      stopAudition: stopAudition,
+      toggleLiveSetTape: toggleLiveSetTape,
+      stopLiveSetTape: stopLiveSetTape,
+      isLiveTapePlaying: function () { return liveTapeActive; },
       updateSpatial: updateSpatial,
       applyDropParams: applyDropParams,
       playChime: playChime,
@@ -2476,6 +3193,47 @@
   var persisted = loadRegions();
   var regions = persisted.regions;
 
+  // Restore any recorded voice/guitar or uploaded loop blobs from IndexedDB into the audio engine
+  audioBlobStore.loadAll(function (dropId, blob) {
+    sound.queueRawAudioBlob(dropId, blob);
+  });
+
+  // Parse shareable deep-links (?cloud=<base64url>, ?park=<id>, ?invite=show)
+  var bootDeepLinkRegionId = null;
+  var bootInviteShowModal = false;
+  (function parseBootDeepLinks() {
+    if (!window.location || !window.location.search) return;
+    try {
+      var sp = new URLSearchParams(window.location.search);
+      var cloudParam = sp.get("cloud");
+      var parkParam = sp.get("park");
+      if (sp.get("invite") === "show") {
+        bootInviteShowModal = true;
+      }
+      if (cloudParam) {
+        var imported = decodeCloudSharePayload(cloudParam);
+        if (imported) {
+          var existingIdx = -1;
+          for (var i = 0; i < regions.length; i++) {
+            if (regions[i].id === imported.id) existingIdx = i;
+          }
+          if (existingIdx >= 0) regions[existingIdx] = imported;
+          else regions.push(imported);
+          persisted.activeRegionId = imported.id;
+          bootDeepLinkRegionId = imported.id;
+        }
+      } else if (parkParam) {
+        for (var j = 0; j < regions.length; j++) {
+          if (regions[j].id === parkParam) {
+            persisted.activeRegionId = parkParam;
+            bootDeepLinkRegionId = parkParam;
+            break;
+          }
+        }
+      }
+    } catch (_) {}
+  })();
+
   function saveState() {
     try {
       localStorage.setItem(STORAGE_KEY, JSON.stringify({
@@ -2516,10 +3274,12 @@
   var state = {
     entered: false,
     walkerName: (persisted.walkerName && persisted.walkerName !== "Listener") ? persisted.walkerName : "Traveler",
-    bootChoice: isMobile ? "my-gps" : "guthrie",
+    bootChoice: bootDeepLinkRegionId || (isMobile ? "my-gps" : "guthrie"),
     activeLens: "horizon",
     playDeckOpen: false,
     playLatch: false,
+    eyesUpOpen: false,
+    eyesUpMode: "walk",
     region: initialReg,
     pendingArrivalRegion: null,
     gpsLive: false,
@@ -2539,6 +3299,7 @@
     vh: window.innerHeight,
     dpr: Math.min(window.devicePixelRatio || 1, 2),
     projectedHitBoxes: [],
+    archiveHitBoxes: [],
     liveRipples: [],
     playEnergy: 0,
     // Welcoming Area-Entry Ceremony State
@@ -2601,6 +3362,10 @@
     if (overworldGl) overworldGl.resize(state.vw, state.vh, state.dpr);
     uiCanvas.width = Math.max(1, Math.round(state.vw * state.dpr));
     uiCanvas.height = Math.max(1, Math.round(state.vh * state.dpr));
+    if (typeof curtainCanvas !== "undefined" && curtainCanvas) {
+      curtainCanvas.width = Math.max(1, Math.round(state.vw * state.dpr));
+      curtainCanvas.height = Math.max(1, Math.round(state.vh * state.dpr));
+    }
     syncRibbonCanvasSize();
   }
 
@@ -2759,16 +3524,28 @@
   var closeRegionSheetBtn = document.getElementById("close-region-sheet");
   var regionListEl = document.getElementById("region-list");
   var simulateParkArrivalBtn = document.getElementById("simulate-park-arrival-btn");
+  var shareRegionLinkBtn = document.getElementById("share-region-link-btn");
   var newRegionNameInput = document.getElementById("new-region-name");
   var createRegionBtn = document.getElementById("create-region-btn");
   var atmoBtns = Array.prototype.slice.call(document.querySelectorAll(".atmo-btn"));
   var weatherReadout = document.getElementById("weather-readout");
 
-  // + Drop Sheet DOM
+  // + Drop Sheet DOM (including Real Mic Recording & Audio File Loop Selector)
   var plantSheet = document.getElementById("plant-sheet");
   var closePlantSheetBtn = document.getElementById("close-plant-sheet");
   var plantCoordPreview = document.getElementById("plant-coord-preview");
   var kindBtns = Array.prototype.slice.call(document.querySelectorAll(".kind-btn"));
+  var plantAudioBadge = document.getElementById("plant-audio-badge");
+  var plantSrcBtns = Array.prototype.slice.call(document.querySelectorAll(".src-tab-btn"));
+  var plantSynthRow = document.getElementById("plant-synth-row");
+  var plantTimbreBtns = Array.prototype.slice.call(document.querySelectorAll(".timbre-chip"));
+  var plantMicRow = document.getElementById("plant-mic-row");
+  var plantMicBtn = document.getElementById("plant-mic-btn");
+  var plantAuditionBtn = document.getElementById("plant-audition-btn");
+  var plantFileRow = document.getElementById("plant-file-row");
+  var plantFileInput = document.getElementById("plant-file-input");
+  var plantFilePickBtn = document.getElementById("plant-file-pick-btn");
+  var plantFileAuditionBtn = document.getElementById("plant-file-audition-btn");
   var plantTitleInput = document.getElementById("plant-title-input");
   var plantNoteInput = document.getElementById("plant-note-input");
   var plantOuterSlider = document.getElementById("plant-outer-slider");
@@ -2777,22 +3554,43 @@
   var plantInnerVal = document.getElementById("plant-inner-val");
   var confirmPlantBtn = document.getElementById("confirm-plant-btn");
 
-  // Echoes Sheet DOM
+  // Echoes Sheet DOM (including Unlocked Live Tape Deck, Firefly Loops & Eyes-Up)
   var echoesSheet = document.getElementById("echoes-sheet");
   var closeEchoesSheetBtn = document.getElementById("close-echoes-sheet");
   var echoesWalkerName = document.getElementById("echoes-walker-name");
   var echoesRegionHeading = document.getElementById("echoes-region-heading");
+  var echoesLiveTapeBox = document.getElementById("echoes-live-tape-box");
+  var liveTapeTitleEl = document.getElementById("live-tape-title");
+  var playLiveTapeBtn = document.getElementById("play-live-tape-btn");
+  var tapeGrassLightBtn = document.getElementById("tape-grass-light-btn");
   var nearbySignalList = document.getElementById("nearby-signal-list");
+  var echoesLoopsSection = document.getElementById("echoes-loops-section");
+  var echoesLoopsList = document.getElementById("echoes-loops-list");
   var dreamSlider = document.getElementById("dream-blend");
   var dreamReadout = document.getElementById("dream-readout");
   var openQrFromEchoes = document.getElementById("open-qr-from-echoes");
   var zoomArchiveBtn = document.getElementById("zoom-archive-btn");
+  var openEyesUpBtn = document.getElementById("open-eyes-up-btn");
   var switchPassBtn = document.getElementById("switch-pass-btn");
 
-  // QR Invite Modal DOM
+  // 4-Style Secret-Show QR Invite Modal DOM
   var qrModal = document.getElementById("qr-modal");
+  var qrCardSurface = document.getElementById("qr-card-surface");
+  var qrStampText = document.getElementById("qr-stamp-text");
+  var qrStyleBtns = Array.prototype.slice.call(document.querySelectorAll(".qr-style-btn"));
+  var qrMatrixHost = document.getElementById("qr-matrix-host");
+  var qrModalTitle = document.getElementById("qr-modal-title");
+  var qrModalCopy = document.getElementById("qr-modal-copy");
+  var copyQrLinkBtn = document.getElementById("copy-qr-link-btn");
   var closeQrModalBtn = document.getElementById("close-qr-modal");
   var qrJumpBeaconBtn = document.getElementById("qr-jump-beacon-btn");
+
+  // Eyes-Up / Grass Light-Field OLED Curtain DOM
+  var eyesUpCurtain = document.getElementById("eyes-up-curtain");
+  var curtainCanvas = document.getElementById("curtain-canvas");
+  var curtainCtx = curtainCanvas ? curtainCanvas.getContext("2d") : null;
+  var curtainModeTag = document.getElementById("curtain-mode-tag");
+  var curtainStatusLine = document.getElementById("curtain-status-line");
 
   // Illustrated Field Guide Zine Modal DOM (driven by experience/guide-content.js)
   var fieldGuideModal = document.getElementById("field-guide-modal");
@@ -2826,6 +3624,17 @@
   }
   syncResponsiveModeHints();
   window.addEventListener("resize", syncResponsiveModeHints, { passive: true });
+  if (bootDeepLinkRegionId && !bootRegBtns.some(function (b) { return b.getAttribute("data-region") === bootDeepLinkRegionId; })) {
+    var customBootBtn = bootRegBtns[2];
+    if (customBootBtn) {
+      var dlReg = findRegion(bootDeepLinkRegionId);
+      customBootBtn.setAttribute("data-region", dlReg.id);
+      var nmSpan = customBootBtn.querySelector(".boot-reg-name");
+      var mtSpan = customBootBtn.querySelector(".boot-reg-meta");
+      if (nmSpan) nmSpan.textContent = dlReg.shortName || dlReg.name;
+      if (mtSpan) mtSpan.textContent = "Shared Link";
+    }
+  }
   bootRegBtns.forEach(function (btn) {
     var rId = btn.getAttribute("data-region");
     btn.setAttribute("aria-pressed", rId === state.bootChoice ? "true" : "false");
@@ -3340,6 +4149,9 @@
         onUnlockShowTape: function () {
           sound.playChime([293.66, 369.99, 440, 554.37, 659.25], 1.25);
           saveState();
+        },
+        onOpenGrassLightField: function () {
+          openEyesUpCurtain("grass");
         },
         onLeaveStone: function () {
           sound.playChime([369.99, 554.37], 0.75);
@@ -4140,7 +4952,18 @@
 
   window.addEventListener("keydown", function (e) {
     if (document.activeElement && document.activeElement.tagName === "INPUT") return;
+    if (state.eyesUpOpen && !e.repeat) {
+      if (e.key === "Escape" || e.key === " " || e.key === "Enter" || e.key.toLowerCase() === "e") {
+        e.preventDefault();
+        closeEyesUpCurtain();
+        return;
+      }
+    }
     if (fieldGuideModal && !fieldGuideModal.hidden) return;
+    if (qrModal && !qrModal.hidden) {
+      if (e.key === "Escape") qrModal.hidden = true;
+      return;
+    }
     if ((e.key === "?" || (e.key === "/" && e.shiftKey)) && !e.repeat) {
       e.preventDefault();
       if (fieldGuideApi) fieldGuideApi.open(0);
@@ -4148,6 +4971,11 @@
     }
     if (!state.entered || e.repeat) return;
     var k = e.key.toLowerCase();
+    if (k === "e" && !e.metaKey && !e.ctrlKey && !e.altKey) {
+      e.preventDefault();
+      openEyesUpCurtain("walk");
+      return;
+    }
     if (Object.prototype.hasOwnProperty.call(KEY_TO_DEGREE, k)) {
       var degIdx = KEY_TO_DEGREE[k];
       if (!activeKeyDegrees.has(k)) {
@@ -4359,8 +5187,31 @@
   // ---------------------------------------------------------------------------
   // 9. 5-Tab Musician's Dock, Region Cloud Seeder, + Drop & Echoes Sheets
   // ---------------------------------------------------------------------------
+  function stopPlantCaptureAndAudition() {
+    sound.stopAudition();
+    if (plantAuditionBtn) plantAuditionBtn.textContent = "\u25B6 Play";
+    if (plantFileAuditionBtn) plantFileAuditionBtn.textContent = "\u25B6 Play";
+    if (micRecordTimerId !== null) {
+      clearInterval(micRecordTimerId);
+      micRecordTimerId = null;
+    }
+    if (activeMicRecorder && activeMicRecorder.state === "recording") {
+      try { activeMicRecorder.stop(); } catch (_) {}
+    }
+    if (activeMicStream) {
+      try {
+        activeMicStream.getTracks().forEach(function (t) { t.stop(); });
+      } catch (_) {}
+      activeMicStream = null;
+    }
+    if (plantMicBtn) plantMicBtn.classList.remove("is-recording");
+  }
+
   function closeAllSheets() {
     blurActiveInputSafe();
+    if (!plantSheet.hidden) {
+      stopPlantCaptureAndAudition();
+    }
     regionSheet.hidden = true;
     plantSheet.hidden = true;
     echoesSheet.hidden = true;
@@ -4524,6 +5375,42 @@
     syncDockButtons();
   });
 
+  function buildBaseExperienceUrl() {
+    var loc = window.location;
+    return loc.origin + loc.pathname;
+  }
+
+  function buildParkShareUrl(reg) {
+    var payload = encodeCloudSharePayload(reg || state.region);
+    if (payload) {
+      return buildBaseExperienceUrl() + "?cloud=" + payload;
+    }
+    return buildBaseExperienceUrl() + "?park=" + encodeURIComponent((reg || state.region).id);
+  }
+
+  function buildShowInviteUrl(reg) {
+    var target = reg || state.region;
+    var isBuiltIn = target.id === "guthrie" || target.id === "river" || target.id === "overlook";
+    if (isBuiltIn && target.drops.length <= 6) {
+      return buildBaseExperienceUrl() + "?park=" + encodeURIComponent(target.id) + "&invite=show";
+    }
+    var payload = encodeCloudSharePayload(target);
+    return buildBaseExperienceUrl() + "?cloud=" + payload + "&invite=show";
+  }
+
+  if (shareRegionLinkBtn) {
+    shareRegionLinkBtn.addEventListener("click", function () {
+      var shareUrl = buildParkShareUrl(state.region);
+      copyTextToClipboard(shareUrl, function () {
+        sound.playChime([440, 554.37, 659.25], 0.65);
+        shareRegionLinkBtn.innerHTML = "&#10022; Park Link Copied";
+        setTimeout(function () {
+          shareRegionLinkBtn.innerHTML = "&#8599; Share Park Link";
+        }, 2300);
+      });
+    });
+  }
+
   createRegionBtn.addEventListener("click", function () {
     var rawName = (newRegionNameInput.value || "").trim() || "New Park Cloud";
     var newId = "cloud-" + Date.now();
@@ -4553,8 +5440,234 @@
     });
   });
 
-  // Curator + Drop & Live 3D Radius Ring Sheet
+  // ---------------------------------------------------------------------------
+  // 9A-1. Curator + Drop Sheet: Synth Voices, 20s Mic Recorder & Audio Loop Files
+  // ---------------------------------------------------------------------------
   var selectedPlantKind = "stem";
+  var selectedPlantSource = "synth"; // "synth" | "mic" | "file"
+  var selectedSynthStem = "pad"; // "pad" | "violin" | "voice" | "pluck"
+  var activeMicRecorder = null;
+  var activeMicStream = null;
+  var micRecordTimerId = null;
+  var micRecordStartedAt = 0;
+  var pendingMicBuffer = null;
+  var pendingMicBlob = null;
+  var pendingFileBuffer = null;
+  var pendingFileBlob = null;
+  var pendingFileLabel = "";
+
+  var SYNTH_TIMBRE_META = {
+    pad:    { label: "Warm Pad",     defaultTitle: "Cedar Granular Pad",    chime: [146.83, 220.0, 329.63] },
+    violin: { label: "Bowed Violin", defaultTitle: "Outcrop Bowed Violin",  chime: [369.99, 554.37] },
+    voice:  { label: "Wind Choir",   defaultTitle: "Canopy Wind Choir",     chime: [220.0, 277.18, 329.63] },
+    pluck:  { label: "Bell Pluck",   defaultTitle: "Creek Harmonic Pluck",  chime: [293.66, 440.0, 659.25] }
+  };
+
+  var DEFAULT_PLANT_TITLES = {
+    "Cedar Granular Pad": true,
+    "Outcrop Bowed Violin": true,
+    "Canopy Wind Choir": true,
+    "Creek Harmonic Pluck": true,
+    "Quiet Spoken Stone": true,
+    "Woods Blanket Show Ring": true
+  };
+
+  function syncPlantAudioBadge() {
+    if (!plantAudioBadge) return;
+    if (selectedPlantSource === "synth") {
+      var meta = SYNTH_TIMBRE_META[selectedSynthStem] || SYNTH_TIMBRE_META.pad;
+      plantAudioBadge.textContent = selectedPlantKind === "easter-egg" ? "Quiet Stone Tone" : meta.label;
+    } else if (selectedPlantSource === "mic") {
+      plantAudioBadge.textContent = pendingMicBuffer
+        ? ("Mic · " + pendingMicBuffer.duration.toFixed(1) + "s")
+        : "20s Field Mic";
+    } else {
+      plantAudioBadge.textContent = pendingFileBuffer
+        ? (pendingFileLabel + " · " + Math.round(pendingFileBuffer.duration) + "s")
+        : "MP3 / WAV / M4A";
+    }
+  }
+
+  function setPlantSourceMode(srcMode) {
+    stopPlantCaptureAndAudition();
+    selectedPlantSource = srcMode === "mic" ? "mic" : srcMode === "file" ? "file" : "synth";
+    plantSrcBtns.forEach(function (b) {
+      b.setAttribute("aria-pressed", b.getAttribute("data-src") === selectedPlantSource ? "true" : "false");
+    });
+    if (plantSynthRow) plantSynthRow.hidden = selectedPlantSource !== "synth";
+    if (plantMicRow) plantMicRow.hidden = selectedPlantSource !== "mic";
+    if (plantFileRow) plantFileRow.hidden = selectedPlantSource !== "file";
+    syncPlantAudioBadge();
+  }
+
+  plantSrcBtns.forEach(function (btn) {
+    btn.addEventListener("click", function () {
+      setPlantSourceMode(btn.getAttribute("data-src") || "synth");
+    });
+  });
+
+  plantTimbreBtns.forEach(function (btn) {
+    btn.addEventListener("click", function () {
+      var st = btn.getAttribute("data-stem") || "pad";
+      selectedSynthStem = SYNTH_TIMBRE_META[st] ? st : "pad";
+      plantTimbreBtns.forEach(function (b) {
+        b.setAttribute("aria-pressed", b === btn ? "true" : "false");
+      });
+      var meta = SYNTH_TIMBRE_META[selectedSynthStem];
+      if (plantTitleInput && DEFAULT_PLANT_TITLES[plantTitleInput.value.trim()]) {
+        plantTitleInput.value = meta.defaultTitle;
+      }
+      sound.playChime(meta.chime, 0.7);
+      syncPlantAudioBadge();
+    });
+  });
+
+  function pickSupportedRecorderMime() {
+    if (typeof MediaRecorder === "undefined" || typeof MediaRecorder.isTypeSupported !== "function") {
+      return "";
+    }
+    var types = ["audio/webm;codecs=opus", "audio/mp4", "audio/webm", "audio/ogg;codecs=opus"];
+    for (var i = 0; i < types.length; i++) {
+      if (MediaRecorder.isTypeSupported(types[i])) return types[i];
+    }
+    return "";
+  }
+
+  if (plantMicBtn) {
+    plantMicBtn.addEventListener("click", function () {
+      sound.stopAudition();
+      if (activeMicRecorder && activeMicRecorder.state === "recording") {
+        stopPlantCaptureAndAudition();
+        return;
+      }
+      if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia || typeof MediaRecorder === "undefined") {
+        plantMicBtn.textContent = "Mic unavailable · use Synth or File";
+        if (plantAudioBadge) plantAudioBadge.textContent = "No Mic API";
+        return;
+      }
+
+      plantMicBtn.textContent = "Opening Mic...";
+      navigator.mediaDevices.getUserMedia({ audio: true, video: false }).then(function (stream) {
+        if (plantSheet.hidden || selectedPlantSource !== "mic") {
+          stream.getTracks().forEach(function (t) { t.stop(); });
+          return;
+        }
+        activeMicStream = stream;
+        var mime = pickSupportedRecorderMime();
+        var chunks = [];
+        var rec = mime ? new MediaRecorder(stream, { mimeType: mime }) : new MediaRecorder(stream);
+        activeMicRecorder = rec;
+        micRecordStartedAt = performance.now();
+        plantMicBtn.classList.add("is-recording");
+        plantMicBtn.textContent = "\u25CF Recording 0.0s / 20s · Tap to Stop";
+
+        rec.ondataavailable = function (ev) {
+          if (ev.data && ev.data.size > 0) chunks.push(ev.data);
+        };
+
+        rec.onstop = function () {
+          if (micRecordTimerId !== null) {
+            clearInterval(micRecordTimerId);
+            micRecordTimerId = null;
+          }
+          if (activeMicStream) {
+            activeMicStream.getTracks().forEach(function (t) { t.stop(); });
+            activeMicStream = null;
+          }
+          plantMicBtn.classList.remove("is-recording");
+          if (!chunks.length) {
+            plantMicBtn.textContent = "\u25CF Record Voice / Guitar (20s)";
+            return;
+          }
+          var blob = new Blob(chunks, { type: rec.mimeType || mime || "audio/webm" });
+          plantMicBtn.textContent = "Decoding Field Take...";
+          sound.decodeAudioBlob(blob).then(function (audioBuf) {
+            pendingMicBlob = blob;
+            pendingMicBuffer = audioBuf;
+            var dSec = audioBuf.duration.toFixed(1);
+            plantMicBtn.textContent = "\u25CF Re-record Take (" + dSec + "s)";
+            if (plantAuditionBtn) {
+              plantAuditionBtn.hidden = false;
+              plantAuditionBtn.textContent = "\u25B6 Play";
+            }
+            if (plantTitleInput && DEFAULT_PLANT_TITLES[plantTitleInput.value.trim()]) {
+              plantTitleInput.value = selectedPlantKind === "easter-egg" ? "Spoken Field Stone" : "Field Voice Loop";
+            }
+            syncPlantAudioBadge();
+          }).catch(function () {
+            plantMicBtn.textContent = "Decode error · tap to retry";
+          });
+        };
+
+        rec.start(250);
+        micRecordTimerId = setInterval(function () {
+          var elapsed = (performance.now() - micRecordStartedAt) * 0.001;
+          if (elapsed >= 20.0) {
+            stopPlantCaptureAndAudition();
+            return;
+          }
+          plantMicBtn.textContent = "\u25CF Recording " + elapsed.toFixed(1) + "s / 20s · Tap to Stop";
+        }, 200);
+      }).catch(function () {
+        plantMicBtn.classList.remove("is-recording");
+        plantMicBtn.textContent = "Mic blocked · use Synth or Audio File";
+        if (plantAudioBadge) plantAudioBadge.textContent = "Mic Off";
+      });
+    });
+  }
+
+  if (plantAuditionBtn) {
+    plantAuditionBtn.addEventListener("click", function () {
+      if (!pendingMicBuffer) return;
+      sound.toggleAuditionBuffer(pendingMicBuffer, function (playing) {
+        plantAuditionBtn.textContent = playing ? "\u25A0 Stop" : "\u25B6 Play";
+      });
+    });
+  }
+
+  if (plantFilePickBtn && plantFileInput) {
+    plantFilePickBtn.addEventListener("click", function () {
+      sound.stopAudition();
+      plantFileInput.click();
+    });
+
+    plantFileInput.addEventListener("change", function () {
+      var file = plantFileInput.files && plantFileInput.files[0];
+      if (!file) return;
+      if (file.size > 26 * 1024 * 1024) {
+        plantFilePickBtn.textContent = "File > 25 MB · choose shorter loop";
+        return;
+      }
+      var cleanBase = String(file.name || "Audio Loop").replace(/\.[^/.]+$/, "").slice(0, 22);
+      plantFilePickBtn.textContent = "Decoding " + cleanBase + "...";
+      sound.decodeAudioBlob(file).then(function (audioBuf) {
+        pendingFileBlob = file;
+        pendingFileBuffer = audioBuf;
+        pendingFileLabel = cleanBase.slice(0, 14);
+        plantFilePickBtn.textContent = "\u266B " + cleanBase + " (" + audioBuf.duration.toFixed(1) + "s)";
+        if (plantFileAuditionBtn) {
+          plantFileAuditionBtn.hidden = false;
+          plantFileAuditionBtn.textContent = "\u25B6 Play";
+        }
+        if (plantTitleInput && (DEFAULT_PLANT_TITLES[plantTitleInput.value.trim()] || !plantTitleInput.value.trim())) {
+          plantTitleInput.value = cleanBase.slice(0, 28);
+        }
+        syncPlantAudioBadge();
+      }).catch(function () {
+        plantFilePickBtn.textContent = "Unsupported audio · try MP3 / WAV / M4A";
+      });
+    });
+  }
+
+  if (plantFileAuditionBtn) {
+    plantFileAuditionBtn.addEventListener("click", function () {
+      if (!pendingFileBuffer) return;
+      sound.toggleAuditionBuffer(pendingFileBuffer, function (playing) {
+        plantFileAuditionBtn.textContent = playing ? "\u25A0 Stop" : "\u25B6 Play";
+      });
+    });
+  }
+
   function syncPlantPreview() {
     var outerM = Number(plantOuterSlider.value);
     var innerM = Math.min(outerM - 3, Number(plantInnerSlider.value));
@@ -4572,6 +5685,7 @@
   function openPlantSheet() {
     plantCoordPreview.textContent = Math.abs(walker.lat).toFixed(4) + "° " + (walker.lat >= 0 ? "N" : "S");
     viewCam.targetCyRatio = 0.24;
+    syncPlantAudioBadge();
     syncPlantPreview();
     plantSheet.hidden = false;
   }
@@ -4590,10 +5704,24 @@
       if (selectedPlantKind === "easter-egg") {
         plantOuterSlider.value = "20";
         plantInnerSlider.value = "6";
+        if (plantTitleInput && DEFAULT_PLANT_TITLES[plantTitleInput.value.trim()]) {
+          plantTitleInput.value = "Quiet Spoken Stone";
+        }
+      } else if (selectedPlantKind === "show") {
+        plantOuterSlider.value = "36";
+        plantInnerSlider.value = "11";
+        if (plantTitleInput && DEFAULT_PLANT_TITLES[plantTitleInput.value.trim()]) {
+          plantTitleInput.value = "Woods Blanket Show Ring";
+        }
       } else if (selectedPlantKind === "stem") {
         plantOuterSlider.value = "48";
         plantInnerSlider.value = "14";
+        var meta = SYNTH_TIMBRE_META[selectedSynthStem] || SYNTH_TIMBRE_META.pad;
+        if (plantTitleInput && DEFAULT_PLANT_TITLES[plantTitleInput.value.trim()]) {
+          plantTitleInput.value = meta.defaultTitle;
+        }
       }
+      syncPlantAudioBadge();
       syncPlantPreview();
     });
   });
@@ -4602,26 +5730,54 @@
   plantInnerSlider.addEventListener("input", syncPlantPreview);
 
   confirmPlantBtn.addEventListener("click", function () {
+    stopPlantCaptureAndAudition();
     sound.init();
     var outerM = Number(plantOuterSlider.value);
     var innerM = Math.min(outerM - 3, Number(plantInnerSlider.value));
     var title = (plantTitleInput.value || "Cedar Granular Pad").trim();
     var note = (plantNoteInput.value || "Step off the path where the low chord opens.").trim();
     var idx = state.region.drops.length + 1;
+
+    var customBuf = selectedPlantSource === "mic"
+      ? pendingMicBuffer
+      : selectedPlantSource === "file"
+        ? pendingFileBuffer
+        : null;
+    var customBlob = selectedPlantSource === "mic"
+      ? pendingMicBlob
+      : selectedPlantSource === "file"
+        ? pendingFileBlob
+        : null;
+
+    var chosenStem = selectedPlantKind === "easter-egg"
+      ? "stone"
+      : (customBuf ? "recorded" : selectedSynthStem);
+
     var hue = selectedPlantKind === "easter-egg"
       ? [232, 126, 88]
       : selectedPlantKind === "show"
         ? [226, 88, 62]
-        : [100, 203, 176];
+        : chosenStem === "violin"
+          ? [242, 192, 102]
+          : chosenStem === "pluck"
+            ? [235, 182, 91]
+            : [100, 203, 176];
+
+    var newId = state.region.id + "-p-" + Date.now();
+    if (customBuf) {
+      sound.registerDropAudioBuffer(newId, customBuf);
+      if (customBlob) audioBlobStore.save(newId, customBlob);
+    }
 
     var newDrop = {
-      id: state.region.id + "-p-" + Date.now(),
-      eyebrow: "DROPPED BY " + state.walkerName.toUpperCase(),
+      id: newId,
+      eyebrow: (customBuf ? "FIELD AUDIO · " : "DROPPED BY ") + state.walkerName.toUpperCase(),
       title: title,
-      label: title,
+      label: title.slice(0, 20),
       line: note,
       kind: selectedPlantKind,
-      stem: selectedPlantKind === "easter-egg" ? "stone" : "custom",
+      stem: chosenStem,
+      hasCustomAudio: Boolean(customBuf),
       noteIdx: idx,
       lat: walker.lat,
       lon: walker.lon,
@@ -4640,10 +5796,124 @@
     triggerDropEntryWelcome(newDrop, 0);
   });
 
-  // Echoes Drawer (Nearby Frequencies, Woven Ghost Loops, Unlocked Live Tapes & Quiet Stones)
+  // ---------------------------------------------------------------------------
+  // 9A-2. Echoes Drawer: Unlocked Live Set Tape Deck, Frequencies & Firefly Loops
+  // ---------------------------------------------------------------------------
+  function findUnlockedShowDrop() {
+    var i, r, j, d;
+    if (state.region && Array.isArray(state.region.drops)) {
+      for (i = 0; i < state.region.drops.length; i++) {
+        d = state.region.drops[i];
+        if (d.kind === "show" && d.liveTapeUnlocked) return d;
+      }
+    }
+    for (r = 0; r < regions.length; r++) {
+      var ds = regions[r].drops || [];
+      for (j = 0; j < ds.length; j++) {
+        if (ds[j].kind === "show" && ds[j].liveTapeUnlocked) return ds[j];
+      }
+    }
+    return null;
+  }
+
+  function syncLiveTapeButtonUi() {
+    if (!playLiveTapeBtn) return;
+    var playing = sound.isLiveTapePlaying();
+    playLiveTapeBtn.textContent = playing ? "\u25A0 Stop Tape" : "\u25B6 Play Tape";
+    playLiveTapeBtn.setAttribute("aria-pressed", playing ? "true" : "false");
+  }
+  sound.setOnTapeStateChange(syncLiveTapeButtonUi);
+
+  if (playLiveTapeBtn) {
+    playLiveTapeBtn.addEventListener("click", function () {
+      sound.toggleLiveSetTape();
+      syncLiveTapeButtonUi();
+    });
+  }
+
+  if (tapeGrassLightBtn) {
+    tapeGrassLightBtn.addEventListener("click", function () {
+      if (!sound.isLiveTapePlaying()) {
+        sound.toggleLiveSetTape();
+        syncLiveTapeButtonUi();
+      }
+      openEyesUpCurtain("grass");
+    });
+  }
+
+  function renderEchoesFireflyLoops() {
+    if (!echoesLoopsSection || !echoesLoopsList) return;
+    var loops = (state.region && Array.isArray(state.region.ghostLoops)) ? state.region.ghostLoops : [];
+    echoesLoopsSection.hidden = loops.length === 0;
+    echoesLoopsList.innerHTML = "";
+    if (!loops.length) return;
+
+    loops.forEach(function (glp) {
+      var distM = distanceMeters(walker.lat, walker.lon, glp.lat, glp.lon);
+      var bRad = bearingRad(walker.lat, walker.lon, glp.lat, glp.lon);
+      var dir = cardinalFromRad(bRad);
+      var ft = Math.round(distM * 3.28084);
+
+      var wrap = document.createElement("div");
+      wrap.className = "loop-chip-wrap";
+      wrap.setAttribute("role", "listitem");
+
+      var mainBtn = document.createElement("button");
+      mainBtn.type = "button";
+      mainBtn.className = "loop-chip-main";
+      mainBtn.textContent = "\u2726 " + (glp.author || "Traveler") + " · " + ft + " FT " + dir;
+      mainBtn.title = "Point toward this woven firefly loop";
+      mainBtn.addEventListener("click", function () {
+        closeAllSheets();
+        syncDockButtons();
+        sound.init();
+        if (fpInstrument) {
+          fpInstrument.pointTowardCoord(glp.lat, glp.lon);
+          viewCam.yaw = fpInstrument.getHeading();
+        }
+        if (!state.gpsLive) {
+          walker.targetLat = glp.lat;
+          walker.targetLon = glp.lon;
+          walker.pendingModulateDrop = null;
+        }
+      });
+      wrap.appendChild(mainBtn);
+
+      if (glp.isUserWoven) {
+        var delBtn = document.createElement("button");
+        delBtn.type = "button";
+        delBtn.className = "loop-chip-del";
+        delBtn.setAttribute("aria-label", "Remove woven loop");
+        delBtn.title = "Remove your woven loop";
+        delBtn.textContent = "\u2715";
+        delBtn.addEventListener("click", function (ev) {
+          ev.stopPropagation();
+          var arr = state.region.ghostLoops || [];
+          var idx = arr.indexOf(glp);
+          if (idx >= 0) arr.splice(idx, 1);
+          saveState();
+          syncWeaveButtonUi();
+          renderEchoesFireflyLoops();
+        });
+        wrap.appendChild(delBtn);
+      }
+
+      echoesLoopsList.appendChild(wrap);
+    });
+  }
+
   function openEchoesSheet() {
     if (echoesWalkerName) echoesWalkerName.textContent = state.walkerName.toUpperCase();
     if (echoesRegionHeading) echoesRegionHeading.textContent = state.region.name;
+
+    var unlockedShow = findUnlockedShowDrop();
+    if (echoesLiveTapeBox) {
+      echoesLiveTapeBox.hidden = !unlockedShow;
+      if (unlockedShow && liveTapeTitleEl) {
+        liveTapeTitleEl.textContent = (unlockedShow.title || "Blanket Set in the Woods") + " · Live Tape";
+      }
+      syncLiveTapeButtonUi();
+    }
 
     nearbySignalList.innerHTML = "";
     var sorted = state.region.drops.slice().sort(function (a, b) {
@@ -4674,8 +5944,9 @@
       var sb = document.createElement("span");
       sb.className = "item-sub";
       var stoneNoteCount = d.stones ? d.stones.length : 0;
+      var audioTag = d.hasCustomAudio ? " · field audio" : "";
       sb.textContent = Math.round(distM * 3.28084) + " FT " + dir +
-        (veiled ? " · Awaken triad or walk closer" : " · " + stoneNoteCount + (stoneNoteCount === 1 ? " field note" : " field notes"));
+        (veiled ? " · Awaken triad or walk closer" : " · " + stoneNoteCount + (stoneNoteCount === 1 ? " field note" : " field notes") + audioTag);
       main.appendChild(nm);
       main.appendChild(sb);
 
@@ -4701,6 +5972,7 @@
       nearbySignalList.appendChild(row);
     });
 
+    renderEchoesFireflyLoops();
     echoesSheet.hidden = false;
   }
 
@@ -4720,7 +5992,111 @@
     viewCam.targetDistM = 275;
   });
 
+  // ---------------------------------------------------------------------------
+  // 9A-3. Eyes-Up / Grass Light-Field OLED Curtain ("Phone gets out of the way")
+  // ---------------------------------------------------------------------------
+  function openEyesUpCurtain(mode) {
+    if (!eyesUpCurtain) return;
+    state.eyesUpMode = mode === "grass" ? "grass" : "walk";
+    state.eyesUpOpen = true;
+    hideWelcomeCard();
+    closeAllSheets();
+    if (fpInstrument && fpInstrument.isModulatorOpen()) fpInstrument.closeModulator();
+    syncDockButtons();
+    sound.init();
+    requestScreenWakeLock();
+
+    if (curtainCanvas) {
+      curtainCanvas.width = Math.max(1, Math.round(state.vw * state.dpr));
+      curtainCanvas.height = Math.max(1, Math.round(state.vh * state.dpr));
+    }
+    if (curtainModeTag) {
+      curtainModeTag.textContent = state.eyesUpMode === "grass"
+        ? "GRASS LIGHT FIELD · FACE-UP BLANKET MODE"
+        : "EYES-UP WALK · AUDIO & GPS LIVE";
+    }
+    if (curtainStatusLine) {
+      curtainStatusLine.textContent = state.eyesUpMode === "grass"
+        ? "Breathing softly with the set · tap anywhere to wake screen"
+        : "Follow your ears through the trees · tap anywhere to wake screen";
+    }
+    eyesUpCurtain.hidden = false;
+  }
+
+  function closeEyesUpCurtain() {
+    if (!eyesUpCurtain) return;
+    state.eyesUpOpen = false;
+    eyesUpCurtain.hidden = true;
+    scheduleViewportResync();
+  }
+
+  if (openEyesUpBtn) {
+    openEyesUpBtn.addEventListener("click", function () {
+      openEyesUpCurtain("walk");
+    });
+  }
+
+  if (eyesUpCurtain) {
+    eyesUpCurtain.addEventListener("click", function () {
+      closeEyesUpCurtain();
+    });
+  }
+
+  function renderEyesUpCurtain(tSec) {
+    if (!state.eyesUpOpen || !curtainCanvas || !curtainCtx) return;
+    var w = state.vw;
+    var h = state.vh;
+    var ctx = curtainCtx;
+    ctx.save();
+    ctx.scale(state.dpr, state.dpr);
+    ctx.fillStyle = "#020406";
+    ctx.fillRect(0, 0, w, h);
+
+    var isGrass = state.eyesUpMode === "grass";
+    var tapePlaying = sound.isLiveTapePlaying();
+    // Synchronized wall-clock breath so multiple phones on the grass breathe in unison!
+    var wallSec = Date.now() * 0.001;
+    var breathRate = isGrass ? (tapePlaying ? 0.95 : 0.72) : 0.84;
+    var breath = 0.5 + 0.5 * Math.sin(wallSec * breathRate);
+    var hue = isGrass
+      ? [232, 148, 84]
+      : state.inPerfectSpot
+        ? [235, 182, 91]
+        : [100, 203, 176];
+    var rgb = hue[0] + ", " + hue[1] + ", " + hue[2];
+
+    var cx = w * 0.5;
+    var cy = h * 0.44;
+    var baseR = Math.min(w, h) * (isGrass ? 0.28 : 0.21);
+    var pulseR = baseR * (0.86 + breath * 0.24 + state.playEnergy * 0.14);
+
+    var halo = ctx.createRadialGradient(cx, cy, 4, cx, cy, pulseR * 1.65);
+    halo.addColorStop(0, "rgba(" + rgb + ", " + ((isGrass ? 0.22 : 0.13) * (0.55 + breath * 0.45)).toFixed(3) + ")");
+    halo.addColorStop(0.55, "rgba(" + rgb + ", " + ((isGrass ? 0.09 : 0.05) * (0.5 + breath * 0.5)).toFixed(3) + ")");
+    halo.addColorStop(1, "rgba(2, 4, 6, 0)");
+    ctx.fillStyle = halo;
+    ctx.beginPath();
+    ctx.arc(cx, cy, pulseR * 1.65, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.strokeStyle = "rgba(" + rgb + ", " + (0.16 + breath * 0.18).toFixed(3) + ")";
+    ctx.lineWidth = 1.1;
+    ctx.beginPath();
+    ctx.arc(cx, cy, pulseR, 0, Math.PI * 2);
+    ctx.stroke();
+
+    ctx.strokeStyle = "rgba(" + rgb + ", " + (0.09 + breath * 0.11).toFixed(3) + ")";
+    ctx.setLineDash([2, 6]);
+    ctx.beginPath();
+    ctx.arc(cx, cy, pulseR * 0.62, tSec * 0.12, tSec * 0.12 + Math.PI * 2);
+    ctx.stroke();
+    ctx.setLineDash([]);
+
+    ctx.restore();
+  }
+
   switchPassBtn.addEventListener("click", function () {
+    closeEyesUpCurtain();
     hideWelcomeCard();
     closeAllSheets();
     setPlayDeckOpen(false);
@@ -4734,10 +6110,140 @@
     syncBootArrivalBanner();
   });
 
-  // Secret-Show Plain Black QR Card Modal
-  bootScanQrBtn.addEventListener("click", function () { qrModal.hidden = false; });
-  openQrFromEchoes.addEventListener("click", function () { qrModal.hidden = false; });
+  // ---------------------------------------------------------------------------
+  // 9A-4. Secret-Show 4-Style Physical Invite Card & Deterministic QR Matrix
+  // ---------------------------------------------------------------------------
+  var QR_STYLE_META = {
+    black: {
+      stamp: "PLAIN BLACK CARD · INVITE ONLY",
+      copy: "Pinned to a pole or slipped into a book. Walk physically inside the show radius during the window to unlock the live set recording."
+    },
+    stub: {
+      stamp: "PERFORATED STUB · ADMIT ONE",
+      copy: "Torn from a numbered pocket booklet at a local shop. Step inside the trees at dusk to hear the blanket set and keep the live tape."
+    },
+    riso: {
+      stamp: "RISOGRAPH FLYER · TWO-INK RUN",
+      copy: "Soy-ink half-sheet tacked to a community corkboard. No stage, no feed. Follow your ears into the radius before sundown."
+    },
+    note: {
+      stamp: "FOLDED NOTE · TUCKED IN A BOOK",
+      copy: "Hand-stamped vellum slip left between pages at a quiet table. Bring headphones or sit on the grass while the set unfolds."
+    }
+  };
+
+  function hashStringFnv1a(str) {
+    var h = 2166136261 >>> 0;
+    for (var i = 0; i < str.length; i++) {
+      h ^= str.charCodeAt(i);
+      h = Math.imul(h, 16777619) >>> 0;
+    }
+    return h >>> 0;
+  }
+
+  function renderQrMatrixSvg(urlSeed) {
+    if (!qrMatrixHost) return;
+    var N = 21;
+    var seed = hashStringFnv1a(urlSeed || "secret-cloud");
+    function nextBit() {
+      seed = (seed + 0x6D2B79F5) >>> 0;
+      var z = Math.imul(seed ^ (seed >>> 15), 1 | seed);
+      z ^= z + Math.imul(z ^ (z >>> 7), 61 | z);
+      return (((z ^ (z >>> 14)) >>> 0) & 1) === 1;
+    }
+    function inFinder(r, c, r0, c0) {
+      var dr = r - r0;
+      var dc = c - c0;
+      if (dr < 0 || dr > 6 || dc < 0 || dc > 6) return 0;
+      if (dr === 0 || dr === 6 || dc === 0 || dc === 6) return 2;
+      if (dr >= 2 && dr <= 4 && dc >= 2 && dc <= 4) return 2;
+      return 1;
+    }
+    var rects = [];
+    for (var r = 0; r < N; r++) {
+      for (var c = 0; c < N; c++) {
+        // Quiet separator zones around the 3 standard 7x7 finder squares
+        if ((r === 7 && c <= 7) || (c === 7 && r <= 7)) continue;
+        if ((r === 7 && c >= N - 8) || (c === N - 8 && r <= 7)) continue;
+        if ((r === N - 8 && c <= 7) || (c === 7 && r >= N - 8)) continue;
+
+        var fTL = inFinder(r, c, 0, 0);
+        var fTR = inFinder(r, c, 0, N - 7);
+        var fBL = inFinder(r, c, N - 7, 0);
+        var fState = fTL || fTR || fBL;
+        var dark = false;
+        if (fState === 2) dark = true;
+        else if (fState === 1) dark = false;
+        else if (r === 6 || c === 6) dark = ((r + c) % 2 === 0);
+        else if (r >= 9 && r <= 11 && c >= 9 && c <= 11) {
+          dark = (r === 10 && c === 10);
+        } else {
+          dark = nextBit();
+        }
+        if (dark) {
+          rects.push('<rect x="' + (c + 1) + '" y="' + (r + 1) + '" width="0.92" height="0.92" rx="0.16"/>');
+        }
+      }
+    }
+    qrMatrixHost.innerHTML =
+      '<svg viewBox="0 0 23 23" width="132" height="132" fill="currentColor" xmlns="http://www.w3.org/2000/svg">' +
+        rects.join("") +
+      '</svg>';
+  }
+
+  function setQrCardStyle(styleKey) {
+    var key = QR_STYLE_META[styleKey] ? styleKey : "black";
+    if (qrCardSurface) qrCardSurface.setAttribute("data-card-style", key);
+    if (qrStampText) qrStampText.textContent = QR_STYLE_META[key].stamp;
+    if (qrModalCopy) qrModalCopy.textContent = QR_STYLE_META[key].copy;
+    qrStyleBtns.forEach(function (b) {
+      b.setAttribute("aria-pressed", b.getAttribute("data-qr-style") === key ? "true" : "false");
+    });
+  }
+
+  qrStyleBtns.forEach(function (btn) {
+    btn.addEventListener("click", function () {
+      setQrCardStyle(btn.getAttribute("data-qr-style") || "black");
+    });
+  });
+
+  function openQrInviteModal() {
+    var targetReg = state.entered ? state.region : findRegion(state.bootChoice === "my-gps" ? "guthrie" : state.bootChoice);
+    var showDrop = null;
+    for (var i = 0; i < targetReg.drops.length; i++) {
+      if (targetReg.drops[i].kind === "show") showDrop = targetReg.drops[i];
+    }
+    if (qrModalTitle) {
+      qrModalTitle.textContent = showDrop
+        ? (showDrop.title + " · " + (targetReg.shortName || targetReg.name))
+        : (targetReg.name + " · Secret Show Radius");
+    }
+    if (copyQrLinkBtn) {
+      copyQrLinkBtn.innerHTML = "&#8599; Copy Invite Link";
+    }
+    renderQrMatrixSvg(buildShowInviteUrl(targetReg));
+    qrModal.hidden = false;
+  }
+
+  if (copyQrLinkBtn) {
+    copyQrLinkBtn.addEventListener("click", function () {
+      var targetReg = state.entered ? state.region : findRegion(state.bootChoice === "my-gps" ? "guthrie" : state.bootChoice);
+      copyTextToClipboard(buildShowInviteUrl(targetReg), function () {
+        sound.playChime([554.37, 659.25], 0.55);
+        copyQrLinkBtn.innerHTML = "&#10022; Invite Link Copied";
+        setTimeout(function () {
+          copyQrLinkBtn.innerHTML = "&#8599; Copy Invite Link";
+        }, 2300);
+      });
+    });
+  }
+
+  bootScanQrBtn.addEventListener("click", openQrInviteModal);
+  openQrFromEchoes.addEventListener("click", openQrInviteModal);
   closeQrModalBtn.addEventListener("click", function () { qrModal.hidden = true; });
+  qrModal.addEventListener("click", function (e) {
+    if (e.target === qrModal) qrModal.hidden = true;
+  });
   qrJumpBeaconBtn.addEventListener("click", function () {
     qrModal.hidden = true;
     if (!state.entered) performEnterExperience();
@@ -5097,7 +6603,9 @@
     try {
       seenVersion = localStorage.getItem(GUIDE_SEEN_KEY);
     } catch (_) {}
-    if (forceGuide || (cfg.autoShowOnFirstVisit && seenVersion !== String(cfg.version))) {
+    if (bootInviteShowModal) {
+      openQrInviteModal();
+    } else if (forceGuide || (cfg.autoShowOnFirstVisit && seenVersion !== String(cfg.version))) {
       openGuide(0);
     }
 
@@ -5138,6 +6646,16 @@
       var hb = state.projectedHitBoxes[i];
       if (sx >= hb.x0 && sx <= hb.x1 && sy >= hb.y0 && sy <= hb.y1) {
         return hb.drop;
+      }
+    }
+    return null;
+  }
+
+  function pickArchiveRegionAt(sx, sy) {
+    for (var i = state.archiveHitBoxes.length - 1; i >= 0; i--) {
+      var ab = state.archiveHitBoxes[i];
+      if (sx >= ab.x0 && sx <= ab.x1 && sy >= ab.y0 && sy <= ab.y1) {
+        return ab.region;
       }
     }
     return null;
@@ -5211,6 +6729,14 @@
     pointers.delete(e.pointerId);
     if (pointers.size < 2) lastPinchDist = 0;
     if (pointers.size === 0 && dragMoved < 11) {
+      var hitArchive = pickArchiveRegionAt(e.clientX, e.clientY);
+      if (hitArchive && plantSheet.hidden) {
+        dismissAllGroundOverlays();
+        viewCam.targetDistM = 86;
+        activateRegion(hitArchive, true);
+        triggerParkArrivalWelcome(hitArchive);
+        return;
+      }
       var hitDrop = pickOverworldDropAt(e.clientX, e.clientY);
       if (hadOpenOverlayOnDown) {
         hadOpenOverlayOnDown = false;
@@ -5332,6 +6858,12 @@
     var fpActive = fpInstrument && fpInstrument.isActive();
     if (fpActive) {
       fpInstrument.update(now, dt, drops);
+    }
+
+    if (state.eyesUpOpen) {
+      renderEyesUpCurtain(tSec);
+      window.requestAnimationFrame(frame);
+      return;
     }
 
     if (fpActive && fpInstrument.isLocked() && state.activeLens === "horizon") {
@@ -5596,13 +7128,132 @@
     }
 
     // Draw label pills front-to-back (closest stems claim priority) with vertical anti-collision
-    if (camP.distM < 260) {
+    if (camP.distM < 365) {
       for (var lk = drawList.length - 1; lk >= 0; lk--) {
         var spec = drawList[lk].labelSpec;
         if (spec) {
           drawGroundNodeLabelPill(ctx, spec, occupiedRects);
         }
       }
+    }
+
+    // I. Regional Archive Perimeter Compass (zoomed-out Overview > 205m: places & bearings only, zero counts)
+    state.archiveHitBoxes = [];
+    if (camP.distM > 205 && plantSheet.hidden) {
+      drawRegionalArchiveCompass(ctx, camP, vw, vh, isZine, occupiedRects);
+    }
+
+    ctx.restore();
+  }
+
+  function drawRegionalArchiveCompass(ctx, camP, vw, vh, isZine, occupiedRects) {
+    var alpha = clamp((camP.distM - 205) / 48, 0, 1);
+    if (alpha <= 0.02) return;
+
+    ctx.save();
+    ctx.globalAlpha = alpha;
+
+    // Outer archive horizon ring around the active park
+    ctx.strokeStyle = isZine ? "rgba(35, 107, 89, 0.34)" : "rgba(235, 182, 91, 0.28)";
+    ctx.lineWidth = 1.1;
+    ctx.setLineDash([4, 7]);
+    drawGroundCircle3D(ctx, camP, 0, 0, 118, 64);
+    ctx.setLineDash([]);
+
+    var cx = vw * 0.5;
+    var cy = clamp(vh * 0.47, 165, vh - 205);
+    var rx = Math.max(112, Math.min(vw * 0.44, 340));
+    var ry = Math.max(112, Math.min(vh * 0.30, 235));
+
+    // Top archive crest pill
+    ctx.font = "500 8.8px 'DM Mono', monospace";
+    ctx.textAlign = "center";
+    var crest = "REGIONAL ARCHIVE · SISTER CLOUDS";
+    var cw = ctx.measureText(crest).width + 16;
+    var crestY = 98;
+    ctx.fillStyle = isZine ? "rgba(244, 238, 224, 0.90)" : "rgba(7, 12, 16, 0.86)";
+    ctx.strokeStyle = isZine ? "rgba(35, 107, 89, 0.55)" : "rgba(235, 182, 91, 0.45)";
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    if (ctx.roundRect) ctx.roundRect(cx - cw * 0.5, crestY - 10, cw, 16, 8);
+    else ctx.rect(cx - cw * 0.5, crestY - 10, cw, 16);
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = isZine ? "#192227" : "#ebb65b";
+    ctx.fillText(crest, cx, crestY + 1);
+    occupiedRects.push({ x0: cx - cw * 0.5 - 4, x1: cx + cw * 0.5 + 4, y0: crestY - 12, y1: crestY + 9 });
+
+    var archiveIdx = 0;
+    for (var i = 0; i < regions.length; i++) {
+      var r = regions[i];
+      if (r.id === state.region.id || r.id === "my-gps") continue;
+      var distM = distanceMeters(walker.lat, walker.lon, r.originLat, r.originLon);
+      var bRad = bearingRad(walker.lat, walker.lon, r.originLat, r.originLon);
+      var rel = wrapAngle(bRad - camP.yaw);
+      var dir = cardinalFromRad(bRad);
+      var miles = distM / 1609.344;
+      var distLabel = miles >= 0.4 ? (miles.toFixed(1) + " MI " + dir) : (Math.round(distM * 3.28084) + " FT " + dir);
+      var tag = "\u2197 " + (r.shortName || r.name).toUpperCase() + " · " + distLabel;
+
+      ctx.font = "500 9px 'DM Mono', monospace";
+      var tw = ctx.measureText(tag).width + 14;
+      var minX = tw * 0.5 + 16;
+      var maxX = Math.max(minX, vw - tw * 0.5 - 16);
+      var minY = 120;
+      var maxY = Math.max(minY + 20, vh - 154);
+
+      var baseX = clamp(cx + Math.sin(rel) * rx, minX, maxX);
+      var baseY = clamp(cy - Math.cos(rel) * ry, minY, maxY);
+      var px = baseX;
+      var py = baseY;
+      var sideSign = (archiveIdx % 2 === 0 ? -1 : 1);
+      archiveIdx++;
+
+      var candidates = [
+        [baseX, baseY],
+        [clamp(baseX + sideSign * 36, minX, maxX), baseY],
+        [baseX, clamp(baseY + (baseY >= cy ? 21 : -21), minY, maxY)],
+        [clamp(baseX + sideSign * 44, minX, maxX), clamp(baseY - 21, minY, maxY)],
+        [clamp(baseX - sideSign * 44, minX, maxX), clamp(baseY + 21, minY, maxY)],
+        [sideSign < 0 ? minX : maxX, minY + (archiveIdx - 1) * 21],
+        [sideSign < 0 ? minX : maxX, maxY - (archiveIdx - 1) * 21]
+      ];
+
+      var box = { x0: px - tw * 0.5 - 4, x1: px + tw * 0.5 + 4, y0: py - 12, y1: py + 9 };
+      for (var cIdx = 0; cIdx < candidates.length; cIdx++) {
+        px = candidates[cIdx][0];
+        py = clamp(candidates[cIdx][1], minY, maxY);
+        box.x0 = px - tw * 0.5 - 4;
+        box.x1 = px + tw * 0.5 + 4;
+        box.y0 = py - 12;
+        box.y1 = py + 9;
+        var overlap = false;
+        for (var k = 0; k < occupiedRects.length; k++) {
+          if (rectsOverlap(box, occupiedRects[k])) { overlap = true; break; }
+        }
+        if (!overlap) break;
+      }
+      occupiedRects.push(box);
+
+      ctx.fillStyle = isZine ? "rgba(244, 238, 224, 0.92)" : "rgba(8, 16, 20, 0.90)";
+      ctx.strokeStyle = isZine ? "rgba(179, 71, 34, 0.65)" : "rgba(100, 203, 176, 0.68)";
+      ctx.lineWidth = 1.1;
+      ctx.beginPath();
+      if (ctx.roundRect) ctx.roundRect(px - tw * 0.5, py - 10, tw, 17, 8.5);
+      else ctx.rect(px - tw * 0.5, py - 10, tw, 17);
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.fillStyle = isZine ? "#1b282e" : "#9af0d9";
+      ctx.fillText(tag, px, py + 1.5);
+
+      state.archiveHitBoxes.push({
+        region: r,
+        x0: px - tw * 0.5 - 4,
+        x1: px + tw * 0.5 + 4,
+        y0: py - 14,
+        y1: py + 12
+      });
     }
 
     ctx.restore();

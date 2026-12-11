@@ -18,7 +18,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&family=Fraunces:ital,opsz,wght,SOFT,WONK@0,9..144,300..700,0..100,0..1;1,9..144,300..700,0..100,0..1&family=Newsreader:ital,opsz,wght@0,6..72,400..500;1,6..72,400..500&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="experience.css?v=2026101d">
+  <link rel="stylesheet" href="experience.css?v=2026101f">
 </head>
 <body class="is-threshold">
   <div id="vh-probe" class="vh-probe" aria-hidden="true"></div>
@@ -349,7 +349,10 @@
 
           <div id="show-checkin-row" class="enc-action-row" hidden>
             <button type="button" id="checkin-show-btn" class="attune-btn">
-              <span>&#10022; I'm Here · Unlock Tonight's Live Set Tape</span>
+              <span>&#10022; I'm Here · Unlock Live Set Tape</span>
+            </button>
+            <button type="button" id="show-light-field-btn" class="action-pill show-grass-btn" title="Dim screen for face-up listening on the grass">
+              <span>&#9790; Grass Light</span>
             </button>
           </div>
         </div>
@@ -379,7 +382,7 @@
             <button type="button" id="fp-walk-btn" class="stride-pill" title="Tap to walk 25 ft forward, or hold to walk continuously">Walk &#8593;</button>
           </div>
         </div>
-        <p id="desktop-key-hint" class="desktop-key-hint" hidden>Arrows / WASD to walk · Drag to look · Keys 1-7 or Play tab to chime in · ? for Field Guide</p>
+        <p id="desktop-key-hint" class="desktop-key-hint" hidden>Arrows / WASD to walk · Drag to look · Keys 1-7 or Play tab to chime in · E for Eyes-Up · ? for Guide</p>
       </div>
 
       <!-- 5-Mode Musician's Real-World Field Dock -->
@@ -446,9 +449,9 @@
     <div id="region-list" class="region-list" role="list"></div>
 
     <div class="sheet-section">
-      <div class="sheet-row-between">
-        <span class="sheet-subhead">Traveler Park Sense (GPS Geofence)</span>
-        <button type="button" id="simulate-park-arrival-btn" class="action-pill">&#10022; Preview Park Arrival Alert</button>
+      <div class="region-utility-grid">
+        <button type="button" id="simulate-park-arrival-btn" class="action-pill">&#10022; Preview Arrival Alert</button>
+        <button type="button" id="share-region-link-btn" class="action-pill action-pill-accent">&#8599; Share Park Link</button>
       </div>
     </div>
 
@@ -508,6 +511,37 @@
       </div>
     </div>
 
+    <!-- Real Audio Source Selector: Synth Voice, Live Mic Recording (20s), or MP3/WAV/M4A Loop File -->
+    <div class="sheet-section">
+      <div class="sheet-row-between">
+        <span class="sheet-subhead">Audio Source</span>
+        <span id="plant-audio-badge" class="mono-tag">Warm Pad</span>
+      </div>
+      <div id="plant-source-tabs" class="source-seg-bar" role="group" aria-label="Audio source">
+        <button type="button" class="src-tab-btn" data-src="synth" aria-pressed="true">Synth Voice</button>
+        <button type="button" class="src-tab-btn" data-src="mic" aria-pressed="false">&#9679; Record Mic</button>
+        <button type="button" class="src-tab-btn" data-src="file" aria-pressed="false">&#9835; Audio File</button>
+      </div>
+
+      <div id="plant-synth-row" class="synth-timbre-row" role="group" aria-label="Synth voice timbre">
+        <button type="button" class="timbre-chip" data-stem="pad" aria-pressed="true">Warm Pad</button>
+        <button type="button" class="timbre-chip" data-stem="violin" aria-pressed="false">Bowed Violin</button>
+        <button type="button" class="timbre-chip" data-stem="voice" aria-pressed="false">Wind Choir</button>
+        <button type="button" class="timbre-chip" data-stem="pluck" aria-pressed="false">Bell Pluck</button>
+      </div>
+
+      <div id="plant-mic-row" class="capture-row" hidden>
+        <button type="button" id="plant-mic-btn" class="capture-btn">&#9679; Record Voice / Guitar (20s)</button>
+        <button type="button" id="plant-audition-btn" class="action-pill audition-pill" hidden>&#9654; Play</button>
+      </div>
+
+      <div id="plant-file-row" class="capture-row" hidden>
+        <input id="plant-file-input" type="file" accept="audio/*" hidden>
+        <button type="button" id="plant-file-pick-btn" class="capture-btn">&#9835; Choose MP3 / WAV / M4A Loop</button>
+        <button type="button" id="plant-file-audition-btn" class="action-pill audition-pill" hidden>&#9654; Play</button>
+      </div>
+    </div>
+
     <div class="sheet-section two-col-inputs">
       <div>
         <label class="sheet-subhead" for="plant-title-input">Drop Name</label>
@@ -545,7 +579,7 @@
     <div class="sheet-handle" aria-hidden="true"></div>
     <div class="sheet-head">
       <div>
-        <p class="sheet-eyebrow">ECHOES · <span id="echoes-walker-name">LISTENER</span></p>
+        <p class="sheet-eyebrow">ECHOES · <span id="echoes-walker-name">TRAVELER</span></p>
         <h2 id="echoes-region-heading" class="sheet-title">Frequencies Around You</h2>
       </div>
       <button type="button" id="close-echoes-sheet" class="sheet-close" aria-label="Close echoes">&#10005;</button>
@@ -553,7 +587,25 @@
 
     <p id="echoes-lore-note" class="breadcrumb-hint">No public counts, no feeds. Only the places you have walked, live set tapes from shows you stood inside, and field notes in the ground.</p>
 
+    <!-- Unlocked Secret-Show Live Set Tape Deck (appears once you check into a Secret Show Ring) -->
+    <div id="echoes-live-tape-box" class="live-tape-box" hidden>
+      <div class="live-tape-copy">
+        <span class="live-tape-eyebrow">&#10022; UNLOCKED SHOW REWARD</span>
+        <span id="live-tape-title" class="live-tape-title">Blanket Set in the Woods · Live Tape</span>
+      </div>
+      <div class="live-tape-actions">
+        <button type="button" id="play-live-tape-btn" class="action-pill action-pill-accent">&#9654; Play Tape</button>
+        <button type="button" id="tape-grass-light-btn" class="action-pill" title="Lay phone face-up with slow breathing light">&#9790;</button>
+      </div>
+    </div>
+
     <div id="nearby-signal-list" class="nearby-list" role="list"></div>
+
+    <!-- Woven Firefly Loops Strip (point toward loops or remove your own woven loops) -->
+    <div id="echoes-loops-section" class="sheet-section" hidden>
+      <span class="sheet-subhead">Woven Firefly Loops in These Trees</span>
+      <div id="echoes-loops-list" class="loops-chip-list" role="list"></div>
+    </div>
 
     <div class="sheet-section">
       <div class="sheet-row-between">
@@ -562,36 +614,38 @@
       </div>
       <input id="dream-blend" class="art-slider" type="range" min="0" max="100" value="82" aria-label="Raw Earth to Dream visual blend">
       <div class="echoes-footer-actions">
-        <button type="button" id="open-qr-from-echoes" class="action-pill">&#9635; Show QR Card</button>
-        <button type="button" id="zoom-archive-btn" class="action-pill">&#9678; Overview Map</button>
-        <button type="button" id="switch-pass-btn" class="action-pill">Field Pass</button>
+        <button type="button" id="open-qr-from-echoes" class="action-pill">&#9635; QR Card</button>
+        <button type="button" id="zoom-archive-btn" class="action-pill">&#9678; Overview</button>
+        <button type="button" id="open-eyes-up-btn" class="action-pill" title="Dim screen so the phone gets out of the way while you walk">&#9790; Eyes-Up</button>
+        <button type="button" id="switch-pass-btn" class="action-pill">Pass</button>
       </div>
     </div>
   </aside>
 
-  <!-- Secret-Show Plain Black QR Invite Card Modal -->
+  <!-- Secret-Show 4-Style Invite Card & Shareable QR Modal -->
   <div id="qr-modal" class="qr-modal" role="dialog" aria-modal="true" aria-labelledby="qr-modal-title" hidden>
-    <div class="qr-black-card">
+    <div id="qr-card-surface" class="qr-black-card" data-card-style="black">
       <button type="button" id="close-qr-modal" class="sheet-close qr-close" aria-label="Close invite card">&#10005;</button>
-      <p class="qr-stamp">PLAIN BLACK CARD · INVITE ONLY</p>
-      <div class="qr-matrix" aria-hidden="true">
-        <svg viewBox="0 0 120 120" fill="none">
-          <rect x="8" y="8" width="30" height="30" stroke="#efe9dc" stroke-width="4"/>
-          <rect x="16" y="16" width="14" height="14" fill="#efe9dc"/>
-          <rect x="82" y="8" width="30" height="30" stroke="#efe9dc" stroke-width="4"/>
-          <rect x="90" y="16" width="14" height="14" fill="#efe9dc"/>
-          <rect x="8" y="82" width="30" height="30" stroke="#efe9dc" stroke-width="4"/>
-          <rect x="16" y="90" width="14" height="14" fill="#efe9dc"/>
-          <circle cx="60" cy="60" r="18" stroke="#ebb65b" stroke-width="2.5" stroke-dasharray="3 3"/>
-          <circle cx="60" cy="60" r="8" fill="#ebb65b"/>
-          <path d="M48 16h8v8h-8zM64 20h10v6H64zM48 30h18v6H48zM16 48h10v10H16zM32 52h8v16h-8zM86 48h18v8H86zM92 64h12v12H92zM50 86h12v10H50zM70 84h8v22h-8zM86 94h18v12H86z" fill="#efe9dc" fill-opacity="0.86"/>
-        </svg>
+      <p id="qr-stamp-text" class="qr-stamp">PLAIN BLACK CARD · INVITE ONLY</p>
+
+      <div id="qr-style-tabs" class="qr-style-tabs" role="group" aria-label="Invite card artifact style">
+        <button type="button" class="qr-style-btn" data-qr-style="black" aria-pressed="true">Black Card</button>
+        <button type="button" class="qr-style-btn" data-qr-style="stub" aria-pressed="false">Ticket Stub</button>
+        <button type="button" class="qr-style-btn" data-qr-style="riso" aria-pressed="false">Riso Flyer</button>
+        <button type="button" class="qr-style-btn" data-qr-style="note" aria-pressed="false">Hand Note</button>
       </div>
+
+      <div id="qr-matrix-host" class="qr-matrix" aria-hidden="true"></div>
+
       <h3 id="qr-modal-title" class="qr-title">Dusk Blanket Set · Woods Radius</h3>
-      <p class="qr-copy">Pinned to a pole or slipped into a book. Walk physically inside the show radius during the window to unlock the live set recording.</p>
-      <button type="button" id="qr-jump-beacon-btn" class="enter-btn full-width-btn">
-        <span>Point Instrument Toward Show Radius</span>
-      </button>
+      <p id="qr-modal-copy" class="qr-copy">Pinned to a pole or slipped into a book. Walk physically inside the show radius during the window to unlock the live set recording.</p>
+
+      <div class="qr-actions-stack">
+        <button type="button" id="copy-qr-link-btn" class="action-pill action-pill-accent full-width-btn">&#8599; Copy Invite Link</button>
+        <button type="button" id="qr-jump-beacon-btn" class="enter-btn full-width-btn">
+          <span>Point Toward Show Radius</span>
+        </button>
+      </div>
     </div>
   </div>
 
@@ -636,8 +690,21 @@
     </article>
   </div>
 
-  <script src="guide-content.js?v=2026101d"></script>
-  <script src="instrument.js?v=2026101d"></script>
-  <script src="experience.js?v=2026101d"></script>
+  <!-- ========================================================================
+       8. EYES-UP / GRASS LIGHT-FIELD OLED CURTAIN (#eyes-up-curtain)
+       "The phone leads you there, then gets out of the way."
+       Keeps Web Audio, Wake Lock, GPS & Compass alive on a near-black veil.
+       ======================================================================== -->
+  <div id="eyes-up-curtain" class="eyes-up-curtain" role="button" tabindex="0" aria-label="Eyes-up listening screen active. Tap anywhere to wake instrument." hidden>
+    <canvas id="curtain-canvas" class="curtain-canvas" aria-hidden="true"></canvas>
+    <div class="curtain-whisper">
+      <span id="curtain-mode-tag" class="curtain-eyebrow">EYES-UP WALK · AUDIO &amp; GPS LIVE</span>
+      <span id="curtain-status-line" class="curtain-sub">Follow your ears through the trees · tap anywhere to wake screen</span>
+    </div>
+  </div>
+
+  <script src="guide-content.js?v=2026101f"></script>
+  <script src="instrument.js?v=2026101f"></script>
+  <script src="experience.js?v=2026101f"></script>
 </body>
 </html>

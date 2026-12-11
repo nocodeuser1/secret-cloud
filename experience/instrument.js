@@ -596,6 +596,7 @@
     var valRadius = document.getElementById("val-radius");
     var showCheckinRow = document.getElementById("show-checkin-row");
     var checkinShowBtn = document.getElementById("checkin-show-btn");
+    var showLightFieldBtn = document.getElementById("show-light-field-btn");
     var stonesLog = document.getElementById("stones-log");
     var leaveStoneForm = document.getElementById("leave-stone-form");
     var stoneInput = document.getElementById("stone-input");
@@ -837,8 +838,8 @@
         showCheckinRow.hidden = !isShow;
         checkinShowBtn.classList.toggle("is-attuned", Boolean(drop.liveTapeUnlocked));
         checkinShowBtn.innerHTML = drop.liveTapeUnlocked
-          ? "<span>&#10022; Live Set Tape Unlocked in Echoes</span>"
-          : "<span>&#10022; I'm Here · Unlock Tonight's Live Set Tape</span>";
+          ? "<span>&#10022; Live Tape Unlocked in Echoes</span>"
+          : "<span>&#10022; I'm Here · Unlock Live Set Tape</span>";
       }
 
       renderStonesList(drop);
@@ -917,6 +918,12 @@
         }
         syncEncounterUi(d);
         if (bridge.onUnlockShowTape) bridge.onUnlockShowTape(d);
+      });
+    }
+
+    if (showLightFieldBtn) {
+      showLightFieldBtn.addEventListener("click", function () {
+        if (bridge.onOpenGrassLightField) bridge.onOpenGrassLightField(fp.encounterDrop);
       });
     }
 
@@ -1136,12 +1143,10 @@
     // -------------------------------------------------------------------------
     // Gloved-Wrist Portal Dive & Lens Switching (Horizon <-> Ground)
     // -------------------------------------------------------------------------
-    function pointTowardDrop(drop) {
-      if (!drop) return;
-      fp.tunedDrop = drop;
+    function pointTowardCoord(lat, lon) {
       var pos = bridge.getPosition();
-      var dN = (drop.lat - pos.lat) * 111320;
-      var dE = (drop.lon - pos.lon) * 111320 * Math.cos((pos.lat * Math.PI) / 180);
+      var dN = (lat - pos.lat) * 111320;
+      var dE = (lon - pos.lon) * 111320 * Math.cos((pos.lat * Math.PI) / 180);
       if (Math.hypot(dE, dN) > 0.5) {
         var bearing = Math.atan2(dE, dN);
         if (fp.motionActive && fp.lastRawSensorRad !== null) {
@@ -1149,6 +1154,12 @@
         }
         fp.heading = bearing;
       }
+    }
+
+    function pointTowardDrop(drop) {
+      if (!drop) return;
+      fp.tunedDrop = drop;
+      pointTowardCoord(drop.lat, drop.lon);
     }
 
     function enterInstrument(aimDrop, allDrops) {
@@ -1165,7 +1176,6 @@
       fp.active = true;
       fp.lens = "horizon";
       document.body.classList.remove("lens-ground");
-      fp.phase = "diving";
       fp.phaseStart = performance.now();
       fp.vHeading = 0;
       fp.vPitch = 0;
@@ -1180,6 +1190,31 @@
       closeModulator();
       if (poemWhisper) poemWhisper.classList.remove("is-visible");
 
+      var reducedMotion = Boolean(
+        window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches
+      );
+      if (reducedMotion) {
+        fp.phase = "locked";
+        fp.lockedAt = fp.phaseStart;
+        document.body.classList.add("is-fp");
+        document.body.classList.remove("is-diving");
+        fpLayer.classList.add("is-locked");
+        fpLayer.style.opacity = "";
+        fpLayer.hidden = false;
+        deviceWin.style.left = "0px";
+        deviceWin.style.top = "0px";
+        deviceWin.style.borderRadius = "0px";
+        deviceWin.style.transform = "none";
+        if (deviceBezel) {
+          deviceBezel.classList.add("is-ready");
+          deviceBezel.hidden = false;
+        }
+        resize();
+        if (bridge.onInstrumentLocked) bridge.onInstrumentLocked();
+        return;
+      }
+
+      fp.phase = "diving";
       document.body.classList.add("is-diving");
       fpLayer.classList.remove("is-locked");
       fpLayer.style.opacity = "0";
@@ -2454,6 +2489,7 @@
       isMotionActive: function () { return fp.motionActive; },
       enableNativeMotionFromGesture: enableNativeMotionFromGesture,
       enterInstrument: enterInstrument,
+      pointTowardCoord: pointTowardCoord,
       pointTowardDrop: function (drop, withWhisper) {
         pointTowardDrop(drop);
         if (withWhisper !== false && drop) showDropWhisper(drop, 4.0);

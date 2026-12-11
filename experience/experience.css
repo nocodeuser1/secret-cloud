@@ -72,16 +72,28 @@ input {
   -webkit-user-select: text;
 }
 
+.vh-probe {
+  position: fixed;
+  top: 0;
+  left: 0;
+  width: 100vw;
+  height: 100vh;
+  height: 100svh;
+  visibility: hidden;
+  pointer-events: none;
+  z-index: -1;
+}
+
 /* --------------------------------------------------------------------------
    1. 3D Living Earth Ground Topology Stage & Film Grain
    -------------------------------------------------------------------------- */
 .world-stage {
   position: fixed;
-  inset: 0;
+  top: 0;
+  left: 0;
   z-index: 1;
-  width: 100vw;
-  height: 100vh;
-  height: 100dvh;
+  width: var(--app-vw, 100vw);
+  height: var(--app-vh, 100dvh);
   overflow: hidden;
   touch-action: none;
   cursor: grab;
@@ -113,7 +125,10 @@ body.is-diving .world-stage {
 
 .film-grain {
   position: fixed;
-  inset: 0;
+  top: 0;
+  left: 0;
+  width: var(--app-vw, 100vw);
+  height: var(--app-vh, 100dvh);
   z-index: 20;
   pointer-events: none;
   opacity: 0.055;
@@ -124,7 +139,10 @@ body.is-diving .world-stage {
 
 .edge-breath {
   position: fixed;
-  inset: 0;
+  top: 0;
+  left: 0;
+  width: var(--app-vw, 100vw);
+  height: var(--app-vh, 100dvh);
   z-index: 2;
   pointer-events: none;
   background:
@@ -288,7 +306,10 @@ body.is-diving .world-stage {
    -------------------------------------------------------------------------- */
 .threshold {
   position: fixed;
-  inset: 0;
+  top: 0;
+  left: 0;
+  width: var(--app-vw, 100vw);
+  height: var(--app-vh, 100dvh);
   z-index: 35;
   display: flex;
   align-items: center;
@@ -340,6 +361,13 @@ body.is-diving .world-stage {
   border-bottom: 1px dashed rgba(239, 233, 220, 0.16);
 }
 
+.pass-head-right {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.42rem;
+  flex: none;
+}
+
 .pass-stamp {
   padding: 0.15rem 0.48rem;
   border: 1px solid rgba(235, 182, 91, 0.48);
@@ -355,9 +383,129 @@ body.is-diving .world-stage {
 
 .pass-freq {
   font-family: var(--font-mono);
-  font-size: 0.58rem;
-  letter-spacing: 0.11em;
+  font-size: 0.56rem;
+  letter-spacing: 0.1em;
+  white-space: nowrap;
   color: #64cbb0;
+}
+
+.intro-audio-btn {
+  position: relative;
+  flex: none;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  border-radius: 50%;
+  border: 1px solid rgba(235, 182, 91, 0.54);
+  background: radial-gradient(circle at 50% 35%, rgba(235, 182, 91, 0.2), rgba(100, 203, 176, 0.08));
+  color: #f8e4b8;
+  display: inline-grid;
+  place-items: center;
+  cursor: pointer;
+  touch-action: manipulation;
+  transition: border-color 0.2s ease, background 0.2s ease, box-shadow 0.25s ease, transform 0.12s ease;
+}
+
+.intro-audio-btn::before {
+  content: "";
+  position: absolute;
+  inset: -5px;
+}
+
+.intro-audio-btn:hover {
+  border-color: #ebb65b;
+  box-shadow: 0 0 12px rgba(235, 182, 91, 0.28);
+}
+
+.intro-audio-btn:active {
+  transform: scale(0.93);
+}
+
+.eq-bars {
+  display: inline-flex;
+  align-items: flex-end;
+  justify-content: center;
+  gap: 2.5px;
+  height: 13px;
+  width: 14px;
+}
+
+.eq-bars i {
+  display: block;
+  width: 2.3px;
+  border-radius: 2px;
+  background: linear-gradient(180deg, #ffe7ad 0%, #ebb65b 62%, #64cbb0 100%);
+  transform-origin: bottom center;
+  transition: height 0.2s ease, opacity 0.2s ease;
+}
+
+.eq-bars i:nth-child(1) { height: 6px; }
+.eq-bars i:nth-child(2) { height: 11px; }
+.eq-bars i:nth-child(3) { height: 8px; }
+
+body:not(.audio-unlocked) .intro-audio-btn[aria-pressed="true"] {
+  animation: eqAwaitGlow 2.4s ease-in-out infinite;
+}
+
+@keyframes eqAwaitGlow {
+  0%, 100% { box-shadow: 0 0 0 0 rgba(235, 182, 91, 0.16); }
+  50% { box-shadow: 0 0 12px 1px rgba(235, 182, 91, 0.36); }
+}
+
+body.audio-unlocked .intro-audio-btn[aria-pressed="true"] {
+  border-color: rgba(100, 203, 176, 0.68);
+  box-shadow: 0 0 12px rgba(100, 203, 176, 0.22);
+}
+
+body.audio-unlocked .intro-audio-btn[aria-pressed="true"] .eq-bars i:nth-child(1) {
+  animation: eqBarDanceA 1.05s ease-in-out infinite alternate;
+}
+
+body.audio-unlocked .intro-audio-btn[aria-pressed="true"] .eq-bars i:nth-child(2) {
+  animation: eqBarDanceB 0.78s ease-in-out infinite alternate;
+}
+
+body.audio-unlocked .intro-audio-btn[aria-pressed="true"] .eq-bars i:nth-child(3) {
+  animation: eqBarDanceC 0.92s ease-in-out infinite alternate;
+}
+
+@keyframes eqBarDanceA {
+  0% { height: 4px; opacity: 0.78; }
+  100% { height: 11px; opacity: 1; }
+}
+
+@keyframes eqBarDanceB {
+  0% { height: 6px; opacity: 0.84; }
+  100% { height: 13px; opacity: 1; }
+}
+
+@keyframes eqBarDanceC {
+  0% { height: 4.5px; opacity: 0.76; }
+  100% { height: 10px; opacity: 1; }
+}
+
+.intro-audio-btn[aria-pressed="false"] {
+  border-color: rgba(239, 233, 220, 0.22);
+  background: rgba(239, 233, 220, 0.05);
+  box-shadow: none;
+  animation: none;
+}
+
+.intro-audio-btn[aria-pressed="false"] .eq-bars i {
+  height: 3px !important;
+  animation: none !important;
+  background: rgba(239, 233, 220, 0.42);
+}
+
+.intro-audio-btn[aria-pressed="false"]::after {
+  content: "";
+  position: absolute;
+  width: 15px;
+  height: 1.4px;
+  border-radius: 1px;
+  background: rgba(226, 132, 92, 0.85);
+  transform: rotate(-38deg);
+  pointer-events: none;
 }
 
 .pass-emblem {
@@ -599,11 +747,11 @@ body.is-diving .world-stage {
    -------------------------------------------------------------------------- */
 .fp-layer {
   position: fixed;
-  inset: 0;
+  top: 0;
+  left: 0;
   z-index: 10;
-  width: 100vw;
-  height: 100vh;
-  height: 100dvh;
+  width: var(--app-vw, 100vw);
+  height: var(--app-vh, 100dvh);
   overflow: hidden;
   touch-action: none;
   background: #050a0e;
@@ -623,9 +771,11 @@ body.lens-ground .fp-layer * {
 
 .ar-video {
   position: absolute;
+  top: 0;
+  left: 0;
   width: 1px;
   height: 1px;
-  opacity: 0;
+  opacity: 0.001;
   pointer-events: none;
 }
 
@@ -714,7 +864,10 @@ body.lens-ground .fp-layer * {
    -------------------------------------------------------------------------- */
 .device-bezel {
   position: fixed;
-  inset: 6px;
+  top: 6px;
+  left: 6px;
+  width: calc(var(--app-vw, 100vw) - 12px);
+  height: calc(var(--app-vh, 100dvh) - 12px);
   z-index: 24;
   border-radius: 22px;
   border: 1px solid rgba(226, 176, 88, 0.44);
@@ -1701,6 +1854,14 @@ body.lens-ground .fp-layer * {
   border: 1px solid rgba(235, 182, 91, 0.65);
   background: rgba(235, 182, 91, 0.2);
   color: #f8e4b8;
+  transition: border-color 0.2s ease, background 0.2s ease, color 0.2s ease, box-shadow 0.25s ease;
+}
+
+.modulate-pill.is-tune-here {
+  border-color: rgba(100, 203, 176, 0.85);
+  background: radial-gradient(120% 180% at 50% 0%, rgba(100, 203, 176, 0.32), rgba(235, 182, 91, 0.16));
+  color: #e6fff7;
+  box-shadow: 0 0 12px rgba(100, 203, 176, 0.28);
 }
 
 .stride-pill {
@@ -2217,7 +2378,10 @@ body.lens-ground .fp-layer * {
    -------------------------------------------------------------------------- */
 .guide-modal {
   position: fixed;
-  inset: 0;
+  top: 0;
+  left: 0;
+  width: var(--app-vw, 100vw);
+  height: var(--app-vh, 100dvh);
   z-index: 46;
   display: grid;
   place-items: center;
@@ -2254,7 +2418,7 @@ body.lens-ground .fp-layer * {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 0.5rem;
+  gap: 0.42rem;
   padding-bottom: 0.42rem;
   border-bottom: 1px solid rgba(239, 233, 220, 0.12);
   flex: none;
@@ -2263,8 +2427,21 @@ body.lens-ground .fp-layer * {
 .guide-head-meta {
   display: flex;
   align-items: center;
-  gap: 0.48rem;
+  gap: 0.4rem;
   min-width: 0;
+}
+
+.guide-head-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  flex: none;
+}
+
+@media (max-width: 358px) {
+  .guide-edition {
+    display: none;
+  }
 }
 
 .guide-edition {
@@ -2283,7 +2460,7 @@ body.lens-ground .fp-layer * {
 .guide-skip-btn {
   flex: none;
   height: 32px;
-  padding: 0 0.68rem;
+  padding: 0 0.64rem;
   border-radius: 999px;
   border: 1px solid rgba(239, 233, 220, 0.24);
   background: rgba(239, 233, 220, 0.07);
@@ -2292,6 +2469,7 @@ body.lens-ground .fp-layer * {
   font-size: 0.55rem;
   letter-spacing: 0.1em;
   text-transform: uppercase;
+  touch-action: manipulation;
   cursor: pointer;
 }
 

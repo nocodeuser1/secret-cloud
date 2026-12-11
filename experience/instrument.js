@@ -111,6 +111,7 @@
     "uniform float u_arMix;",
     "uniform float u_camMix;",
     "uniform float u_camMirror;",
+    "uniform float u_camAspect;",
     "uniform float u_walkPhase;",
     "uniform float u_encounterMix;",
     "uniform float u_playEnergy;",
@@ -191,16 +192,20 @@
     "  arSky = mix(arSky, canopyCol, inMidCanopy * 0.92);",
 
     "  if (u_camMix > 0.01) {",
-    "    vec2 camUv = vec2(u_camMirror > 0.5 ? 1.0 - v_uv.x : v_uv.x, v_uv.y);",
-    "    vec2 cStep = 1.5 / max(u_res, vec2(1.0));",
+    "    float viewAsp = max(0.2, u_res.x / max(1.0, u_res.y));",
+    "    float cAsp = max(0.2, u_camAspect);",
+    "    vec2 coverScale = viewAsp > cAsp ? vec2(1.0, cAsp / viewAsp) : vec2(viewAsp / cAsp, 1.0);",
+    "    float rawX = u_camMirror > 0.5 ? 1.0 - v_uv.x : v_uv.x;",
+    "    vec2 camUv = clamp((vec2(rawX, v_uv.y) - 0.5) * coverScale + 0.5, vec2(0.002), vec2(0.998));",
+    "    vec2 cStep = (1.5 / max(u_res, vec2(1.0))) * coverScale;",
     "    vec3 camC = texture2D(u_camTex, camUv).rgb;",
     "    float cE = luma(texture2D(u_camTex, clamp(camUv + vec2(cStep.x, 0.0), 0.001, 0.999)).rgb);",
     "    float cW = luma(texture2D(u_camTex, clamp(camUv - vec2(cStep.x, 0.0), 0.001, 0.999)).rgb);",
     "    float cS = luma(texture2D(u_camTex, clamp(camUv + vec2(0.0, cStep.y), 0.001, 0.999)).rgb);",
     "    float cN = luma(texture2D(u_camTex, clamp(camUv - vec2(0.0, cStep.y), 0.001, 0.999)).rgb);",
-    "    float camEdge = clamp(length(vec2(cE - cW, cS - cN)) * 3.6, 0.0, 1.0);",
-    "    vec3 camGrade = pow(clamp(camC, 0.0, 1.0), vec3(1.06, 0.98, 0.94)) * vec3(0.74, 0.86, 0.88);",
-    "    camGrade += smoothstep(0.10, 0.45, camEdge) * mix(vec3(0.32, 0.80, 0.68), u_guideHue, 0.5) * 0.42;",
+    "    float camEdge = clamp(length(vec2(cE - cW, cS - cN)) * 3.2, 0.0, 1.0);",
+    "    vec3 camGrade = pow(clamp(camC, 0.0, 1.0), vec3(1.02, 0.97, 0.95)) * vec3(0.84, 0.93, 0.94);",
+    "    camGrade += smoothstep(0.12, 0.48, camEdge) * mix(vec3(0.32, 0.80, 0.68), u_guideHue, 0.5) * 0.34;",
     "    arSky = mix(arSky, camGrade, u_camMix);",
     "  }",
 
@@ -255,7 +260,8 @@
 
     "    if (u_camMix > 0.01) {",
     "      vec3 camFloor = arSky;",
-    "      arGround = mix(camFloor, camFloor + contour * u_guideHue * 0.58 + arGround * 0.35, 0.82);",
+    "      vec3 arCamFloor = camFloor + contour * u_guideHue * 0.16 * groundFog + arGround * 0.16;",
+    "      arGround = mix(arGround, arCamFloor, u_camMix);",
     "    }",
 
     "    float reliefPhase = satLum * 22.0 + mistN * 3.8 + zFwd * 0.32;",
@@ -265,7 +271,8 @@
     "    devGround += (contour * 0.62 + isoLine * 0.34 + gridR * 0.16) * mix(vec3(0.22, 0.68, 0.58), u_guideHue, 0.36) * groundFog;",
 
     "    vec3 groundMix = mix(devGround, arGround, u_arMix);",
-    "    groundMix = mix(mix(devVoid, arSky * 0.72, u_arMix), groundMix, groundFog);",
+    "    float skyHorizonDim = mix(0.72, 0.98, u_camMix);",
+    "    groundMix = mix(mix(devVoid, arSky * skyHorizonDim, u_arMix), groundMix, groundFog);",
     "    col = mix(col, groundMix, isGround);",
     "  }",
 
@@ -425,6 +432,7 @@
       arMix: gl.getUniformLocation(prog, "u_arMix"),
       camMix: gl.getUniformLocation(prog, "u_camMix"),
       camMirror: gl.getUniformLocation(prog, "u_camMirror"),
+      camAspect: gl.getUniformLocation(prog, "u_camAspect"),
       walkPhase: gl.getUniformLocation(prog, "u_walkPhase"),
       encounterMix: gl.getUniformLocation(prog, "u_encounterMix"),
       playEnergy: gl.getUniformLocation(prog, "u_playEnergy"),
@@ -468,7 +476,9 @@
         }
       }
 
+      var camAsp = 0.5625;
       if (params.camMix > 0.01 && params.video && params.video.readyState >= 2 && params.video.videoWidth > 0) {
+        camAsp = params.video.videoWidth / Math.max(1, params.video.videoHeight);
         gl.activeTexture(gl.TEXTURE1);
         gl.bindTexture(gl.TEXTURE_2D, camTex);
         try {
@@ -491,6 +501,7 @@
       gl.uniform1f(locs.arMix, params.arMix);
       gl.uniform1f(locs.camMix, params.camMix);
       gl.uniform1f(locs.camMirror, params.camMirror ? 1.0 : 0.0);
+      gl.uniform1f(locs.camAspect, camAsp);
       gl.uniform1f(locs.walkPhase, params.walkPhase);
       gl.uniform1f(locs.encounterMix, params.encounterMix || 0.0);
       gl.uniform1f(locs.playEnergy, params.playEnergy || 0.0);
@@ -628,17 +639,67 @@
       keys: {}
     };
 
+    var vhProbeEl = document.getElementById("vh-probe");
+    fp.remoteAuditionUntil = 0;
+
+    function isInputFocused() {
+      var ae = document.activeElement;
+      return Boolean(ae && (ae.tagName === "INPUT" || ae.tagName === "TEXTAREA" || ae.tagName === "SELECT"));
+    }
+
+    function readViewportSize() {
+      var vv = window.visualViewport;
+      var focused = isInputFocused();
+      if (!focused && (window.scrollY !== 0 || window.scrollX !== 0)) {
+        try { window.scrollTo(0, 0); } catch (_) {}
+      }
+      var probeW = vhProbeEl ? vhProbeEl.offsetWidth : 0;
+      var probeH = vhProbeEl ? vhProbeEl.offsetHeight : 0;
+      var w = Math.round(vv && vv.width ? vv.width : (window.innerWidth || probeW || 390));
+      var h;
+      if (focused && vv && vv.height) {
+        h = Math.round(vv.height);
+      } else {
+        h = Math.round(Math.max(window.innerHeight || 0, vv && vv.height ? vv.height : 0, probeH));
+      }
+      return { w: Math.max(240, w), h: Math.max(240, h) };
+    }
+
     function resize() {
-      fp.vw = window.innerWidth;
-      fp.vh = window.innerHeight;
+      var vp = readViewportSize();
+      fp.vw = vp.w;
+      fp.vh = vp.h;
       fp.dpr = Math.min(window.devicePixelRatio || 1, 2);
+      document.documentElement.style.setProperty("--app-vw", fp.vw + "px");
+      document.documentElement.style.setProperty("--app-vh", fp.vh + "px");
       streetCanvas.width = Math.max(1, Math.round(fp.vw * fp.dpr));
       streetCanvas.height = Math.max(1, Math.round(fp.vh * fp.dpr));
       if (fp.phase === "locked") {
+        deviceWin.style.width = fp.vw + "px";
+        deviceWin.style.height = fp.vh + "px";
         syncCanvases(fp.vw, fp.vh);
       }
     }
+
+    function scheduleMultiPassResize() {
+      resize();
+      setTimeout(resize, 80);
+      setTimeout(resize, 240);
+      setTimeout(resize, 540);
+    }
+
     window.addEventListener("resize", resize, { passive: true });
+    window.addEventListener("orientationchange", scheduleMultiPassResize, { passive: true });
+    window.addEventListener("focusout", scheduleMultiPassResize, { passive: true });
+    if (window.visualViewport) {
+      window.visualViewport.addEventListener("resize", resize, { passive: true });
+      window.visualViewport.addEventListener("scroll", function () {
+        if (!isInputFocused() && (window.scrollY !== 0 || window.scrollX !== 0)) {
+          try { window.scrollTo(0, 0); } catch (_) {}
+        }
+        resize();
+      }, { passive: true });
+    }
 
     function syncCanvases(cssW, cssH) {
       var capW = Math.min(fp.vw, Math.max(180, cssW));
@@ -784,6 +845,7 @@
       fp.subMode = "encounter";
       fp.encounterDrop = targetDrop;
       fp.tunedDrop = targetDrop;
+      fp.remoteAuditionUntil = performance.now() + 4200;
       encounterPanel.hidden = false;
       setEncounterTab(initialTab === "stones" ? "stones" : "sculpt");
       syncEncounterUi(targetDrop);
@@ -791,9 +853,14 @@
     }
 
     function closeModulator() {
+      if (stoneInput && document.activeElement === stoneInput) {
+        try { stoneInput.blur(); } catch (_) {}
+      }
       fp.subMode = "wayfinder";
       fp.encounterDrop = null;
+      fp.remoteAuditionUntil = 0;
       encounterPanel.hidden = true;
+      scheduleMultiPassResize();
     }
 
     if (closeEncounterBtn) {
@@ -803,6 +870,7 @@
     function applySculptChange() {
       var d = fp.encounterDrop;
       if (!d) return;
+      fp.remoteAuditionUntil = performance.now() + 4200;
       var p = ensureDropParams(d);
       p.granular = Number(sliderGranular.value);
       p.warmth = Number(sliderWarmth.value);
@@ -859,13 +927,19 @@
         when: "Just now"
       });
       stoneInput.value = "";
+      try { stoneInput.blur(); } catch (_) {}
       renderStonesList(d);
       fp.attuneBurst = 0.7;
       if (bridge.onLeaveStone) bridge.onLeaveStone(d);
+      scheduleMultiPassResize();
     });
 
     if (openModulateBtn) {
       openModulateBtn.addEventListener("click", function () {
+        if (fp.canTuneHere && bridge.onReanchorHere) {
+          bridge.onReanchorHere();
+          return;
+        }
         if (fp.subMode === "encounter") {
           closeModulator();
           return;
@@ -901,6 +975,7 @@
       arCamBtn.setAttribute("aria-pressed", "false");
       arCamBtn.textContent = "\u25C9 AR Cam";
       arFlipBtn.hidden = true;
+      scheduleMultiPassResize();
     }
 
     function startCamera(facing) {
@@ -932,10 +1007,12 @@
         arCamBtn.setAttribute("aria-pressed", "true");
         arCamBtn.textContent = "\u25C9 AR On";
         arFlipBtn.hidden = false;
+        scheduleMultiPassResize();
       }).catch(function () {
         fp.camActive = false;
         arCamBtn.setAttribute("aria-pressed", "false");
         arCamBtn.textContent = "No Camera";
+        scheduleMultiPassResize();
         setTimeout(function () {
           if (!fp.camActive) arCamBtn.textContent = "\u25C9 AR Cam";
         }, 2000);
@@ -1310,6 +1387,11 @@
       var elapsed = (now - fp.phaseStart) * 0.001;
       fp.dropsRef = allDrops || [];
 
+      var liveVp = readViewportSize();
+      if (liveVp.w !== fp.vw || liveVp.h !== fp.vh) {
+        resize();
+      }
+
       var vw = fp.vw;
       var vh = fp.vh;
       var cyWrist = vh * (vw < 640 ? 0.635 : 0.56);
@@ -1365,8 +1447,8 @@
           if (deviceBezel) deviceBezel.classList.add("is-ready");
           deviceWin.style.left = "0px";
           deviceWin.style.top = "0px";
-          deviceWin.style.width = "100vw";
-          deviceWin.style.height = "100dvh";
+          deviceWin.style.width = vw + "px";
+          deviceWin.style.height = vh + "px";
           deviceWin.style.borderRadius = "0px";
           deviceWin.style.transform = "none";
           syncCanvases(vw, vh);
@@ -1416,7 +1498,7 @@
       }
 
       var pos = bridge.getPosition();
-      var metrics = computeDropMetrics(pos.lat, pos.lon, fp.dropsRef);
+      var metrics = computeDropMetrics(pos.lat, pos.lon, fp.dropsRef, now);
       bridge.updateAudio(metrics.audioList, metrics.stoneHush, metrics);
 
       // Update live compass heading readout in top bezel
@@ -1428,31 +1510,52 @@
         var g = metrics.guide;
         fp.tunedDrop = g.ref;
         var guideHints = (window.SECRET_CLOUD_GUIDE && window.SECRET_CLOUD_GUIDE.hints) || {};
-        targetNameEl.textContent = g.ref.label.toUpperCase();
+        var isDrivingNow = bridge.isDrivingFast ? Boolean(bridge.isDrivingFast()) : false;
+        var canReanchorHere = Boolean(bridge.canReanchorHere && bridge.canReanchorHere(g.distM));
+        fp.canTuneHere = canReanchorHere && !isDrivingNow;
+
+        if (openModulateBtn) {
+          openModulateBtn.textContent = fp.canTuneHere ? "Tune Here" : "Shape";
+          openModulateBtn.classList.toggle("is-tune-here", fp.canTuneHere);
+        }
+
         var bDeg = Math.round((((g.bearing * 180) / Math.PI) % 360 + 360) % 360);
-        targetDistEl.textContent = Math.round(g.distM * 3.28084) + " FT " + cardinalFromDeg(bDeg);
+        var distFt = Math.round(g.distM * 3.28084);
+        var distText = (distFt >= 5280 ? (distFt / 5280).toFixed(1) + " MI " : distFt + " FT ") + cardinalFromDeg(bDeg);
         var absDeg = Math.abs((g.relAngle * 180) / Math.PI);
         var innerM = g.ref.innerM || 14;
         var outerM = Math.max(innerM + 2, g.ref.outerM || 46);
         var insideRing = g.distM <= outerM * 0.96;
         if (proximityStrip) proximityStrip.classList.toggle("is-inside", insideRing);
 
-        if (metrics.perfectSpot) {
-          targetWarmthEl.textContent = guideHints.proxPerfect || "\u2726 Perfect Spot · full stereo mix aligned around you";
-        } else if (g.distM <= innerM) {
-          targetWarmthEl.textContent = guideHints.proxSanctuary || "In 0 dB sanctuary · tap Shape or Play along";
-        } else if (insideRing) {
-          var tNorm = clamp((g.distM - innerM) / Math.max(1, outerM - innerM), 0, 1);
-          var approxDb = Math.max(-22, Math.min(-1, Math.round(-22 * Math.pow(tNorm, 0.92))));
-          var swellTpl = guideHints.proxSwelling || "Music swelling ({db} dB) · walk deeper or tap Play";
-          targetWarmthEl.textContent = swellTpl.replace("{db}", String(approxDb));
-        } else if (absDeg < 18) {
-          targetWarmthEl.textContent = guideHints.proxAhead || "Straight ahead · walk forward as sound fades in";
+        if (isDrivingNow && g.distM > 140) {
+          targetNameEl.textContent = "TRAVELING · OPEN AIR";
+          targetDistEl.textContent = distText;
+          targetWarmthEl.textContent = "Peaceful air while moving · music wakes when you stop in a park";
         } else {
-          var turnTpl = guideHints.proxTurn || "Turn {dir} {deg}° toward the glowing stem";
-          targetWarmthEl.textContent = turnTpl
-            .replace("{dir}", g.relAngle < 0 ? "left" : "right")
-            .replace("{deg}", String(Math.round(absDeg)));
+          targetNameEl.textContent = g.ref.label.toUpperCase();
+          targetDistEl.textContent = distText;
+          if (metrics.perfectSpot) {
+            targetWarmthEl.textContent = guideHints.proxPerfect || "\u2726 Perfect Spot · full stereo mix aligned around you";
+          } else if (g.distM <= innerM) {
+            targetWarmthEl.textContent = guideHints.proxSanctuary || "In 0 dB sanctuary · tap Shape or Play along";
+          } else if (insideRing) {
+            var tNorm = clamp((g.distM - innerM) / Math.max(1, outerM - innerM), 0, 1);
+            var approxDb = Math.max(-22, Math.min(-1, Math.round(-22 * Math.pow(tNorm, 0.92))));
+            var swellTpl = guideHints.proxSwelling || "Music swelling ({db} dB) · walk deeper or tap Play";
+            targetWarmthEl.textContent = swellTpl.replace("{db}", String(approxDb));
+          } else if (fp.canTuneHere) {
+            targetWarmthEl.textContent = "Outside previous spot · tap Tune Here to anchor around you";
+          } else if (g.distM > 220) {
+            targetWarmthEl.textContent = guideHints.proxOutsideArea || "Outside soundscape · quiet air (tap Park \u25BE to tune here)";
+          } else if (absDeg < 18) {
+            targetWarmthEl.textContent = guideHints.proxAhead || "Straight ahead · walk forward as sound fades in";
+          } else {
+            var turnTpl = guideHints.proxTurn || "Turn {dir} {deg}° toward the glowing stem";
+            targetWarmthEl.textContent = turnTpl
+              .replace("{dir}", g.relAngle < 0 ? "left" : "right")
+              .replace("{deg}", String(Math.round(absDeg)));
+          }
         }
       }
 
@@ -1499,7 +1602,7 @@
       return true;
     }
 
-    function computeDropMetrics(lat, lon, allDrops) {
+    function computeDropMetrics(lat, lon, allDrops, perfNow) {
       var cosLat = Math.cos((lat * Math.PI) / 180);
       var audioList = [];
       var projected = [];
@@ -1507,6 +1610,8 @@
       var stemOverlap = 0;
       var leftEar = 0;
       var rightEar = 0;
+      var isDrivingFast = bridge.isDrivingFast ? Boolean(bridge.isDrivingFast()) : false;
+      var nowMs = perfNow || performance.now();
 
       var nearest = null;
       var nearestScore = Infinity;
@@ -1521,17 +1626,25 @@
 
         var innerM = d.innerM || 12;
         var outerM = Math.max(innerM + 2, d.outerM || 48);
-        var gain = 0;
-        if (fp.subMode === "encounter" && fp.encounterDrop === d) {
-          gain = 1.0;
-        } else if (distM <= innerM) {
-          gain = 1.0;
+        var naturalGain = 0;
+        if (distM <= innerM) {
+          naturalGain = 1.0;
         } else if (distM <= outerM + 3.0) {
           var t = clamp((distM - innerM) / Math.max(1, outerM - innerM), 0, 1);
           // Smooth perceptual dB curve from 0 dB inner sanctuary down to -24 dB outer veil
           var db = -24.0 * Math.pow(t, 0.92);
           var edgeFade = distM > outerM ? 1 - (distM - outerM) / 3.0 : 1.0;
-          gain = Math.pow(10, db / 20) * edgeFade;
+          naturalGain = Math.pow(10, db / 20) * edgeFade;
+        }
+
+        var gain = naturalGain;
+        if (fp.subMode === "encounter" && fp.encounterDrop === d) {
+          if (distM <= outerM * 1.35 && !isDrivingFast) {
+            gain = 1.0;
+          } else if (fp.remoteAuditionUntil > nowMs && !isDrivingFast) {
+            var remSec = (fp.remoteAuditionUntil - nowMs) * 0.001;
+            gain = Math.max(naturalGain, clamp(remSec / 1.4, 0, 0.85));
+          }
         }
 
         if (gain >= 0.68 && !(fp.subMode === "encounter" && fp.encounterDrop === d)) {
@@ -1686,7 +1799,7 @@
           }
         }
 
-        if (!isCompact && !welcomeOpen && !playDeckOpen && guide && Math.abs(guide.relAngle) > 0.44 && guide.distM > (guide.ref.innerM || 14)) {
+        if (!isCompact && !welcomeOpen && !playDeckOpen && guide && guide.distM <= 220 && Math.abs(guide.relAngle) > 0.44 && guide.distM > (guide.ref.innerM || 14)) {
           drawOffAxisDiviningArc(ctx, w, h, horizonY, guide);
         }
 
@@ -1763,7 +1876,7 @@
         var glp = ghostLoops[i];
         var rel = wrapAngle(glp.bearing - fp.heading);
         var zCam = Math.max(2.0, glp.distM) * Math.cos(rel);
-        if (zCam <= 0.8 || Math.abs(rel) > 1.25) continue;
+        if (zCam <= 0.8 || Math.abs(rel) > 1.25 || glp.distM > 140) continue;
         var sx = w * 0.5 + ((Math.max(2.0, glp.distM) * Math.sin(rel)) / zCam) * focal;
         var cy = clamp(horizonY + (0.45 / Math.max(2.0, zCam)) * focal, horizonY - 24, h - bottomClearPx - 48);
         var orbScale = clamp(18 / Math.pow(Math.max(2.5, glp.distM), 0.55), 4, 18);
@@ -1786,7 +1899,7 @@
         ctx.font = "400 8.5px 'DM Mono', monospace";
         ctx.textAlign = "center";
         ctx.fillStyle = "rgba(155, 240, 217, 0.78)";
-        ctx.fillText((glp.author || "ECHO") + " LOOP", clamp(sx, 48, w - 48), cy - orbScale - 10);
+        ctx.fillText((glp.author || "ECHO") + " LOOP", clamp(sx, 48, w - 48), cy + orbScale + 13);
       }
       ctx.restore();
     }

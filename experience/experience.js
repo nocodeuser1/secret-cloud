@@ -816,16 +816,82 @@
   function createSoundscape() {
     var ctx = null;
     var master = null;
+    var uiFxBus = null;
     var grainBus = null;
     var velvetConvolver = null;
     var playDryOut = null;
     var playHallOut = null;
     var playGrainOut = null;
     var rainGain = null;
+    var fieldAirGain = null;
     var muted = false;
     var started = false;
+    var unlockedOnce = false;
+    var onStateChangeHook = null;
     var dropVoices = new Map();
     var lastSpatialAt = 0;
+
+    // High-Fidelity Mechanical Typewriter Foley State
+    var typewriterBuffers = null;
+    var keyRobinIdx = 0;
+
+    // Indie-Synth Intro Underscore State (Dmaj9 -> Bm11 -> Gmaj9(#11) -> A6sus4/Aadd9)
+    var introBus = null;
+    var introDryOut = null;
+    var introHallSend = null;
+    var introGrainSend = null;
+    var introAirGain = null;
+    var introTapeLfo = null;
+    var introNoiseBuf = null;
+    var introDesired = true;
+    var introLevel = 1.0;
+    var introTimerId = null;
+    var introStopTimerId = null;
+    var introStep = 0;
+    var introCycleCount = 0;
+    var introNextNoteTime = 0;
+
+    var INTRO_STEP_SEC = 60 / 94 / 2; // 94 BPM eighth-note grid
+    var INTRO_CHORDS = [
+      {
+        // I: Dmaj9
+        bass: 73.42,
+        fifth: 110.00,
+        pickup: 92.50,
+        pad: [146.83, 185.00, 220.00, 277.18, 329.63],
+        arpA: [369.99, 440.00, 554.37, 659.25, 554.37, 440.00, 587.33, 440.00],
+        arpB: [369.99, 440.00, 554.37, 880.00, 659.25, 554.37, 440.00, 369.99]
+      },
+      {
+        // vi: Bm11
+        bass: 61.74,
+        fifth: 92.50,
+        pickup: 73.42,
+        pad: [123.47, 185.00, 220.00, 293.66, 329.63],
+        arpA: [293.66, 369.99, 440.00, 554.37, 493.88, 440.00, 369.99, 440.00],
+        arpB: [369.99, 440.00, 587.33, 659.25, 587.33, 440.00, 369.99, 329.63]
+      },
+      {
+        // IV: Gmaj9(#11)
+        bass: 49.00,
+        fifth: 73.42,
+        pickup: 55.00,
+        pad: [98.00, 146.83, 185.00, 220.00, 277.18, 329.63],
+        arpA: [369.99, 440.00, 493.88, 659.25, 554.37, 493.88, 440.00, 369.99],
+        arpB: [392.00, 440.00, 554.37, 659.25, 739.99, 659.25, 554.37, 440.00]
+      },
+      {
+        // V: A6(sus4) resolving warmly to Aadd9
+        bass: 55.00,
+        fifth: 82.41,
+        pickup: 61.74,
+        pad: [110.00, 164.81, 220.00, 293.66, 369.99],
+        resolveIdx: 3,
+        resolveFreq: 277.18,
+        arpA: [329.63, 369.99, 440.00, 587.33, 440.00, 369.99, 554.37, 440.00],
+        arpB: [329.63, 440.00, 493.88, 554.37, 659.25, 554.37, 493.88, 440.00]
+      }
+    ];
 
     // Live-Play Polyphonic Synth State
     var playVoicePreset = "pad";
@@ -834,6 +900,25 @@
     var playSpaceAmt = 0.76;
     var activeNotes = new Map();
     var grainClock = 0;
+
+    function configureIosPlaybackSession() {
+      try {
+        if (navigator.audioSession && navigator.audioSession.type !== "playback") {
+          navigator.audioSession.type = "playback";
+        }
+      } catch (_) {}
+    }
+
+    function notifyAudioState() {
+      var running = Boolean(ctx && ctx.state === "running");
+      if (running) unlockedOnce = true;
+      if (document.body) {
+        document.body.classList.toggle("audio-unlocked", running);
+      }
+      if (typeof onStateChangeHook === "function") {
+        onStateChangeHook(running, muted);
+      }
+    }
 
     function buildVelvetImpulseBuffer(audioCtx) {
       var dur = 3.0;
@@ -864,19 +949,588 @@
       return buf;
     }
 
+    // Physical-modeled vintage mechanical typewriter strike buffer builder:
+    // 1) 0ms keycap/escapement catch -> 2) 3.3ms travel gap -> 3) damped platen/chassis thock
+    //    + inked ribbon-on-paper snap + stamped-steel typebar spring -> 4) 23ms pawl lock + stereo desk air.
+    function synthesizeTypewriterStrike(audioCtx, cfg) {
+      var sr = audioCtx.sampleRate;
+      var dur = cfg.dur || 0.068;
+      var len = Math.floor(sr * dur);
+      var mono = new Float32Array(len);
+      var buf = audioCtx.createBuffer(2, len, sr);
+      var L = buf.getChannelData(0);
+      var R = buf.getChannelData(1);
+
+      var seed = cfg.seed >>> 0;
+      function nextRand() {
+        seed = (seed + 0x6D2B79F5) >>> 0;
+        var z = Math.imul(seed ^ (seed >>> 15), 1 | seed);
+        z ^= z + Math.imul(z ^ (z >>> 7), 61 | z);
+        return (((z ^ (z >>> 14)) >>> 0) / 4294967296) * 2 - 1;
+      }
+
+      var prevNoise = 0;
+      var bpPaper1 = 0;
+      var bpPaper2 = 0;
+      var thockPhase = 0;
+
+      for (var i = 0; i < len; i++) {
+        var t = i / sr;
+        var w = nextRand();
+        var hp = w - prevNoise * 0.82;
+        prevNoise = w;
+
+        var sample = 0;
+
+        // 1. Keycap & escapement take-up click (0.0 - 2.6 ms)
+        var capEnv = Math.exp(-t * cfg.capDecay);
+        sample += (Math.sin(2 * Math.PI * cfg.capHz * t + w * 0.55) * 0.54 + hp * 0.46) * capEnv * cfg.capAmp;
+
+        // 2. Typebar hammer-on-platen impact ("thock" + paper snap + stamped steel modes)
+        if (t >= cfg.gapSec) {
+          var dt = t - cfg.gapSec;
+          var att = Math.min(1, dt / 0.00026);
+
+          var instThockHz = cfg.thockEndHz + cfg.thockSweepHz * Math.exp(-dt * cfg.thockSweepRate);
+          thockPhase += (2 * Math.PI * instThockHz) / sr;
+          var platenThock = Math.sin(thockPhase) * Math.exp(-dt * cfg.thockDecay) * cfg.thockAmp;
+          var woodBody = Math.sin(2 * Math.PI * cfg.woodHz * dt) * Math.exp(-dt * cfg.woodDecay) * cfg.woodAmp;
+
+          // Two-band crisp inked-ribbon & paper impact transient
+          bpPaper1 = bpPaper1 * 0.54 + hp * 0.46;
+          bpPaper2 = bpPaper2 * 0.24 + (hp - bpPaper1 * 0.55) * 0.76;
+          var paperSnap = (
+            bpPaper1 * Math.sin(2 * Math.PI * 1940 * dt) * 0.72 +
+            bpPaper2 * 0.92
+          ) * Math.exp(-dt * cfg.snapDecay) * cfg.snapAmp;
+
+          // Fast-damped inharmonic stamped-steel typebar & basket spring modes
+          var steel = (
+            Math.sin(2 * Math.PI * cfg.metalHz * dt) * Math.exp(-dt * 235) * 0.52 +
+            Math.sin(2 * Math.PI * (cfg.metalHz * 1.63) * dt + 0.4) * Math.exp(-dt * 305) * 0.31 +
+            Math.sin(2 * Math.PI * (cfg.metalHz * 2.57) * dt + 1.1) * Math.exp(-dt * 395) * 0.17
+          ) * cfg.metalAmp;
+
+          sample += att * (platenThock + woodBody + paperSnap + steel);
+        }
+
+        // 3. Escapement star-wheel pawl settle (rebound tooth catch ~22-25 ms)
+        if (t >= cfg.pawlSec) {
+          var pt = t - cfg.pawlSec;
+          var pawlAtt = Math.min(1, pt / 0.00022);
+          sample += pawlAtt * (
+            Math.sin(2 * Math.PI * cfg.pawlHz * pt) * 0.58 + hp * 0.42
+          ) * Math.exp(-pt * 1180) * cfg.pawlAmp;
+        }
+
+        // Optional carriage-return secondary ratchet tooth
+        if (cfg.ratchetSec && t >= cfg.ratchetSec) {
+          var rt = t - cfg.ratchetSec;
+          sample += Math.min(1, rt / 0.00022) * (
+            Math.sin(2 * Math.PI * (cfg.pawlHz * 0.86) * rt) * 0.62 + hp * 0.38
+          ) * Math.exp(-rt * 1050) * (cfg.pawlAmp * 0.78);
+        }
+
+        // Warm analog preamp soft-knee saturation + zero-click cosine tail guard
+        var sat = Math.tanh(sample * 1.52) * 0.86;
+        if (t > dur - 0.007) {
+          var tailNorm = (dur - t) / 0.007;
+          sat *= 0.5 - 0.5 * Math.cos(Math.max(0, tailNorm) * Math.PI);
+        }
+        mono[i] = sat;
+      }
+
+      // Close-mic stereo Haas width + subtle wooden-table early reflections
+      var haasSamples = Math.max(1, Math.round(sr * 0.00015));
+      var er1 = Math.round(sr * 0.0042);
+      var er2 = Math.round(sr * 0.0089);
+      var er3 = Math.round(sr * 0.0148);
+      for (var j = 0; j < len; j++) {
+        var dryL = mono[j];
+        var dryR = j >= haasSamples ? mono[j - haasSamples] : 0;
+        L[j] = dryL
+          + (j >= er1 ? mono[j - er1] * 0.13 : 0)
+          - (j >= er2 ? mono[j - er2] * 0.075 : 0)
+          + (j >= er3 ? mono[j - er3] * 0.04 : 0);
+        R[j] = dryR * 0.98
+          - (j >= er1 + 3 ? mono[j - er1 - 3] * 0.11 : 0)
+          + (j >= er2 + 5 ? mono[j - er2 - 5] * 0.085 : 0)
+          + (j >= er3 - 2 && j >= 0 ? mono[j - er3 + 2] * 0.042 : 0);
+      }
+      return buf;
+    }
+
+    function buildTypewriterBuffers(audioCtx) {
+      return {
+        keys: [
+          synthesizeTypewriterStrike(audioCtx, {
+            seed: 104729, dur: 0.064,
+            capHz: 3360, capDecay: 1580, capAmp: 0.42,
+            gapSec: 0.0032,
+            thockEndHz: 126, thockSweepHz: 355, thockSweepRate: 345, thockDecay: 170, thockAmp: 0.64,
+            woodHz: 278, woodDecay: 138, woodAmp: 0.24,
+            snapDecay: 510, snapAmp: 0.58,
+            metalHz: 2210, metalAmp: 0.068,
+            pawlSec: 0.0218, pawlHz: 2820, pawlAmp: 0.155
+          }),
+          synthesizeTypewriterStrike(audioCtx, {
+            seed: 224737, dur: 0.064,
+            capHz: 3510, capDecay: 1640, capAmp: 0.40,
+            gapSec: 0.0035,
+            thockEndHz: 132, thockSweepHz: 340, thockSweepRate: 360, thockDecay: 178, thockAmp: 0.61,
+            woodHz: 294, woodDecay: 144, woodAmp: 0.22,
+            snapDecay: 535, snapAmp: 0.61,
+            metalHz: 2340, metalAmp: 0.062,
+            pawlSec: 0.0236, pawlHz: 2690, pawlAmp: 0.145
+          }),
+          synthesizeTypewriterStrike(audioCtx, {
+            seed: 350377, dur: 0.064,
+            capHz: 3220, capDecay: 1510, capAmp: 0.44,
+            gapSec: 0.0030,
+            thockEndHz: 121, thockSweepHz: 370, thockSweepRate: 332, thockDecay: 164, thockAmp: 0.66,
+            woodHz: 266, woodDecay: 132, woodAmp: 0.25,
+            snapDecay: 490, snapAmp: 0.56,
+            metalHz: 2120, metalAmp: 0.072,
+            pawlSec: 0.0248, pawlHz: 2910, pawlAmp: 0.165
+          })
+        ],
+        carriage: synthesizeTypewriterStrike(audioCtx, {
+          seed: 49979693, dur: 0.078,
+          capHz: 2880, capDecay: 1420, capAmp: 0.45,
+          gapSec: 0.0038,
+          thockEndHz: 96, thockSweepHz: 285, thockSweepRate: 280, thockDecay: 134, thockAmp: 0.76,
+          woodHz: 218, woodDecay: 112, woodAmp: 0.30,
+          snapDecay: 455, snapAmp: 0.60,
+          metalHz: 1680, metalAmp: 0.082,
+          pawlSec: 0.0195, pawlHz: 2540, pawlAmp: 0.18,
+          ratchetSec: 0.0335
+        }),
+        soft: synthesizeTypewriterStrike(audioCtx, {
+          seed: 67867967, dur: 0.052,
+          capHz: 3680, capDecay: 1780, capAmp: 0.30,
+          gapSec: 0.0024,
+          thockEndHz: 148, thockSweepHz: 290, thockSweepRate: 410, thockDecay: 215, thockAmp: 0.40,
+          woodHz: 318, woodDecay: 175, woodAmp: 0.15,
+          snapDecay: 620, snapAmp: 0.44,
+          metalHz: 2480, metalAmp: 0.042,
+          pawlSec: 0.0185, pawlHz: 3040, pawlAmp: 0.105
+        })
+      };
+    }
+
+    function playTypewriterClick(kind, forceAudible) {
+      if (!started) init();
+      if (!ctx || !uiFxBus || !typewriterBuffers) return;
+      if (muted && !forceAudible) return;
+
+      if (ctx.state === "suspended" || ctx.state === "interrupted") {
+        ctx.resume().catch(function () {});
+      }
+
+      var buf;
+      var gainAmt = 0.84;
+      var rate = 1.0;
+      if (kind === "return") {
+        buf = typewriterBuffers.carriage;
+        gainAmt = 0.92;
+        rate = 0.985 + Math.random() * 0.03;
+      } else if (kind === "soft") {
+        buf = typewriterBuffers.soft;
+        gainAmt = 0.66;
+        rate = 0.97 + Math.random() * 0.06;
+      } else {
+        buf = typewriterBuffers.keys[keyRobinIdx % typewriterBuffers.keys.length];
+        keyRobinIdx = (keyRobinIdx + 1) % 3;
+        gainAmt = 0.82 + (Math.random() * 0.06 - 0.03);
+        rate = 0.972 + Math.random() * 0.056;
+      }
+
+      var now = ctx.currentTime;
+      if (forceAudible && muted) {
+        uiFxBus.gain.cancelScheduledValues(now);
+        uiFxBus.gain.setValueAtTime(0.94, now);
+      }
+
+      var src = ctx.createBufferSource();
+      src.buffer = buf;
+      src.playbackRate.setValueAtTime(rate, now);
+
+      var g = ctx.createGain();
+      g.gain.setValueAtTime(gainAmt, now);
+
+      if (ctx.createStereoPanner) {
+        var pan = ctx.createStereoPanner();
+        pan.pan.setValueAtTime((Math.random() * 2 - 1) * 0.08, now);
+        src.connect(pan);
+        pan.connect(g);
+      } else {
+        src.connect(g);
+      }
+
+      g.connect(uiFxBus);
+      if (velvetConvolver) {
+        var roomSend = ctx.createGain();
+        roomSend.gain.setValueAtTime(0.045, now);
+        g.connect(roomSend);
+        roomSend.connect(velvetConvolver);
+      }
+
+      src.start(now);
+    }
+
+    // --- Generative Indie-Synth Intro Underscore Scheduler ---
+    function scheduleIntroChordPad(chord, time, durSec) {
+      if (!ctx || !introBus) return;
+      var chordFilt = ctx.createBiquadFilter();
+      chordFilt.type = "lowpass";
+      chordFilt.Q.setValueAtTime(1.22, time);
+      chordFilt.frequency.setValueAtTime(380, time);
+      chordFilt.frequency.exponentialRampToValueAtTime(1160, time + durSec * 0.54);
+      chordFilt.frequency.exponentialRampToValueAtTime(490, time + durSec + 1.4);
+
+      var chordGain = ctx.createGain();
+      chordGain.gain.setValueAtTime(0.0001, time);
+      chordGain.gain.linearRampToValueAtTime(0.155, time + 0.95);
+      chordGain.gain.setValueAtTime(0.145, time + durSec - 0.35);
+      chordGain.gain.exponentialRampToValueAtTime(0.0001, time + durSec + 1.55);
+
+      chordFilt.connect(chordGain);
+      chordGain.connect(introBus);
+
+      // Subscribe this chord's voices to the 0.42 Hz analog tape-wow LFO, then detach cleanly on end
+      var wowTap = ctx.createGain();
+      wowTap.gain.setValueAtTime(3.6, time);
+      if (introTapeLfo) introTapeLfo.connect(wowTap);
+
+      var stopAt = time + durSec + 1.62;
+      for (var i = 0; i < chord.pad.length; i++) {
+        var freq = chord.pad[i];
+        var vGain = ctx.createGain();
+        vGain.gain.setValueAtTime(i === 0 ? 0.24 : 0.19, time);
+
+        if (ctx.createStereoPanner) {
+          var pan = ctx.createStereoPanner();
+          pan.pan.setValueAtTime(((i / Math.max(1, chord.pad.length - 1)) - 0.5) * 0.56, time);
+          vGain.connect(pan);
+          pan.connect(chordFilt);
+        } else {
+          vGain.connect(chordFilt);
+        }
+
+        var oSaw = ctx.createOscillator();
+        oSaw.type = "sawtooth";
+        oSaw.frequency.setValueAtTime(freq, time);
+        oSaw.detune.setValueAtTime(-5.2 + i * 0.7, time);
+
+        var oTri = ctx.createOscillator();
+        oTri.type = "triangle";
+        oTri.frequency.setValueAtTime(freq, time);
+        oTri.detune.setValueAtTime(5.4 - i * 0.6, time);
+
+        // Warm indie-synth sus4 -> major 3rd glide halfway through the V chord
+        if (chord.resolveIdx === i && chord.resolveFreq) {
+          oSaw.frequency.setValueAtTime(freq, time + durSec * 0.48);
+          oSaw.frequency.exponentialRampToValueAtTime(chord.resolveFreq, time + durSec * 0.56);
+          oTri.frequency.setValueAtTime(freq, time + durSec * 0.48);
+          oTri.frequency.exponentialRampToValueAtTime(chord.resolveFreq, time + durSec * 0.56);
+        }
+
+        wowTap.connect(oSaw.detune);
+        wowTap.connect(oTri.detune);
+
+        oSaw.connect(vGain);
+        oTri.connect(vGain);
+        oSaw.start(time);
+        oTri.start(time);
+        oSaw.stop(stopAt);
+        oTri.stop(stopAt);
+
+        if (i === 0) {
+          oSaw.onended = function () {
+            try {
+              if (introTapeLfo) introTapeLfo.disconnect(wowTap);
+              wowTap.disconnect();
+              chordGain.disconnect();
+            } catch (_) {}
+          };
+        }
+      }
+    }
+
+    function scheduleIntroBassPluck(freq, time, durSec, accent) {
+      if (!ctx || !introBus) return;
+      var filt = ctx.createBiquadFilter();
+      filt.type = "lowpass";
+      filt.Q.setValueAtTime(1.75, time);
+      var peakCut = accent ? 760 : 540;
+      filt.frequency.setValueAtTime(peakCut, time);
+      filt.frequency.exponentialRampToValueAtTime(165, time + durSec * 0.82);
+
+      var g = ctx.createGain();
+      var peakG = accent ? 0.195 : 0.145;
+      g.gain.setValueAtTime(0.0001, time);
+      g.gain.linearRampToValueAtTime(peakG, time + 0.010);
+      g.gain.exponentialRampToValueAtTime(0.0001, time + durSec);
+
+      var oPulse = ctx.createOscillator();
+      oPulse.type = "sawtooth";
+      oPulse.frequency.setValueAtTime(freq, time);
+      oPulse.detune.setValueAtTime(2.5, time);
+
+      var oSub = ctx.createOscillator();
+      oSub.type = "triangle";
+      oSub.frequency.setValueAtTime(freq, time);
+
+      oPulse.connect(filt);
+      oSub.connect(filt);
+      filt.connect(g);
+      g.connect(introDryOut);
+
+      oPulse.start(time);
+      oSub.start(time);
+      oPulse.stop(time + durSec + 0.02);
+      oSub.stop(time + durSec + 0.02);
+    }
+
+    function scheduleIntroArpDroplet(freq, time, accent, panPos) {
+      if (!ctx || !introBus) return;
+      var dur = INTRO_STEP_SEC * 1.65;
+      var filt = ctx.createBiquadFilter();
+      filt.type = "lowpass";
+      filt.Q.setValueAtTime(1.4, time);
+      filt.frequency.setValueAtTime(accent ? 2450 : 1850, time);
+      filt.frequency.exponentialRampToValueAtTime(520, time + dur);
+
+      var g = ctx.createGain();
+      var peak = accent ? 0.078 : 0.054;
+      g.gain.setValueAtTime(0.0001, time);
+      g.gain.linearRampToValueAtTime(peak, time + 0.012);
+      g.gain.exponentialRampToValueAtTime(0.0001, time + dur);
+
+      var oMain = ctx.createOscillator();
+      oMain.type = "triangle";
+      oMain.frequency.setValueAtTime(freq, time);
+      oMain.detune.setValueAtTime((Math.random() * 2 - 1) * 4.5, time);
+
+      var oBell = ctx.createOscillator();
+      oBell.type = "sine";
+      oBell.frequency.setValueAtTime(freq * 2, time);
+      var bellG = ctx.createGain();
+      bellG.gain.setValueAtTime(0.16, time);
+      oBell.connect(bellG);
+
+      oMain.connect(filt);
+      bellG.connect(filt);
+
+      if (ctx.createStereoPanner) {
+        var pan = ctx.createStereoPanner();
+        pan.pan.setValueAtTime(panPos, time);
+        filt.connect(pan);
+        pan.connect(g);
+      } else {
+        filt.connect(g);
+      }
+
+      g.connect(introBus);
+      if (introGrainSend) g.connect(introGrainSend);
+
+      oMain.start(time);
+      oBell.start(time);
+      oMain.stop(time + dur + 0.03);
+      oBell.stop(time + dur + 0.03);
+    }
+
+    function scheduleIntroPercPocket(kind, time, vel) {
+      if (!ctx || !introBus) return;
+      if (kind === "kick") {
+        var o = ctx.createOscillator();
+        o.type = "sine";
+        o.frequency.setValueAtTime(114, time);
+        o.frequency.exponentialRampToValueAtTime(44, time + 0.088);
+        var g = ctx.createGain();
+        g.gain.setValueAtTime(0.0001, time);
+        g.gain.linearRampToValueAtTime(0.135 * vel, time + 0.005);
+        g.gain.exponentialRampToValueAtTime(0.0001, time + 0.135);
+        o.connect(g);
+        g.connect(introDryOut);
+        o.start(time);
+        o.stop(time + 0.15);
+        return;
+      }
+      if (!introNoiseBuf) return;
+      var src = ctx.createBufferSource();
+      src.buffer = introNoiseBuf;
+      var filt = ctx.createBiquadFilter();
+      var gN = ctx.createGain();
+      if (kind === "rim") {
+        filt.type = "bandpass";
+        filt.frequency.setValueAtTime(930, time);
+        filt.Q.setValueAtTime(5.2, time);
+        gN.gain.setValueAtTime(0.0001, time);
+        gN.gain.linearRampToValueAtTime(0.052 * vel, time + 0.002);
+        gN.gain.exponentialRampToValueAtTime(0.0001, time + 0.044);
+      } else {
+        // Warm brushed analog tape hat/shaker
+        filt.type = "bandpass";
+        filt.frequency.setValueAtTime(3450, time);
+        filt.Q.setValueAtTime(1.35, time);
+        gN.gain.setValueAtTime(0.0001, time);
+        gN.gain.linearRampToValueAtTime(0.028 * vel, time + 0.004);
+        gN.gain.exponentialRampToValueAtTime(0.0001, time + 0.052);
+      }
+      src.connect(filt);
+      filt.connect(gN);
+      gN.connect(introBus);
+      src.start(time, (introStep % 7) * 0.04, 0.075);
+    }
+
+    function scheduleIntroStepAt(stepIndex, time) {
+      var chordIdx = Math.floor(stepIndex / 16) % INTRO_CHORDS.length;
+      var local = stepIndex % 16; // 16 eighth-notes = 2 bars per chord
+      var chord = INTRO_CHORDS[chordIdx];
+
+      // 1. Analog tape-chorus polysynth chord bloom on beat 1 of each 2-bar chord
+      if (local === 0) {
+        scheduleIntroChordPad(chord, time, INTRO_STEP_SEC * 16);
+      }
+
+      // 2. Syncopated Juno pulse/sub bass groove
+      if (local === 0 || local === 8) {
+        scheduleIntroBassPluck(chord.bass, time, INTRO_STEP_SEC * 1.85, true);
+      } else if (local === 3 || local === 11) {
+        scheduleIntroBassPluck(chord.bass, time, INTRO_STEP_SEC * 1.45, false);
+      } else if (local === 6) {
+        scheduleIntroBassPluck(chord.fifth, time, INTRO_STEP_SEC * 1.25, false);
+      } else if (local === 14) {
+        scheduleIntroBassPluck(chord.bass, time, INTRO_STEP_SEC * 0.95, false);
+      } else if (local === 15) {
+        scheduleIntroBassPluck(chord.pickup, time, INTRO_STEP_SEC * 0.95, false);
+      }
+
+      // 3. Indie tape-synth / felt-celeste melodic arpeggio motif
+      var arpNotes = (introCycleCount + chordIdx) % 2 === 0 ? chord.arpA : chord.arpB;
+      var arpMap = { 1: 0, 2: 1, 4: 2, 7: 3, 9: 4, 10: 5, 12: 6, 14: 7 };
+      if (Object.prototype.hasOwnProperty.call(arpMap, local)) {
+        var noteSlot = arpMap[local];
+        var arpFreq = arpNotes[noteSlot % arpNotes.length];
+        var isAccent = local === 4 || local === 12 || local === 7;
+        var pan = ((noteSlot % 4) - 1.5) * 0.26;
+        scheduleIntroArpDroplet(arpFreq, time, isAccent, pan);
+      }
+
+      // 4. Whisper-soft analog drum-machine heartbeat (CR-78 pocket)
+      if (local === 0 || local === 8) {
+        scheduleIntroPercPocket("kick", time, 1.0);
+      } else if (local === 11 && chordIdx % 2 === 1) {
+        scheduleIntroPercPocket("kick", time, 0.58);
+      }
+      if (local === 4 || local === 12) {
+        scheduleIntroPercPocket("rim", time, 0.92);
+      }
+      if (local === 2 || local === 6 || local === 10 || local === 14) {
+        scheduleIntroPercPocket("hat", time, 0.95);
+      } else if (local === 7 || local === 15) {
+        scheduleIntroPercPocket("hat", time, 0.48);
+      }
+    }
+
+    function pumpIntroScheduler() {
+      if (!started || !ctx || !introDesired) return;
+      if (ctx.state !== "running") return;
+      var now = ctx.currentTime;
+      // Guard against stale backlog after tab suspension or iOS unlock
+      if (introNextNoteTime < now - 0.12 || introNextNoteTime > now + 1.5) {
+        introNextNoteTime = now + 0.035;
+      }
+      while (introNextNoteTime < now + 0.22) {
+        scheduleIntroStepAt(introStep, introNextNoteTime);
+        introNextNoteTime += INTRO_STEP_SEC;
+        introStep = (introStep + 1) % (16 * INTRO_CHORDS.length);
+        if (introStep === 0) introCycleCount++;
+      }
+    }
+
+    function startIntroSchedulerIfReady() {
+      if (!started || !ctx || !introBus || !introDesired) return;
+      if (introStopTimerId !== null) {
+        clearTimeout(introStopTimerId);
+        introStopTimerId = null;
+      }
+      var now = ctx.currentTime;
+      introBus.gain.cancelScheduledValues(now);
+      introBus.gain.setTargetAtTime(0.66 * introLevel, now, 0.48);
+      if (introAirGain) {
+        introAirGain.gain.cancelScheduledValues(now);
+        introAirGain.gain.setTargetAtTime(0.018 * introLevel, now, 0.65);
+      }
+      if (introTimerId === null && ctx.state === "running") {
+        introNextNoteTime = ctx.currentTime + 0.04;
+        pumpIntroScheduler();
+        introTimerId = setInterval(pumpIntroScheduler, 75);
+      }
+    }
+
+    function setIntroActive(active, levelScale) {
+      var nextScale = typeof levelScale === "number" ? clamp(levelScale, 0.15, 1.2) : 1.0;
+      introDesired = Boolean(active);
+      introLevel = nextScale;
+      if (!started || !ctx || !introBus) return;
+
+      var now = ctx.currentTime;
+      if (introDesired) {
+        startIntroSchedulerIfReady();
+      } else {
+        // Smooth ~2.5s musical crossfade out as the listener steps into the real-world park
+        introBus.gain.cancelScheduledValues(now);
+        introBus.gain.setTargetAtTime(0.0001, now, 0.68);
+        if (introAirGain) {
+          introAirGain.gain.cancelScheduledValues(now);
+          introAirGain.gain.setTargetAtTime(0.0001, now, 0.68);
+        }
+        if (introStopTimerId !== null) clearTimeout(introStopTimerId);
+        introStopTimerId = setTimeout(function () {
+          introStopTimerId = null;
+          if (!introDesired && introTimerId !== null) {
+            clearInterval(introTimerId);
+            introTimerId = null;
+            introStep = 0; // Reset cleanly to Dmaj9 downbeat if Field Guide is reopened later
+          }
+        }, 2600);
+      }
+    }
+
     function init() {
+      configureIosPlaybackSession();
       if (started) {
-        if (ctx && ctx.state === "suspended") ctx.resume();
+        if (ctx && (ctx.state === "suspended" || ctx.state === "interrupted")) {
+          ctx.resume().then(function () {
+            notifyAudioState();
+            if (introDesired) startIntroSchedulerIfReady();
+          }).catch(function () {});
+        }
         return;
       }
       var AC = window.AudioContext || window.webkitAudioContext;
       if (!AC) return;
       ctx = new AC();
+      ctx.onstatechange = function () {
+        notifyAudioState();
+        if (ctx && ctx.state === "running" && introDesired) {
+          startIntroSchedulerIfReady();
+        }
+      };
 
       master = ctx.createGain();
       master.gain.setValueAtTime(0.0005, ctx.currentTime);
-      // Gradual 2.4-second master fade-in so entering never startles the ears
-      master.gain.exponentialRampToValueAtTime(muted ? 0.0005 : 0.78, ctx.currentTime + 2.4);
+      // Smooth 1.5-second musical bloom for background synth & park stems
+      master.gain.exponentialRampToValueAtTime(muted ? 0.0005 : 0.78, ctx.currentTime + 1.5);
+
+      // Dedicated zero-latency foley output so the very first button tap is 100% crisp immediately
+      uiFxBus = ctx.createGain();
+      uiFxBus.gain.setValueAtTime(muted ? 0.0001 : 0.94, ctx.currentTime);
+      uiFxBus.connect(ctx.destination);
+
+      typewriterBuffers = buildTypewriterBuffers(ctx);
 
       grainBus = ctx.createGain();
       grainBus.gain.value = 0.85;
@@ -921,6 +1575,50 @@
       playGrainOut.connect(grainBus);
       playGrainOut.connect(velvetConvolver);
 
+      // Intro Indie-Synth Bus & Analog Tape-Wow LFO
+      introBus = ctx.createGain();
+      introBus.gain.setValueAtTime(introDesired ? 0.66 * introLevel : 0.0001, ctx.currentTime);
+      introDryOut = ctx.createGain();
+      introDryOut.gain.value = 0.76;
+      introHallSend = ctx.createGain();
+      introHallSend.gain.value = 0.44;
+      introGrainSend = ctx.createGain();
+      introGrainSend.gain.value = 0.22;
+
+      introBus.connect(introDryOut);
+      introDryOut.connect(master);
+      introBus.connect(introHallSend);
+      introHallSend.connect(velvetConvolver);
+      introBus.connect(introGrainSend);
+      introGrainSend.connect(grainBus);
+
+      introTapeLfo = ctx.createOscillator();
+      introTapeLfo.type = "sine";
+      introTapeLfo.frequency.value = 0.42;
+      introTapeLfo.start();
+
+      var nLen = Math.floor(ctx.sampleRate * 0.5);
+      introNoiseBuf = ctx.createBuffer(1, nLen, ctx.sampleRate);
+      var nData = introNoiseBuf.getChannelData(0);
+      for (var ni = 0; ni < nLen; ni++) {
+        nData[ni] = Math.random() * 2 - 1;
+      }
+
+      // Subtle warm analog cassette air floor while intro is active
+      introAirGain = ctx.createGain();
+      introAirGain.gain.setValueAtTime(introDesired ? 0.018 * introLevel : 0.0001, ctx.currentTime);
+      var airSrc = ctx.createBufferSource();
+      airSrc.buffer = introNoiseBuf;
+      airSrc.loop = true;
+      var airFilt = ctx.createBiquadFilter();
+      airFilt.type = "bandpass";
+      airFilt.frequency.value = 640;
+      airFilt.Q.value = 0.65;
+      airSrc.connect(airFilt);
+      airFilt.connect(introAirGain);
+      introAirGain.connect(master);
+      airSrc.start();
+
       master.connect(ctx.destination);
 
       rainGain = ctx.createGain();
@@ -946,12 +1644,92 @@
       rainGain.connect(master);
       rSrc.start();
 
+      // Gentle, non-tonal, non-repeating 7.5s seamless stereo nocturnal open-air ambiance
+      // (Warm 290 Hz lowpass with 16-second slow organic breath; zero high pitch, zero repeating notes)
+      fieldAirGain = ctx.createGain();
+      fieldAirGain.gain.setValueAtTime(0.0001, ctx.currentTime);
+      var airDur = 7.5;
+      var airSamples = Math.floor(ctx.sampleRate * airDur);
+      var airRawL = new Float32Array(airSamples * 2);
+      var airRawR = new Float32Array(airSamples * 2);
+      var brL = 0;
+      var brR = 0;
+      for (var ai = 0; ai < airSamples * 2; ai++) {
+        brL = clamp(brL * 0.986 + (Math.random() * 2 - 1) * 0.042, -0.95, 0.95);
+        brR = clamp(brR * 0.986 + (Math.random() * 2 - 1) * 0.042, -0.95, 0.95);
+        airRawL[ai] = brL * 0.55;
+        airRawR[ai] = brR * 0.55;
+      }
+      var fieldAirBuf = ctx.createBuffer(2, airSamples, ctx.sampleRate);
+      var faL = fieldAirBuf.getChannelData(0);
+      var faR = fieldAirBuf.getChannelData(1);
+      for (var fi = 0; fi < airSamples; fi++) {
+        var xf = fi / airSamples;
+        // Seamless equal-power crossfade loop so there is zero seam or detectable repeat
+        var wA = Math.sin(xf * Math.PI * 0.5);
+        var wB = Math.cos(xf * Math.PI * 0.5);
+        faL[fi] = airRawL[fi] * wA + airRawL[fi + airSamples] * wB;
+        faR[fi] = airRawR[fi] * wA + airRawR[fi + airSamples] * wB;
+      }
+      var fieldAirSrc = ctx.createBufferSource();
+      fieldAirSrc.buffer = fieldAirBuf;
+      fieldAirSrc.loop = true;
+      var fieldAirLP = ctx.createBiquadFilter();
+      fieldAirLP.type = "lowpass";
+      fieldAirLP.frequency.value = 310;
+      fieldAirLP.Q.value = 0.6;
+      var fieldAirLfo = ctx.createOscillator();
+      fieldAirLfo.type = "sine";
+      fieldAirLfo.frequency.value = 0.062; // 16.1-second slow wind breath
+      var fieldAirLfoG = ctx.createGain();
+      fieldAirLfoG.gain.value = 85;
+      fieldAirLfo.connect(fieldAirLfoG);
+      fieldAirLfoG.connect(fieldAirLP.frequency);
+      fieldAirLfo.start();
+      fieldAirSrc.connect(fieldAirLP);
+      fieldAirLP.connect(fieldAirGain);
+      fieldAirGain.connect(master);
+      fieldAirSrc.start();
+
       started = true;
+      notifyAudioState();
+      if (ctx.state === "running" && introDesired) {
+        startIntroSchedulerIfReady();
+      }
+    }
+
+    function unlockFromGesture() {
+      configureIosPlaybackSession();
+      if (!started) {
+        init();
+      }
+      if (!ctx) return;
+      if (ctx.state !== "running") {
+        // 1-sample silent buffer wake-up ensures iOS Safari immediately routes hardware playback
+        try {
+          var wakeBuf = ctx.createBuffer(1, 1, ctx.sampleRate);
+          var wakeSrc = ctx.createBufferSource();
+          wakeSrc.buffer = wakeBuf;
+          wakeSrc.connect(ctx.destination);
+          wakeSrc.start(0);
+        } catch (_) {}
+        ctx.resume().then(function () {
+          notifyAudioState();
+          if (introDesired) startIntroSchedulerIfReady();
+        }).catch(function () {});
+      } else {
+        if (!unlockedOnce) notifyAudioState();
+        if (introDesired && introTimerId === null) startIntroSchedulerIfReady();
+      }
     }
 
     function resumeIfInterrupted() {
       if (started && ctx && (ctx.state === "suspended" || ctx.state === "interrupted")) {
-        ctx.resume().catch(function () {});
+        configureIosPlaybackSession();
+        ctx.resume().then(function () {
+          notifyAudioState();
+          if (introDesired) startIntroSchedulerIfReady();
+        }).catch(function () {});
       }
     }
 
@@ -1437,9 +2215,10 @@
       var shimBase = (baseFreqs[0] || 293.66) * 2;
       shimmerOsc.frequency.value = shimBase;
       var shimmerGain = ctx.createGain();
-      shimmerGain.gain.value = 0.015;
+      shimmerGain.gain.value = 0.008;
       shimmerOsc.connect(shimmerGain);
-      shimmerGain.connect(grainSend);
+      // Route upstream through filter -> panner -> v.gain so outside a ring it is 100% silent!
+      shimmerGain.connect(filter);
       shimmerOsc.start();
 
       return {
@@ -1482,9 +2261,8 @@
       v.shimmerOsc.frequency.setTargetAtTime(v.shimBase * ratio, now, 0.08);
 
       var gran = clamp(p.granular / 100, 0, 1);
-      v.grainSend.gain.setTargetAtTime(0.06 + gran * 0.92, now, 0.09);
-      v.shimmerGain.gain.setTargetAtTime(gran * 0.075, now, 0.09);
-      v.filter.Q.setTargetAtTime(0.8 + gran * 3.2, now, 0.1);
+      v.shimmerGain.gain.setTargetAtTime(gran * 0.022, now, 0.09);
+      v.filter.Q.setTargetAtTime(0.8 + gran * 2.6, now, 0.1);
     }
 
     function playChime(freqs, durSec) {
@@ -1522,12 +2300,17 @@
 
       // Gentle 2 dB conversational ducking of stems while the musician is actively chiming in live!
       var playDuck = activeNotes.size > 0 ? 0.80 : 1.0;
+      var maxStemPresence = 0;
 
       for (var i = 0; i < dropsWithMetrics.length; i++) {
         var m = dropsWithMetrics[i];
         var d = m.ref;
         var key = d.id || d.label;
         activeKeys.add(key);
+
+        // Lazy voice allocation: don't even allocate oscillators for distant drops until you walk near them!
+        if (m.gain <= 0.001 && !dropVoices.has(key)) continue;
+
         var v = getVoice(d);
         if (!v) continue;
 
@@ -1540,10 +2323,18 @@
 
         applyDropParams(d);
         var p = d.params || { granular: 40, warmth: 68, pitchIdx: 3 };
+        var gran = clamp(p.granular / 100, 0, 1);
         var hush = d.stem === "stone" ? 1.0 : (1.0 - stoneHush * 0.65);
         var smoothSwell = v.entrySwell * v.entrySwell * (3 - 2 * v.entrySwell);
-        var targetGain = clamp(m.gain * smoothSwell * hush * playDuck * 0.40, 0, 0.46);
-        v.gain.gain.setTargetAtTime(targetGain, now, 0.28);
+        var presenceLevel = clamp(m.gain * smoothSwell, 0, 1);
+        if (presenceLevel > maxStemPresence) maxStemPresence = presenceLevel;
+
+        var targetGain = presenceLevel < 0.0008 ? 0.0 : clamp(presenceLevel * hush * playDuck * 0.40, 0, 0.46);
+        v.gain.gain.setTargetAtTime(targetGain, now, 0.25);
+
+        // Strictly gate grainSend to 0 outside the soundscape ring so zero repeating delay drone leaks!
+        var targetGrainSend = presenceLevel < 0.002 ? 0.0 : (0.04 + gran * 0.66) * presenceLevel;
+        v.grainSend.gain.setTargetAtTime(targetGrainSend, now, 0.22);
 
         if (v.panner) {
           v.panner.pan.setTargetAtTime(clamp(m.pan || 0, -0.92, 0.92), now, 0.15);
@@ -1551,7 +2342,7 @@
 
         var warmNorm = clamp(p.warmth / 100, 0, 1);
         var duskFactor = isDusk ? 0.78 : 1.0;
-        var presence = 0.25 + 0.75 * clamp(m.gain * smoothSwell, 0, 1);
+        var presence = 0.25 + 0.75 * presenceLevel;
         var cutoff = (230 + warmNorm * 3800) * presence * duskFactor;
         v.filter.frequency.setTargetAtTime(clamp(cutoff, 175, 6200), now, 0.26);
       }
@@ -1559,21 +2350,56 @@
       dropVoices.forEach(function (v, k) {
         if (!activeKeys.has(k)) {
           v.entrySwell = 0;
-          v.gain.gain.setTargetAtTime(0.0, now, 0.32);
+          v.gain.gain.setTargetAtTime(0.0, now, 0.28);
+          v.grainSend.gain.setTargetAtTime(0.0, now, 0.24);
         }
       });
+
+      // Consistent, peaceful low-frequency nocturnal air ambiance outside soundscapes or while driving
+      if (fieldAirGain) {
+        var airTarget = introDesired ? 0.0001 : lerp(0.026, 0.009, clamp(maxStemPresence * 1.4, 0, 1));
+        fieldAirGain.gain.setTargetAtTime(airTarget, now, 0.65);
+      }
+    }
+
+    function silenceAllSpatialStems() {
+      if (!started || !ctx) return;
+      var now = ctx.currentTime;
+      dropVoices.forEach(function (v) {
+        v.entrySwell = 0;
+        v.gain.gain.setTargetAtTime(0.0, now, 0.22);
+        v.grainSend.gain.setTargetAtTime(0.0, now, 0.20);
+      });
+      if (fieldAirGain) {
+        fieldAirGain.gain.setTargetAtTime(0.0001, now, 0.35);
+      }
     }
 
     function setMuted(m) {
-      muted = m;
+      muted = Boolean(m);
       if (!started && !muted) init();
-      if (ctx && master) {
-        master.gain.setTargetAtTime(muted ? 0.0001 : 0.78, ctx.currentTime, 0.2);
+      if (ctx) {
+        var now = ctx.currentTime;
+        if (master) {
+          master.gain.cancelScheduledValues(now);
+          master.gain.setTargetAtTime(muted ? 0.0001 : 0.78, now, 0.16);
+        }
+        if (uiFxBus) {
+          uiFxBus.gain.cancelScheduledValues(now);
+          uiFxBus.gain.setTargetAtTime(muted ? 0.0001 : 0.94, now, 0.03);
+        }
       }
+      notifyAudioState();
     }
 
     return {
       init: init,
+      unlockFromGesture: unlockFromGesture,
+      playTypewriterClick: playTypewriterClick,
+      setIntroActive: setIntroActive,
+      silenceAllSpatialStems: silenceAllSpatialStems,
+      isRunning: function () { return Boolean(ctx && ctx.state === "running"); },
+      setOnStateChange: function (fn) { onStateChangeHook = fn; },
       updateSpatial: updateSpatial,
       applyDropParams: applyDropParams,
       playChime: playChime,
@@ -1699,6 +2525,10 @@
     gpsLive: false,
     gpsAnchoredRealFix: false,
     gpsWatchId: null,
+    gpsSpeedMps: 0,
+    lastGpsFixLat: null,
+    lastGpsFixLon: null,
+    lastGpsFixAt: 0,
     opticalMode: "ar",
     atmoMode: "twilight",
     atmoNum: 0,
@@ -1729,16 +2559,70 @@
     projectedGhostLoops: []
   };
 
+  var vhProbeEl = document.getElementById("vh-probe");
+
+  function isTextInputFocused() {
+    var ae = document.activeElement;
+    return Boolean(ae && (ae.tagName === "INPUT" || ae.tagName === "TEXTAREA" || ae.tagName === "SELECT"));
+  }
+
+  function blurActiveInputSafe() {
+    var ae = document.activeElement;
+    if (ae && (ae.tagName === "INPUT" || ae.tagName === "TEXTAREA" || ae.tagName === "SELECT")) {
+      try { ae.blur(); } catch (_) {}
+    }
+  }
+
+  function readAuthoritativeViewport() {
+    var vv = window.visualViewport;
+    var focused = isTextInputFocused();
+    if (!focused && (window.scrollY !== 0 || window.scrollX !== 0)) {
+      try { window.scrollTo(0, 0); } catch (_) {}
+    }
+    var probeW = vhProbeEl ? vhProbeEl.offsetWidth : 0;
+    var probeH = vhProbeEl ? vhProbeEl.offsetHeight : 0;
+    var w = Math.round(vv && vv.width ? vv.width : (window.innerWidth || probeW || 390));
+    var h;
+    if (focused && vv && vv.height) {
+      h = Math.round(vv.height);
+    } else {
+      h = Math.round(Math.max(window.innerHeight || 0, vv && vv.height ? vv.height : 0, probeH));
+    }
+    return { w: Math.max(240, w), h: Math.max(240, h) };
+  }
+
   function handleResize() {
-    state.vw = window.innerWidth;
-    state.vh = window.innerHeight;
+    var vp = readAuthoritativeViewport();
+    state.vw = vp.w;
+    state.vh = vp.h;
     state.dpr = Math.min(window.devicePixelRatio || 1, 2);
+    document.documentElement.style.setProperty("--app-vw", state.vw + "px");
+    document.documentElement.style.setProperty("--app-vh", state.vh + "px");
     if (overworldGl) overworldGl.resize(state.vw, state.vh, state.dpr);
     uiCanvas.width = Math.max(1, Math.round(state.vw * state.dpr));
     uiCanvas.height = Math.max(1, Math.round(state.vh * state.dpr));
     syncRibbonCanvasSize();
   }
+
+  function scheduleViewportResync() {
+    handleResize();
+    setTimeout(handleResize, 80);
+    setTimeout(handleResize, 240);
+    setTimeout(handleResize, 540);
+  }
+
   window.addEventListener("resize", handleResize, { passive: true });
+  window.addEventListener("orientationchange", scheduleViewportResync, { passive: true });
+  window.addEventListener("focusout", scheduleViewportResync, { passive: true });
+  if (window.visualViewport) {
+    window.visualViewport.addEventListener("resize", handleResize, { passive: true });
+    window.visualViewport.addEventListener("scroll", function () {
+      if (!isTextInputFocused() && (window.scrollY !== 0 || window.scrollX !== 0)) {
+        try { window.scrollTo(0, 0); } catch (_) {}
+      }
+      handleResize();
+    }, { passive: true });
+  }
 
   function getCameraParams() {
     var focal = Math.min(state.vw, state.vh) * 0.96;
@@ -1809,6 +2693,7 @@
 
   var thresholdEl = document.getElementById("threshold");
   var bootSensorModeEl = document.getElementById("boot-sensor-mode");
+  var bootAudioBtn = document.getElementById("boot-audio-btn");
   var loginHandleInput = document.getElementById("login-handle");
   var presetIsraelBtn = document.getElementById("preset-israel");
   var presetKellenBtn = document.getElementById("preset-kellen");
@@ -1912,6 +2797,7 @@
   var guideCardEl = document.getElementById("guide-card");
   var guideStampEl = document.getElementById("guide-stamp");
   var guideEditionEl = document.getElementById("guide-edition");
+  var guideAudioBtn = document.getElementById("guide-audio-btn");
   var closeGuideBtn = document.getElementById("close-guide-btn");
   var guideSkipLabelEl = document.getElementById("guide-skip-label");
   var guideTabsEl = document.getElementById("guide-tabs");
@@ -2015,10 +2901,14 @@
     arrivalTapBtn.addEventListener("click", function () {
       hideParkArrivalNotification();
       if (!state.entered) {
-        if (state.pendingArrivalRegion) {
+        if (state.pendingArrivalRegion && state.pendingArrivalRegion !== "reanchor-here") {
           state.bootChoice = state.pendingArrivalRegion.id;
         }
-        enterBtn.click();
+        performEnterExperience();
+        return;
+      }
+      if (state.pendingArrivalRegion === "reanchor-here") {
+        reanchorWhereIStandHere();
         return;
       }
       if (state.pendingArrivalRegion) {
@@ -2338,6 +3228,31 @@
     syncTriadCrestUi();
   }
 
+  function reanchorWhereIStandHere() {
+    sound.init();
+    var targetLat = walker.targetLat !== null ? walker.targetLat : walker.lat;
+    var targetLon = walker.targetLon !== null ? walker.targetLon : walker.lon;
+    var rebuilt = buildAroundCenterRegion("my-gps", "Where I Stand", "Live GPS + Motion Soundscape", targetLat, targetLon);
+    var foundIdx = -1;
+    for (var i = 0; i < regions.length; i++) {
+      if (regions[i].id === "my-gps") foundIdx = i;
+    }
+    if (foundIdx >= 0) regions[foundIdx] = rebuilt;
+    else regions.splice(1, 0, rebuilt);
+    state.gpsAnchoredRealFix = true;
+    activateRegion(rebuilt, true);
+    walker.lat = targetLat;
+    walker.lon = targetLon;
+    walker.targetLat = null;
+    walker.targetLon = null;
+    if (fpInstrument) {
+      var aim = pickInitialTargetDrop(rebuilt);
+      if (aim) fpInstrument.pointTowardDrop(aim, true);
+      viewCam.yaw = fpInstrument.getHeading();
+    }
+    triggerParkArrivalWelcome(rebuilt);
+  }
+
   var fpInstrument = window.createFirstPersonInstrument
     ? window.createFirstPersonInstrument({
         getPosition: function () {
@@ -2359,6 +3274,15 @@
         },
         isWelcomeCardVisible: function () {
           return state.welcomeVisible;
+        },
+        isDrivingFast: function () {
+          return state.gpsLive && state.gpsSpeedMps > 5.2;
+        },
+        canReanchorHere: function (nearestDistM) {
+          return state.region && state.region.id === "my-gps" && nearestDistM > 160;
+        },
+        onReanchorHere: function () {
+          reanchorWhereIStandHere();
         },
         getEarthSurface: function () {
           var fpZoom = 17.85;
@@ -2581,6 +3505,7 @@
   function setGpsLive(on, anchorWhereIStand) {
     if (!on) {
       state.gpsLive = false;
+      state.gpsSpeedMps = 0;
       if (state.gpsWatchId !== null && navigator.geolocation) {
         navigator.geolocation.clearWatch(state.gpsWatchId);
         state.gpsWatchId = null;
@@ -2617,6 +3542,37 @@
         syncStepButtonVisibility();
         var lat = pos.coords.latitude;
         var lon = pos.coords.longitude;
+        var nowTs = performance.now();
+
+        // Estimate movement speed (m/s) from hardware GPS speed or fix delta so driving is peaceful
+        var instSpeed = (typeof pos.coords.speed === "number" && !isNaN(pos.coords.speed) && pos.coords.speed >= 0)
+          ? pos.coords.speed
+          : null;
+        if (instSpeed === null && state.lastGpsFixLat !== null && state.lastGpsFixAt > 0) {
+          var dtSec = (nowTs - state.lastGpsFixAt) * 0.001;
+          if (dtSec > 0.4 && dtSec < 25) {
+            instSpeed = distanceMeters(state.lastGpsFixLat, state.lastGpsFixLon, lat, lon) / dtSec;
+          }
+        }
+        if (instSpeed !== null) {
+          state.gpsSpeedMps = lerp(state.gpsSpeedMps, clamp(instSpeed, 0, 45), 0.45);
+        }
+        state.lastGpsFixLat = lat;
+        state.lastGpsFixLon = lon;
+        state.lastGpsFixAt = nowTs;
+
+        // If driving in a car (> ~13 mph) with the Play deck closed, release any forgotten latched chord drone
+        if (state.gpsSpeedMps > 6.0 && !state.playDeckOpen && state.playLatch) {
+          state.playLatch = false;
+          if (playLatchBtn) playLatchBtn.setAttribute("aria-pressed", "false");
+          latchedDegrees.forEach(function (info) {
+            sound.stopLiveNote(info.voiceKey);
+          });
+          latchedDegrees.clear();
+          sound.stopAllLiveNotes();
+          syncPlayRibbonHint();
+        }
+
         checkNearbyParksGeofence(lat, lon);
         if (!firstFixHandled && anchorWhereIStand) {
           firstFixHandled = true;
@@ -2624,10 +3580,30 @@
         } else {
           walker.targetLat = lat;
           walker.targetLon = lon;
+          // If the listener drove > 240m away on 'Where I Stand' and has now come to a stop, offer a 1-tap arrival banner!
+          if (state.gpsSpeedMps > 5.2) {
+            state.wasDrivingSession = true;
+          } else if (
+            state.wasDrivingSession &&
+            state.gpsSpeedMps < 1.35 &&
+            state.entered &&
+            state.region &&
+            state.region.id === "my-gps" &&
+            distanceMeters(lat, lon, state.region.originLat, state.region.originLon) > 240
+          ) {
+            state.wasDrivingSession = false;
+            showParkArrivalNotification({
+              region: "reanchor-here",
+              eyebrow: "NEW GROUND REACHED · LIVE GPS",
+              title: "Soundscape Where You Stopped",
+              sub: "Tap here to anchor & walk this area"
+            });
+          }
         }
       },
       function () {
         state.gpsLive = false;
+        state.gpsSpeedMps = 0;
         gpsModeBtn.setAttribute("aria-pressed", "false");
         gpsModeLabel.textContent = "GPS";
         syncStepButtonVisibility();
@@ -2642,7 +3618,38 @@
     }
   }
 
-  enterBtn.addEventListener("click", function () {
+  document.addEventListener("visibilitychange", function () {
+    if (document.visibilityState === "visible") {
+      scheduleViewportResync();
+      if (state.entered) requestScreenWakeLock();
+    }
+  });
+
+  function syncIntroMusicState() {
+    var guideVisible = Boolean(fieldGuideModal && !fieldGuideModal.hidden);
+    if (!state.entered) {
+      sound.setIntroActive(true, 1.0);
+    } else if (guideVisible) {
+      sound.setIntroActive(true, 0.55);
+    } else {
+      sound.setIntroActive(false, 1.0);
+    }
+  }
+
+  function syncAllSoundButtons() {
+    var isMuted = sound.isMuted();
+    var pressedStr = isMuted ? "false" : "true";
+    if (soundToggle) soundToggle.setAttribute("aria-pressed", pressedStr);
+    if (soundIconOn) soundIconOn.hidden = isMuted;
+    if (soundIconOff) soundIconOff.hidden = !isMuted;
+    if (bootAudioBtn) bootAudioBtn.setAttribute("aria-pressed", pressedStr);
+    if (guideAudioBtn) guideAudioBtn.setAttribute("aria-pressed", pressedStr);
+  }
+  sound.setOnStateChange(syncAllSoundButtons);
+
+  function performEnterExperience() {
+    blurActiveInputSafe();
+    scheduleViewportResync();
     hideParkArrivalNotification();
     state.walkerName = (loginHandleInput.value || "Listener").trim() || "Listener";
     if (echoesWalkerName) echoesWalkerName.textContent = state.walkerName.toUpperCase();
@@ -2651,6 +3658,7 @@
     thresholdEl.classList.add("is-entered");
 
     sound.init();
+    syncIntroMusicState();
     sound.playWelcomeBreath([293.66, 369.99, 440.0, 554.37]);
     requestScreenWakeLock();
 
@@ -2679,7 +3687,9 @@
       fpInstrument.enterInstrument(initialAim, state.region.drops);
       viewCam.yaw = fpInstrument.getHeading();
     }
-  });
+  }
+
+  enterBtn.addEventListener("click", performEnterExperience);
 
   gpsModeBtn.addEventListener("click", function () {
     sound.init();
@@ -2691,13 +3701,132 @@
     }
   });
 
-  soundToggle.addEventListener("click", function () {
+  // Track whether audio was already running prior to this pointer/touch gesture
+  var audioWasRunningBeforePress = false;
+
+  function handleAudioToggleButtonClick() {
+    // On iOS Safari before first-touch unlock, tapping the pulsing sound icon should unlock & play rather than mute!
+    if (!audioWasRunningBeforePress && !sound.isMuted()) {
+      sound.unlockFromGesture();
+      syncIntroMusicState();
+      syncAllSoundButtons();
+      return;
+    }
     var nextMute = !sound.isMuted();
     sound.setMuted(nextMute);
-    soundToggle.setAttribute("aria-pressed", nextMute ? "false" : "true");
-    soundIconOn.hidden = nextMute;
-    soundIconOff.hidden = !nextMute;
-  });
+    if (!nextMute) {
+      sound.unlockFromGesture();
+      syncIntroMusicState();
+    }
+    syncAllSoundButtons();
+  }
+
+  soundToggle.addEventListener("click", handleAudioToggleButtonClick);
+  if (bootAudioBtn) bootAudioBtn.addEventListener("click", handleAudioToggleButtonClick);
+  if (guideAudioBtn) guideAudioBtn.addEventListener("click", handleAudioToggleButtonClick);
+
+  // --- Global Zero-Latency High-Fidelity Mechanical Typewriter Click Delegation ---
+  var lastTypewriterAt = 0;
+  var lastTouchGestureAt = 0;
+  var lastPitchDetentVal = null;
+
+  function classifyButtonStrikeKind(btnEl) {
+    if (!btnEl || !btnEl.classList) return "key";
+    if (
+      btnEl.id === "park-arrival-tap" ||
+      btnEl.classList.contains("enter-btn") ||
+      btnEl.classList.contains("guide-nav-primary") ||
+      btnEl.classList.contains("sheet-cta-btn") ||
+      btnEl.classList.contains("attune-btn") ||
+      btnEl.classList.contains("welcome-activity-btn")
+    ) {
+      return "return";
+    }
+    return "key";
+  }
+
+  function handleInteractivePressGesture(e, isTouch) {
+    audioWasRunningBeforePress = sound.isRunning();
+    if (isTouch) lastTouchGestureAt = performance.now();
+    else if (performance.now() - lastTouchGestureAt < 650) {
+      // Ignore synthesized compatibility mousedown following a touchstart on mobile Safari
+      return;
+    }
+
+    sound.unlockFromGesture();
+
+    var rawTarget = e.target;
+    var btn = rawTarget && rawTarget.closest
+      ? rawTarget.closest("button, a.pass-link-btn, [role='tab'], .nearby-item, .region-item")
+      : null;
+    if (!btn || btn.disabled || btn.getAttribute("aria-disabled") === "true") return;
+
+    var nowMs = performance.now();
+    if (nowMs - lastTypewriterAt < 52) return;
+    lastTypewriterAt = nowMs;
+
+    var isAudioBtn = btn === soundToggle || btn === bootAudioBtn || btn === guideAudioBtn;
+    var forceAudible = isAudioBtn && sound.isMuted();
+    sound.playTypewriterClick(classifyButtonStrikeKind(btn), forceAudible);
+  }
+
+  window.addEventListener("touchstart", function (e) {
+    handleInteractivePressGesture(e, true);
+  }, { capture: true, passive: true });
+
+  window.addEventListener("mousedown", function (e) {
+    if (e.button !== 0) return;
+    handleInteractivePressGesture(e, false);
+  }, { capture: true, passive: true });
+
+  // Backup iOS WebKit audio unlock on touchend & click
+  window.addEventListener("touchend", function () {
+    sound.unlockFromGesture();
+  }, { capture: true, passive: true });
+
+  window.addEventListener("click", function () {
+    sound.unlockFromGesture();
+  }, { capture: true, passive: true });
+
+  window.addEventListener("keydown", function (e) {
+    if (e.repeat) return;
+    audioWasRunningBeforePress = sound.isRunning();
+    sound.unlockFromGesture();
+
+    var tgt = e.target;
+    if (tgt && tgt.tagName === "INPUT" && tgt.type !== "range") {
+      if (e.key === "Enter") {
+        sound.playTypewriterClick("return", false);
+      } else if (e.key === "Backspace" || e.key.length === 1) {
+        sound.playTypewriterClick("soft", false);
+      }
+      return;
+    }
+
+    if ((e.key === "Enter" || e.key === " ") && tgt && tgt.closest) {
+      var focusedBtn = tgt.closest("button, a.pass-link-btn, [role='tab']");
+      if (focusedBtn && !focusedBtn.disabled) {
+        var nowK = performance.now();
+        if (nowK - lastTypewriterAt >= 52) {
+          lastTypewriterAt = nowK;
+          sound.playTypewriterClick(classifyButtonStrikeKind(focusedBtn), false);
+        }
+      }
+    } else if (fieldGuideModal && !fieldGuideModal.hidden && (e.key === "ArrowRight" || e.key === "ArrowLeft" || e.key === "Escape")) {
+      sound.playTypewriterClick("key", false);
+    }
+  }, { capture: true });
+
+  // Tactile soft mechanical detent tick when stepping discrete Voicing notches (#param-pitch)
+  document.addEventListener("input", function (e) {
+    if (e.target && e.target.id === "param-pitch") {
+      var v = String(e.target.value);
+      if (lastPitchDetentVal !== null && lastPitchDetentVal !== v) {
+        sound.playTypewriterClick("soft", false);
+      }
+      lastPitchDetentVal = v;
+    }
+  }, { passive: true });
 
   // ---------------------------------------------------------------------------
   // 8. Live-Play Ethereal Granular Pad & 6-Second GPS Ghost-Loop Weaver
@@ -3246,12 +4375,14 @@
   // 9. 5-Tab Musician's Dock, Region Cloud Seeder, + Drop & Echoes Sheets
   // ---------------------------------------------------------------------------
   function closeAllSheets() {
+    blurActiveInputSafe();
     regionSheet.hidden = true;
     plantSheet.hidden = true;
     echoesSheet.hidden = true;
     regionPickerBtn.setAttribute("aria-expanded", "false");
     state.plantPreview = null;
     viewCam.targetCyRatio = 0.49;
+    scheduleViewportResync();
   }
 
   function syncDockButtons() {
@@ -3334,6 +4465,10 @@
   function rebuildRegionList() {
     regionListEl.innerHTML = "";
     regions.forEach(function (reg) {
+      var curLat = walker.targetLat !== null ? walker.targetLat : walker.lat;
+      var curLon = walker.targetLon !== null ? walker.targetLon : walker.lon;
+      var movedFarOnMyGps = reg.id === "my-gps" && distanceMeters(curLat, curLon, reg.originLat, reg.originLon) > 85;
+
       var item = document.createElement("button");
       item.type = "button";
       item.className = "region-item" + (reg.id === state.region.id ? " is-current" : "");
@@ -3346,20 +4481,28 @@
       nm.textContent = reg.name;
       var sb = document.createElement("span");
       sb.className = "item-sub";
-      sb.textContent = reg.subtitle + " · " + reg.drops.length + " frequencies";
+      sb.textContent = movedFarOnMyGps
+        ? "Moved to new ground · tap to anchor right here"
+        : (reg.subtitle + " · " + reg.drops.length + " frequencies");
       main.appendChild(nm);
       main.appendChild(sb);
 
       var st = document.createElement("span");
       st.className = "item-status";
-      st.textContent = reg.id === state.region.id ? "Tuned" : "Enter Park";
+      st.textContent = movedFarOnMyGps
+        ? "Tune Here"
+        : (reg.id === state.region.id ? "Tuned" : "Enter Park");
 
       item.appendChild(main);
       item.appendChild(st);
       item.addEventListener("click", function () {
-        activateRegion(reg, true);
         closeAllSheets();
         syncDockButtons();
+        if (reg.id === "my-gps" && movedFarOnMyGps) {
+          reanchorWhereIStandHere();
+          return;
+        }
+        activateRegion(reg, true);
         triggerParkArrivalWelcome(reg);
       });
       regionListEl.appendChild(item);
@@ -3583,10 +4726,12 @@
     closeAllSheets();
     setPlayDeckOpen(false);
     sound.stopAllLiveNotes();
+    sound.silenceAllSpatialStems();
     if (fpInstrument) fpInstrument.resetToThreshold();
     state.entered = false;
     thresholdEl.classList.remove("is-entered");
     document.body.classList.add("is-threshold");
+    syncIntroMusicState();
     syncBootArrivalBanner();
   });
 
@@ -3596,7 +4741,7 @@
   closeQrModalBtn.addEventListener("click", function () { qrModal.hidden = true; });
   qrJumpBeaconBtn.addEventListener("click", function () {
     qrModal.hidden = true;
-    if (!state.entered) enterBtn.click();
+    if (!state.entered) performEnterExperience();
     closeAllSheets();
     syncDockButtons();
     var showDrop = null;
@@ -3838,19 +4983,24 @@
     }
 
     function openGuide(startIdx) {
+      blurActiveInputSafe();
       hideParkArrivalNotification();
       renderPage(typeof startIdx === "number" ? startIdx : 0);
       fieldGuideModal.hidden = false;
+      syncIntroMusicState();
+      scheduleViewportResync();
     }
 
     function closeGuide(enterDirectly) {
       markSeen();
       fieldGuideModal.hidden = true;
-      if (enterDirectly && !state.entered && enterBtn) {
-        // Trigger inside the synchronous user click gesture so iOS Motion + GPS + Web Audio unlock cleanly
-        enterBtn.click();
+      if (enterDirectly && !state.entered) {
+        // Call performEnterExperience directly inside the trusted click event so iOS Motion + GPS + Web Audio unlock cleanly
+        performEnterExperience();
         return;
       }
+      syncIntroMusicState();
+      scheduleViewportResync();
       if (!state.entered) {
         setTimeout(syncBootArrivalBanner, 320);
       }
@@ -3911,8 +5061,13 @@
         swipeStartX = null;
         swipeStartY = null;
         if (Math.abs(dx) > 46 && Math.abs(dx) > Math.abs(dy) * 1.35) {
-          if (dx < 0 && pageIdx < pages.length - 1) renderPage(pageIdx + 1);
-          else if (dx > 0 && pageIdx > 0) renderPage(pageIdx - 1);
+          if (dx < 0 && pageIdx < pages.length - 1) {
+            sound.playTypewriterClick("soft", false);
+            renderPage(pageIdx + 1);
+          } else if (dx > 0 && pageIdx > 0) {
+            sound.playTypewriterClick("soft", false);
+            renderPage(pageIdx - 1);
+          }
         }
       });
     }
@@ -3949,6 +5104,8 @@
   }
 
   var fieldGuideApi = createFieldGuideController();
+  syncIntroMusicState();
+  syncAllSoundButtons();
   syncStepButtonVisibility();
   syncPlayRibbonHint();
 
@@ -4111,6 +5268,12 @@
     lastFrame = now;
     var tSec = now * 0.001;
     var drops = state.region.drops;
+
+    // Self-heal viewport dimensions immediately if iOS Safari resized asynchronously after rotation/keyboard/camera
+    var liveVp = readAuthoritativeViewport();
+    if (liveVp.w !== state.vw || liveVp.h !== state.vh) {
+      handleResize();
+    }
 
     // 1. Decay Welcoming Ceremony Bloom & Auto-Dissolve Welcome Card
     state.welcomeBloom = Math.max(0, state.welcomeBloom - dt * 0.24);

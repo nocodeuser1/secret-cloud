@@ -6,17 +6,18 @@
    1. Edit any page title, body copy, bullets, or legend row below.
    2. Add or remove entries in `pages` (the Field Guide modal automatically
       rebuilds its chapter tabs, page dots, illustrations, and Next/Prev flow).
-   3. Bump `version` (for example "2026.10.2") whenever you want returning
+   3. Bump `version` (for example "2026.10.3") whenever you want returning
       testers to automatically see the updated Field Guide on their next visit.
    ========================================================================== */
 window.SECRET_CLOUD_GUIDE = {
-  version: "2026.10.1",
+  version: "2026.10.2",
   autoShowOnFirstVisit: true,
 
   header: {
     stamp: "SECRET CLOUD · GUIDE",
-    edition: "DRAFT · V1",
-    skipLabel: "Skip",
+    edition: "FIELD ZINE",
+    skipLabel: "Choose Park",
+    closeInsideLabel: "Close",
     prevLabel: "\u2190 Back",
     nextLabel: "Next \u2192",
     finishBeforeEntryLabel: "\u2726 Tune In & Enter",
@@ -35,19 +36,19 @@ window.SECRET_CLOUD_GUIDE = {
       eyebrow: "01 · ARRIVING AT ANY PARK",
       title: "Music hidden <em>in real trees</em>",
       art: "arrival",
-      lead: "Wherever you travel, if a park or trailhead holds a Secret Cloud soundscape, your phone quietly lets you know so you can tap once and walk in.",
+      lead: "Walk a real park with headphones, or preview any park from home. Your footsteps and compass heading mix the music.",
       steps: [
         {
-          kicker: "Put headphones in & walk",
-          text: "On mobile, live GPS and compass motion turn on natively. As you physically walk and turn, stems pan across your ears."
+          kicker: "Headphones in, walk or preview",
+          text: "Choose Where I Stand for live GPS around you, or pick a featured park to walk its trails from anywhere."
         },
         {
           kicker: "Gradual, welcoming entry",
-          text: "Crossing into a sound area lights the inner brass frame and swells the music in gently from a distant breeze to full warmth."
+          text: "Stepping into a sound ring lights the brass frame and swells that stem gently from a whisper to full warmth."
         },
         {
-          kicker: "Eyes up, phone at ease",
-          text: "Use Horizon to follow the light through the canopy, or Ground to see the concentric sound rings around your feet."
+          kicker: "Horizon light & Ground rings",
+          text: "Follow glowing beacons in Horizon, or switch to Ground to see the 3D sound rings around your feet."
         }
       ]
     },
@@ -57,19 +58,19 @@ window.SECRET_CLOUD_GUIDE = {
       eyebrow: "02 · MIXING WITH YOUR FEET",
       title: "Walk three stems into <em>The Perfect Spot</em>",
       art: "triad",
-      lead: "Each instrument of a piece is anchored to a different tree, creek bend, or outcrop. Your footsteps are the faders.",
+      lead: "Each instrument is anchored to a different tree, creek bend, or outcrop. Your footsteps are the faders.",
       steps: [
         {
           kicker: "Awaken the 3 stems",
-          text: "Walk into the three main instrument rings. Each one lights a golden diamond on the Walk 3 Stems crest at top-left."
+          text: "Walk into the three main instrument rings to light all three golden diamonds on the top-left crest."
         },
         {
           kicker: "Stand in The Perfect Spot",
-          text: "Step into the overlap where all three rings meet to hear the full stereo mix lock into alignment like standing inside a record."
+          text: "Step where all three rings overlap to hear the full stereo arrangement lock together around you."
         },
         {
           kicker: "Unveil the Quiet Stone",
-          text: "Aligning the stems unveils a tight-radius Quiet Stone off the path, where the wide music hushes for a close word in the ground."
+          text: "Aligning the triad unveils a hidden Quiet Stone off the path where the wide music hushes for a close voice."
         }
       ]
     },
@@ -79,19 +80,19 @@ window.SECRET_CLOUD_GUIDE = {
       eyebrow: "03 · CO-COMPOSING WITH THE PLACE",
       title: "Chime in live &amp; <em>weave firefly loops</em>",
       art: "weave",
-      lead: "Open Play anytime to improvise along with the soundscape on an ethereal granular pad tuned in key (zero wrong notes).",
+      lead: "Open Play anytime to improvise on an ethereal granular pad tuned in D Major 9 (zero wrong notes).",
       steps: [
         {
-          kicker: "Slide & tilt for shimmer",
-          text: "Touch or glide across the 7 harmonic plates (Warm Pad, Bowed Glass, or Grain Pluck). Slide higher or tilt your phone to bloom the filter."
+          kicker: "Glide & tilt for shimmer",
+          text: "Touch across the 7 note plates (Warm Pad, Bowed Glass, or Grain Pluck). Slide higher or tilt your phone to open the filter."
         },
         {
           kicker: "Weave a loop into a tree",
-          text: "Tap \u25CF Weave and play a 7.5-second phrase. Your melody anchors to that exact GPS spot as glowing fireflies that replay when you walk near."
+          text: "Tap \u25CF Weave and play a 7.5s phrase. It anchors to your GPS spot as glowing fireflies for the next walker."
         },
         {
           kicker: "Hold drone or Shape stems",
-          text: "Tap Hold for a hands-free chord while walking, or tap Shape inside any placed ring to dial its Microcosm grain, warmth, and radius."
+          text: "Latch a hands-free chord with Hold, or tap Shape inside any stem ring to sculpt its grain, warmth, and notes."
         }
       ]
     },
@@ -101,14 +102,14 @@ window.SECRET_CLOUD_GUIDE = {
       eyebrow: "04 · INSTRUMENT AT A GLANCE",
       title: "Every control on <em>one page</em>",
       art: "legend",
-      lead: "Tap the ? button in the top corner anytime to reopen this guide as we refine the instrument.",
+      lead: "Tap ? in the top-right corner anytime to reopen this field guide.",
       legend: [
-        { badge: "Horizon / Ground", desc: "First-person sound-light vs. 3D ground rings." },
-        { badge: "World / Radar", desc: "Satellite canopy vs. dark contour radar (+ AR Cam)." },
-        { badge: "Play & \u25CF Weave", desc: "Improvise in D Maj9 or anchor a firefly loop." },
-        { badge: "Shape & Stones", desc: "Dial a drop's grain, warmth, pitch, or Stone note." },
-        { badge: "+ Drop & Park Pill", desc: "Place new audio rings, switch parks, or weather." },
-        { badge: "Echoes", desc: "Nearby bearings, QR invites, and unlocked live tapes." }
+        { badge: "Horizon / Ground", desc: "First-person light beacons vs. 3D terrain rings." },
+        { badge: "World / Radar", desc: "Satellite canopy vs. dark radar (+ live AR Cam)." },
+        { badge: "Play & \u25CF Weave", desc: "Play live in key or anchor a 7.5s firefly loop." },
+        { badge: "Shape & Notes", desc: "Sculpt a stem's grain & warmth or leave a note." },
+        { badge: "+ Drop & Park \u25BE", desc: "Plant new audio rings, switch parks, or weather." },
+        { badge: "Echoes", desc: "Nearby bearings, QR cards, and unlocked live tapes." }
       ]
     }
   ],
@@ -117,14 +118,15 @@ window.SECRET_CLOUD_GUIDE = {
   // Centralized Live Coaching Hints (Edit here to reword in-app micro-copy)
   // -------------------------------------------------------------------------
   hints: {
-    ribbonIdle: "Touch or glide to chime in (always in key) · Slide higher for shimmer · Tap \u25CF Weave to leave a loop here",
-    ribbonArmed: "Touch any note plate to begin a 7.5s phrase anchored to this exact GPS spot...",
+    ribbonIdle: "Touch or glide to chime in (always in key) · Slide higher for shimmer · Tap \u25CF Weave to leave a loop",
+    ribbonArmed: "Touch any note plate to begin a 7.5s phrase anchored to this exact spot...",
     ribbonRecording: "Weaving your melody into these trees... tap \u25CF Weaving to lock loop early",
     ribbonHold: "Hold is active · tap plates to latch or release a hands-free chord drone while walking",
     proxPerfect: "\u2726 Perfect Spot · stereo mix aligned",
     proxSanctuary: "In 0 dB center · tap Shape or Play",
-    proxSwelling: "Swelling ({db} dB) · walk in or Play",
+    proxSwelling: "Swelling ({db} dB) · walk deeper or Play",
     proxAhead: "Straight ahead · walk into the ring",
-    proxTurn: "Turn {dir} {deg}° toward glowing stem"
+    proxTurn: "Turn {dir} {deg}° toward glowing stem",
+    proxOutsideArea: "Outside soundscape · quiet air (tap Park \u25BE to tune here)"
   }
 };

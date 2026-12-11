@@ -2463,14 +2463,14 @@
             }
           });
           return {
-            walkerName: parsed.walkerName || "Listener",
+            walkerName: parsed.walkerName || "",
             regions: parsed.regions,
             activeRegionId: parsed.activeRegionId || "guthrie"
           };
         }
       }
     } catch (_) {}
-    return { walkerName: "Listener", regions: base, activeRegionId: "guthrie" };
+    return { walkerName: "", regions: base, activeRegionId: "guthrie" };
   }
 
   var persisted = loadRegions();
@@ -2515,7 +2515,7 @@
 
   var state = {
     entered: false,
-    walkerName: persisted.walkerName || "Listener",
+    walkerName: (persisted.walkerName && persisted.walkerName !== "Listener") ? persisted.walkerName : "Traveler",
     bootChoice: isMobile ? "my-gps" : "guthrie",
     activeLens: "horizon",
     playDeckOpen: false,
@@ -2694,6 +2694,7 @@
   var thresholdEl = document.getElementById("threshold");
   var bootSensorModeEl = document.getElementById("boot-sensor-mode");
   var bootAudioBtn = document.getElementById("boot-audio-btn");
+  var bootAudioLabel = document.getElementById("boot-audio-label");
   var loginHandleInput = document.getElementById("login-handle");
   var presetIsraelBtn = document.getElementById("preset-israel");
   var presetKellenBtn = document.getElementById("preset-kellen");
@@ -2738,6 +2739,7 @@
 
   // Live-Play Granular Pad Deck & Ghost-Loop Weaver DOM
   var livePlayDeck = document.getElementById("live-play-deck");
+  var closePlayDeckBtn = document.getElementById("close-play-deck-btn");
   var playScaleLabel = document.getElementById("play-scale-label");
   var voiceBtns = Array.prototype.slice.call(document.querySelectorAll(".voice-btn"));
   var playOctBtn = document.getElementById("play-oct-btn");
@@ -2798,6 +2800,7 @@
   var guideStampEl = document.getElementById("guide-stamp");
   var guideEditionEl = document.getElementById("guide-edition");
   var guideAudioBtn = document.getElementById("guide-audio-btn");
+  var guideAudioLabel = document.getElementById("guide-audio-label");
   var closeGuideBtn = document.getElementById("close-guide-btn");
   var guideSkipLabelEl = document.getElementById("guide-skip-label");
   var guideTabsEl = document.getElementById("guide-tabs");
@@ -2810,12 +2813,12 @@
   var guideDotsEl = document.getElementById("guide-dots");
   var guideNextBtn = document.getElementById("guide-next-btn");
 
-  // Platform-specific boot defaults
-  loginHandleInput.value = state.walkerName;
+  // Platform-specific boot defaults: leave name input blank for brand-new visitors so placeholder shines
+  loginHandleInput.value = (persisted.walkerName && persisted.walkerName !== "Listener") ? persisted.walkerName : "";
   function syncResponsiveModeHints() {
     var mobileSized = isMobile || window.innerWidth <= 820;
     if (bootSensorModeEl) {
-      bootSensorModeEl.textContent = mobileSized ? "GPS + MOTION NATIVE" : "ARROWS / WASD + MOUSE";
+      bootSensorModeEl.textContent = mobileSized ? "LIVE GPS · COMPASS" : "KEYS · MOUSE";
     }
     if (desktopKeyHint) {
       desktopKeyHint.hidden = mobileSized;
@@ -2862,33 +2865,11 @@
   }
 
   function syncBootArrivalBanner() {
-    if (state.entered) return;
-    if (fieldGuideModal && !fieldGuideModal.hidden) return;
-    if (state.bootChoice === "my-gps") {
-      showParkArrivalNotification({
-        eyebrow: "SOUNDSCAPE NEARBY · LIVE GPS",
-        title: "Soundscape Where You Stand",
-        sub: "Tap to enter with live GPS & Motion"
-      });
-    } else if (state.bootChoice === "river") {
-      showParkArrivalNotification({
-        region: findRegion("river"),
-        eyebrow: "SOUNDSCAPE NEARBY",
-        title: "Riverbend · Dusk Archive",
-        sub: "Tap to enter this park's soundscape"
-      });
-    } else {
-      showParkArrivalNotification({
-        region: findRegion("guthrie"),
-        eyebrow: "SOUNDSCAPE NEARBY",
-        title: "Guthrie · Mineral Wells",
-        sub: "Tap to tune in & explore the trees"
-      });
+    // Keep #threshold uncluttered: reserve #park-arrival-banner strictly for live in-world park arrival & parked re-anchoring
+    if (!state.entered) {
+      hideParkArrivalNotification();
     }
   }
-
-  // Slide in the Traveler Park-Discovery Notification gently on arrival (unless first-visit Field Guide is open)
-  setTimeout(syncBootArrivalBanner, 420);
 
   if (arrivalDismissBtn) {
     arrivalDismissBtn.addEventListener("click", function (e) {
@@ -3639,11 +3620,14 @@
   function syncAllSoundButtons() {
     var isMuted = sound.isMuted();
     var pressedStr = isMuted ? "false" : "true";
+    var pillLabel = isMuted ? "Muted" : sound.isRunning() ? "Sound" : "Tap · Sound";
     if (soundToggle) soundToggle.setAttribute("aria-pressed", pressedStr);
     if (soundIconOn) soundIconOn.hidden = isMuted;
     if (soundIconOff) soundIconOff.hidden = !isMuted;
     if (bootAudioBtn) bootAudioBtn.setAttribute("aria-pressed", pressedStr);
     if (guideAudioBtn) guideAudioBtn.setAttribute("aria-pressed", pressedStr);
+    if (bootAudioLabel) bootAudioLabel.textContent = pillLabel;
+    if (guideAudioLabel) guideAudioLabel.textContent = pillLabel;
   }
   sound.setOnStateChange(syncAllSoundButtons);
 
@@ -3651,7 +3635,7 @@
     blurActiveInputSafe();
     scheduleViewportResync();
     hideParkArrivalNotification();
-    state.walkerName = (loginHandleInput.value || "Listener").trim() || "Listener";
+    state.walkerName = (loginHandleInput.value || "").trim() || "Traveler";
     if (echoesWalkerName) echoesWalkerName.textContent = state.walkerName.toUpperCase();
     state.entered = true;
     document.body.classList.remove("is-threshold");
@@ -3662,22 +3646,17 @@
     sound.playWelcomeBreath([293.66, 369.99, 440.0, 554.37]);
     requestScreenWakeLock();
 
-    if (isMobile) {
-      if (fpInstrument) fpInstrument.enableNativeMotionFromGesture();
-      if (state.bootChoice === "my-gps") {
-        ensureWhereIStandRegion(35.8704, -97.4252, false);
-        setGpsLive(true, true);
-      } else {
-        activateRegion(findRegion(state.bootChoice), true);
-        setGpsLive(true, false);
-      }
+    if (isMobile && fpInstrument) {
+      fpInstrument.enableNativeMotionFromGesture();
+    }
+
+    if (state.bootChoice === "my-gps") {
+      ensureWhereIStandRegion(35.8704, -97.4252, false);
+      setGpsLive(true, true);
     } else {
-      if (state.bootChoice === "my-gps") {
-        ensureWhereIStandRegion(35.8704, -97.4252, false);
-        setGpsLive(true, true);
-      } else {
-        activateRegion(findRegion(state.bootChoice), true);
-      }
+      // Destination parks enter walkable preview mode (with live compass Motion on mobile + Walk ↑)
+      setGpsLive(false, false);
+      activateRegion(findRegion(state.bootChoice), true);
     }
 
     state.activeLens = "horizon";
@@ -4014,6 +3993,12 @@
       }
     }
     syncDockButtons();
+  }
+
+  if (closePlayDeckBtn) {
+    closePlayDeckBtn.addEventListener("click", function () {
+      setPlayDeckOpen(false);
+    });
   }
 
   voiceBtns.forEach(function (btn) {
@@ -4406,6 +4391,12 @@
 
   function switchPrimaryLens(lensName) {
     closeAllSheets();
+    if (state.playDeckOpen) {
+      setPlayDeckOpen(false);
+    }
+    if (fpInstrument && fpInstrument.isModulatorOpen()) {
+      fpInstrument.closeModulator();
+    }
     state.activeLens = lensName === "ground" ? "ground" : "horizon";
     if (fpInstrument) {
       fpInstrument.setLens(state.activeLens);
@@ -4501,6 +4492,11 @@
         if (reg.id === "my-gps" && movedFarOnMyGps) {
           reanchorWhereIStandHere();
           return;
+        }
+        if (reg.id === "my-gps") {
+          setGpsLive(true, true);
+        } else if (state.gpsLive && distanceMeters(curLat, curLon, reg.originLat, reg.originLon) > 450) {
+          setGpsLive(false, false);
         }
         activateRegion(reg, true);
         triggerParkArrivalWelcome(reg);
@@ -4670,13 +4666,16 @@
       main.className = "item-main";
       var nm = document.createElement("span");
       nm.className = "item-name";
-      nm.textContent = veiled ? "Quiet Ground Tremor" : d.title;
+      var hasDistinctLabel = d.label && d.title && d.label.toLowerCase() !== d.title.toLowerCase();
+      nm.textContent = veiled
+        ? "Quiet Ground Tremor"
+        : (hasDistinctLabel ? d.label.toUpperCase() + " · " + d.title : (d.title || d.label));
 
       var sb = document.createElement("span");
       sb.className = "item-sub";
       var stoneNoteCount = d.stones ? d.stones.length : 0;
       sb.textContent = Math.round(distM * 3.28084) + " FT " + dir +
-        (veiled ? " · Awaken triad or walk closer" : " · " + stoneNoteCount + (stoneNoteCount === 1 ? " stone whisper" : " stone whispers"));
+        (veiled ? " · Awaken triad or walk closer" : " · " + stoneNoteCount + (stoneNoteCount === 1 ? " field note" : " field notes"));
       main.appendChild(nm);
       main.appendChild(sb);
 
@@ -4807,20 +4806,20 @@
     if (artKey === "legend") {
       return (
         '<svg viewBox="0 0 360 116" fill="none" xmlns="http://www.w3.org/2000/svg">' +
-          '<rect x="74" y="10" width="212" height="96" rx="13" stroke="rgba(235,182,91,0.62)" stroke-width="1.3" fill="rgba(6,12,16,0.82)"/>' +
-          '<rect x="84" y="18" width="56" height="13" rx="6.5" stroke="rgba(100,203,176,0.55)" fill="rgba(100,203,176,0.12)"/>' +
-          '<text x="112" y="27" text-anchor="middle" fill="#8ce7cf" font-family="DM Mono, monospace" font-size="6.8">PARK \u25BE</text>' +
-          '<rect x="196" y="18" width="62" height="13" rx="6.5" stroke="rgba(235,182,91,0.48)"/>' +
-          '<text x="227" y="27" text-anchor="middle" fill="#f8e4b8" font-family="DM Mono, monospace" font-size="6.4">WORLD|RADAR</text>' +
-          '<circle cx="270" cy="24.5" r="6.5" stroke="#ebb65b"/>' +
-          '<text x="270" y="27.2" text-anchor="middle" fill="#ebb65b" font-family="Fraunces, serif" font-style="italic" font-size="8.5">?</text>' +
-          '<circle class="guide-pulse" cx="180" cy="53" r="16" stroke="rgba(100,203,176,0.58)" stroke-dasharray="2 3"/>' +
-          '<circle cx="180" cy="53" r="4" fill="#ebb65b"/>' +
-          '<rect x="86" y="73" width="188" height="12" rx="6" stroke="rgba(235,182,91,0.3)"/>' +
-          '<text x="142" y="81.5" text-anchor="middle" fill="rgba(239,233,220,0.78)" font-family="DM Mono, monospace" font-size="6.2">DISTANCE &amp; SWELL</text>' +
-          '<text x="248" y="81.5" text-anchor="middle" fill="#ebb65b" font-family="DM Mono, monospace" font-size="6.4">SHAPE</text>' +
-          '<rect x="86" y="88" width="188" height="13" rx="6.5" stroke="rgba(235,182,91,0.45)" fill="rgba(235,182,91,0.09)"/>' +
-          '<text x="180" y="96.8" text-anchor="middle" fill="#f8eed9" font-family="DM Mono, monospace" font-size="6.2" letter-spacing="0.8">HORIZON · GROUND · PLAY · +DROP · ECHOES</text>' +
+          '<rect x="36" y="8" width="288" height="100" rx="14" stroke="rgba(235,182,91,0.62)" stroke-width="1.3" fill="rgba(6,12,16,0.84)"/>' +
+          '<rect x="48" y="16" width="68" height="16" rx="8" stroke="rgba(100,203,176,0.58)" fill="rgba(100,203,176,0.13)"/>' +
+          '<text x="82" y="27" text-anchor="middle" fill="#8ce7cf" font-family="DM Mono, monospace" font-size="8.2">PARK \u25BE</text>' +
+          '<rect x="192" y="16" width="96" height="16" rx="8" stroke="rgba(235,182,91,0.48)"/>' +
+          '<text x="240" y="27" text-anchor="middle" fill="#f8e4b8" font-family="DM Mono, monospace" font-size="7.8">WORLD | RADAR</text>' +
+          '<circle cx="302" cy="24" r="8" stroke="#ebb65b"/>' +
+          '<text x="302" y="27.2" text-anchor="middle" fill="#ebb65b" font-family="Fraunces, serif" font-style="italic" font-size="10">?</text>' +
+          '<circle class="guide-pulse" cx="180" cy="51" r="14" stroke="rgba(100,203,176,0.58)" stroke-dasharray="2 3"/>' +
+          '<circle cx="180" cy="51" r="3.8" fill="#ebb65b"/>' +
+          '<rect x="48" y="69" width="264" height="15" rx="7.5" stroke="rgba(235,182,91,0.32)"/>' +
+          '<text x="122" y="79.5" text-anchor="middle" fill="rgba(239,233,220,0.84)" font-family="DM Mono, monospace" font-size="7.8">DISTANCE &amp; SWELL</text>' +
+          '<text x="244" y="79.5" text-anchor="middle" fill="#ebb65b" font-family="DM Mono, monospace" font-size="8">SHAPE · WALK \u2191</text>' +
+          '<rect x="48" y="87" width="264" height="15" rx="7.5" stroke="rgba(235,182,91,0.48)" fill="rgba(235,182,91,0.1)"/>' +
+          '<text x="180" y="97.5" text-anchor="middle" fill="#f8eed9" font-family="DM Mono, monospace" font-size="7.8" letter-spacing="0.8">HORIZON · GROUND · PLAY · +DROP · ECHOES</text>' +
         '</svg>'
       );
     }
@@ -4985,6 +4984,11 @@
     function openGuide(startIdx) {
       blurActiveInputSafe();
       hideParkArrivalNotification();
+      if (guideSkipLabelEl) {
+        guideSkipLabelEl.textContent = state.entered
+          ? (header.closeInsideLabel || "Close")
+          : (header.skipLabel || "Choose Park");
+      }
       renderPage(typeof startIdx === "number" ? startIdx : 0);
       fieldGuideModal.hidden = false;
       syncIntroMusicState();

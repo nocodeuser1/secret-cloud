@@ -624,6 +624,8 @@
       vPitch: 0,
       tiltNorm: 0.5,
       walkingHeld: false,
+      walkPressAt: 0,
+      autoStepRemainingM: 0,
       tunedDrop: null,
       whisperHideAt: 0,
       walkCycle: 0,
@@ -809,7 +811,10 @@
     function syncEncounterUi(drop) {
       if (!drop) return;
       var p = ensureDropParams(drop);
-      encKindTag.textContent = kindLabelFor(drop);
+      var callsign = drop.label && drop.title && drop.label.toLowerCase() !== drop.title.toLowerCase()
+        ? drop.label.toUpperCase() + " · "
+        : "";
+      encKindTag.textContent = callsign + kindLabelFor(drop);
       encObjectName.textContent = drop.title || drop.label;
       syncEncounterGestureHint();
 
@@ -1208,7 +1213,9 @@
       stopCamera();
       closeModulator();
       fp.walkingHeld = false;
+      fp.autoStepRemainingM = 0;
       walkBtn.classList.remove("is-walking");
+      walkBtn.textContent = "Walk \u2191";
       fp.active = false;
       fp.phase = "idle";
       document.body.classList.remove("is-fp", "is-diving", "lens-ground");
@@ -1333,17 +1340,31 @@
 
     function setWalkHeld(on) {
       fp.walkingHeld = on;
-      walkBtn.classList.toggle("is-walking", on);
-      walkBtn.textContent = on ? "Stepping" : "Step";
+      var activeWalk = on || fp.autoStepRemainingM > 0.05;
+      walkBtn.classList.toggle("is-walking", activeWalk);
+      walkBtn.textContent = "Walk \u2191";
     }
 
     walkBtn.addEventListener("pointerdown", function (e) {
       e.preventDefault();
-      walkBtn.setPointerCapture(e.pointerId);
+      try { walkBtn.setPointerCapture(e.pointerId); } catch (_) {}
+      fp.walkPressAt = performance.now();
+      fp.autoStepRemainingM = Math.max(fp.autoStepRemainingM, 7.8);
       setWalkHeld(true);
     });
-    walkBtn.addEventListener("pointerup", function () { setWalkHeld(false); });
-    walkBtn.addEventListener("pointercancel", function () { setWalkHeld(false); });
+    walkBtn.addEventListener("pointerup", function () {
+      setWalkHeld(false);
+    });
+    walkBtn.addEventListener("pointercancel", function () {
+      setWalkHeld(false);
+    });
+    walkBtn.addEventListener("click", function () {
+      if (!fp.walkingHeld && fp.autoStepRemainingM < 1.0 && performance.now() - fp.walkPressAt > 360) {
+        fp.walkPressAt = performance.now();
+        fp.autoStepRemainingM = 7.8;
+        setWalkHeld(false);
+      }
+    });
 
     window.addEventListener("keydown", function (e) {
       if (!fp.active) return;
@@ -1472,7 +1493,21 @@
 
         var walkDir = (fp.walkingHeld || fp.keys.w || fp.keys.arrowup ? 1 : 0) - (fp.keys.s || fp.keys.arrowdown ? 0.78 : 0);
         if (walkDir !== 0) {
-          stepForwardMeters(walkDir * 5.6 * dt);
+          var manualStep = walkDir * 6.4 * dt;
+          if (walkDir > 0) {
+            fp.autoStepRemainingM = Math.max(0, fp.autoStepRemainingM - manualStep);
+          } else {
+            fp.autoStepRemainingM = 0;
+          }
+          stepForwardMeters(manualStep);
+        } else if (fp.autoStepRemainingM > 0.01) {
+          var glideStep = Math.min(fp.autoStepRemainingM, 7.4 * dt);
+          fp.autoStepRemainingM -= glideStep;
+          stepForwardMeters(glideStep);
+          if (fp.autoStepRemainingM <= 0.01) {
+            fp.autoStepRemainingM = 0;
+            walkBtn.classList.remove("is-walking");
+          }
         }
       }
 
@@ -1694,7 +1729,13 @@
       } else if (fp.tunedDrop) {
         for (var j = 0; j < projected.length; j++) {
           if (projected[j].ref === fp.tunedDrop) {
-            if (nearest && nearest.distM < (nearest.ref.outerM || 46) * 0.78 && nearest.distM + 10 < projected[j].distM) {
+            var nearestInFront = nearest && (Math.abs(nearest.relAngle) < 0.95 || nearest.distM <= (nearest.ref.innerM || 12));
+            if (
+              nearest &&
+              nearestInFront &&
+              nearest.distM < (nearest.ref.outerM || 46) * 0.78 &&
+              nearest.distM + 10 < projected[j].distM
+            ) {
               guide = nearest;
             } else {
               guide = projected[j];
@@ -1719,15 +1760,27 @@
     function renderStreetBackdrop(ctx, w, h, dpr, tSec, heading, pitch) {
       ctx.save();
       ctx.scale(dpr, dpr);
-      var horizonY = h * (0.44 + pitch * 0.5);
+      var horizonNorm = clamp(0.44 + pitch * 0.5, 0.16, 0.76);
+      var horizonY = h * horizonNorm;
       var focal = (w * 0.5) / Math.tan((34 * Math.PI) / 180);
-      var sky = ctx.createLinearGradient(0, 0, 0, Math.max(40, horizonY + 24));
-      sky.addColorStop(0, "#04080c");
-      sky.addColorStop(1, "#183339");
-      ctx.fillStyle = sky;
-      ctx.fillRect(0, 0, w, Math.max(0, horizonY + 2));
-      ctx.fillStyle = "#081417";
-      ctx.fillRect(0, Math.max(0, horizonY), w, h - Math.max(0, horizonY));
+
+      // Single continuous full-height twilight gradient so no hard horizontal seam ever appears behind the wrist
+      var skyGround = ctx.createLinearGradient(0, 0, 0, Math.max(80, h));
+      skyGround.addColorStop(0, "#04080c");
+      skyGround.addColorStop(clamp(horizonNorm - 0.16, 0.04, 0.84), "#0d1f24");
+      skyGround.addColorStop(horizonNorm, "#173136");
+      skyGround.addColorStop(clamp(horizonNorm + 0.14, 0.16, 0.94), "#0b191c");
+      skyGround.addColorStop(1, "#050b0e");
+      ctx.fillStyle = skyGround;
+      ctx.fillRect(0, 0, w, h);
+
+      var mist = ctx.createRadialGradient(w * 0.5, horizonY, 8, w * 0.5, horizonY, Math.max(w, h) * 0.62);
+      mist.addColorStop(0, "rgba(100, 203, 176, 0.11)");
+      mist.addColorStop(0.48, "rgba(24, 54, 58, 0.08)");
+      mist.addColorStop(1, "rgba(5, 11, 14, 0)");
+      ctx.fillStyle = mist;
+      ctx.fillRect(0, 0, w, h);
+
       for (var i = 0; i < PARK_TREES.length; i++) {
         var tr = PARK_TREES[i];
         var rel = wrapAngle(tr.angle - heading);
@@ -1737,11 +1790,50 @@
         var crownPx = (tr.crownW / zCam) * focal;
         var topY = horizonY - ((tr.height - 1.65) / zCam) * focal;
         var fog = clamp(1 - tr.dist / 56, 0.14, 0.75);
-        ctx.fillStyle = "rgba(24, 62, 56, " + (fog * 0.45).toFixed(3) + ")";
+        var treeGlow = ctx.createRadialGradient(sx, topY + crownPx * 0.3, crownPx * 0.08, sx, topY + crownPx * 0.3, crownPx * 0.95);
+        treeGlow.addColorStop(0, "rgba(26, 66, 60, " + (fog * 0.42).toFixed(3) + ")");
+        treeGlow.addColorStop(1, "rgba(12, 32, 30, 0)");
+        ctx.fillStyle = treeGlow;
         ctx.beginPath();
-        ctx.arc(sx, topY + crownPx * 0.3, crownPx * 0.8, 0, Math.PI * 2);
+        ctx.arc(sx, topY + crownPx * 0.3, crownPx * 0.95, 0, Math.PI * 2);
         ctx.fill();
       }
+      ctx.restore();
+    }
+
+    function drawHudPillLabel(ctx, text, x, baselineY, opts) {
+      var o = opts || {};
+      ctx.save();
+      ctx.globalCompositeOperation = "source-over";
+      ctx.font = o.font || "500 9.5px 'DM Mono', monospace";
+      var align = o.align || "center";
+      var tw = ctx.measureText(text).width;
+      var padX = o.padX || 7;
+      var pillH = o.pillH || 16;
+      var rx = align === "left" ? x - padX : align === "right" ? x - tw - padX : x - tw * 0.5 - padX;
+      var ry = baselineY - pillH * 0.72;
+      var rw = tw + padX * 2;
+      var rr = pillH * 0.5;
+      var alpha = o.alpha === undefined ? 1 : clamp(o.alpha, 0, 1);
+
+      ctx.fillStyle = "rgba(5, 10, 14, " + (0.74 * alpha).toFixed(3) + ")";
+      ctx.strokeStyle = o.border || ("rgba(235, 182, 91, " + (0.34 * alpha).toFixed(3) + ")");
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.moveTo(rx + rr, ry);
+      ctx.lineTo(rx + rw - rr, ry);
+      ctx.arcTo(rx + rw, ry, rx + rw, ry + rr, rr);
+      ctx.arcTo(rx + rw, ry + pillH, rx + rw - rr, ry + pillH, rr);
+      ctx.lineTo(rx + rr, ry + pillH);
+      ctx.arcTo(rx, ry + pillH, rx, ry + pillH - rr, rr);
+      ctx.arcTo(rx, ry, rx + rr, ry, rr);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.textAlign = align;
+      ctx.fillStyle = o.color || ("rgba(248, 228, 184, " + (0.95 * alpha).toFixed(3) + ")");
+      ctx.fillText(text, x, baselineY);
       ctx.restore();
     }
 
@@ -1773,13 +1865,13 @@
 
       // GPS-anchored woven Ghost-Loop Sound Fireflies hovering in the trees!
       if (!isCompact && playVis && playVis.ghostLoops && playVis.ghostLoops.length) {
-        drawHorizonGhostLoops(ctx, w, h, horizonY, focal, tSec, playVis.ghostLoops, bottomClearPx);
+        drawHorizonGhostLoops(ctx, w, h, horizonY, focal, tSec, playVis.ghostLoops, bottomClearPx, !welcomeOpen);
       }
 
       if (fp.subMode === "encounter" && fp.encounterDrop) {
         var scR = isCompact ? Math.min(w, h) * 0.26 : clamp(Math.min(w, h * 0.46) * 0.25, 58, 114);
         var scY = isCompact ? h * 0.50 : clamp(h * 0.28, 118, h - 362);
-        drawEncounterSculpture(ctx, w * 0.5, scY, scR, tSec, fp.encounterDrop);
+        drawEncounterSculpture(ctx, w * 0.5, scY, scR, tSec, fp.encounterDrop, w);
       } else {
         var drops = metrics.projected;
         var guide = metrics.guide;
@@ -1833,7 +1925,9 @@
 
       if (!isCompact && fp.phase === "locked") {
         var boost = playVis ? playVis.energy * 0.55 : 0;
-        drawTopAzimuthTape(ctx, w);
+        if (!welcomeOpen) {
+          drawTopAzimuthTape(ctx, w);
+        }
         drawBinauralBezelLadders(ctx, w, h, tSec, metrics.leftEar + boost, metrics.rightEar + boost);
       }
 
@@ -1869,9 +1963,7 @@
       ctx.restore();
     }
 
-    function drawHorizonGhostLoops(ctx, w, h, horizonY, focal, tSec, ghostLoops, bottomClearPx) {
-      ctx.save();
-      ctx.globalCompositeOperation = "lighter";
+    function drawHorizonGhostLoops(ctx, w, h, horizonY, focal, tSec, ghostLoops, bottomClearPx, showLabels) {
       for (var i = 0; i < ghostLoops.length; i++) {
         var glp = ghostLoops[i];
         var rel = wrapAngle(glp.bearing - fp.heading);
@@ -1882,6 +1974,8 @@
         var orbScale = clamp(18 / Math.pow(Math.max(2.5, glp.distM), 0.55), 4, 18);
         var pulse = glp.pulse || 0;
 
+        ctx.save();
+        ctx.globalCompositeOperation = "lighter";
         for (var n = 0; n < 5; n++) {
           var ang = tSec * 1.6 + (n / 5) * Math.PI * 2 + i;
           var ox = sx + Math.cos(ang) * orbScale * (1.2 + pulse * 0.5);
@@ -1895,13 +1989,24 @@
           ctx.arc(ox, oy, 7 + pulse * 6, 0, Math.PI * 2);
           ctx.fill();
         }
+        ctx.restore();
 
-        ctx.font = "400 8.5px 'DM Mono', monospace";
-        ctx.textAlign = "center";
-        ctx.fillStyle = "rgba(155, 240, 217, 0.78)";
-        ctx.fillText((glp.author || "ECHO") + " LOOP", clamp(sx, 48, w - 48), cy + orbScale + 13);
+        if (showLabels !== false) {
+          drawHudPillLabel(
+            ctx,
+            ((glp.author || "ECHO") + " LOOP").toUpperCase(),
+            clamp(sx, 54, w - 54),
+            cy + orbScale + 15,
+            {
+              font: "500 8.5px 'DM Mono', monospace",
+              pillH: 15,
+              padX: 6,
+              color: "rgba(164, 244, 221, 0.94)",
+              border: "rgba(100, 203, 176, 0.42)"
+            }
+          );
+        }
       }
-      ctx.restore();
     }
 
     function drawLivePlayHorizonWaves(ctx, w, h, horizonY, ripples, tSec) {
@@ -1935,7 +2040,7 @@
       ctx.restore();
     }
 
-    function drawEncounterSculpture(ctx, cx, cy, r, tSec, drop) {
+    function drawEncounterSculpture(ctx, cx, cy, r, tSec, drop, viewW) {
       var p = ensureDropParams(drop);
       var col = drop.hue || [235, 182, 91];
       var rgb = col[0] + "," + col[1] + "," + col[2];
@@ -2073,16 +2178,14 @@
       ctx.restore();
 
       if (r > 52) {
-        ctx.save();
-        ctx.font = "500 9.5px 'DM Mono', monospace";
-        ctx.textAlign = "center";
-        ctx.fillStyle = "rgba(248, 228, 184, 0.78)";
-        ctx.fillText(
-          (PITCH_VOICINGS[p.pitchIdx].label + " · GRAIN " + Math.round(p.granular) + "% · SWIPE WAVE TO SHAPE SOUND").toUpperCase(),
-          cx,
-          hoverY + r * 1.16
-        );
-        ctx.restore();
+        var waveCaption = (viewW && viewW < 380)
+          ? (PITCH_VOICINGS[p.pitchIdx].label + " · GRAIN " + Math.round(p.granular) + "% · SWIPE WAVE").toUpperCase()
+          : (PITCH_VOICINGS[p.pitchIdx].label + " · GRAIN " + Math.round(p.granular) + "% · SWIPE WAVE TO SHAPE").toUpperCase();
+        drawHudPillLabel(ctx, waveCaption, cx, hoverY + r * 1.15, {
+          font: "500 9px 'DM Mono', monospace",
+          pillH: 16,
+          padX: 8
+        });
       }
     }
 
@@ -2116,25 +2219,36 @@
         ctx.closePath();
         ctx.stroke();
       }
+      ctx.restore();
 
       var edgeClear = Math.min(sx, w - sx);
       var edgeFade = isGuide ? clamp((edgeClear - 12) / 36, 0.25, 1.0) : clamp((edgeClear - 28) / 56, 0.0, 1.0);
       if (showLabel !== false && edgeFade > 0.02) {
         var whisperActive = poemWhisper && poemWhisper.classList.contains("is-visible");
-        var minY = whisperActive ? 168 : 108;
+        var minY = whisperActive ? 170 : 108;
         var maxY = Math.max(minY + 12, h - bottomClearPx - 110);
         var labelY = clamp(topY - 12, minY, maxY);
-        ctx.font = (isGuide ? "500 10px" : "400 9.5px") + " 'DM Mono', monospace";
-        ctx.textAlign = "center";
-        ctx.fillStyle = isGuide
-          ? "rgba(248, 228, 184, " + (0.95 * edgeFade).toFixed(3) + ")"
-          : "rgba(239, 234, 224, " + (distAlpha * 0.72 * edgeFade).toFixed(3) + ")";
+        var fontSpec = (isGuide ? "500 9.5px" : "400 9px") + " 'DM Mono', monospace";
+        ctx.save();
+        ctx.font = fontSpec;
         var labelText = d.ref.label.toUpperCase() + " · " + ft + " FT";
-        var halfW = ctx.measureText(labelText).width * 0.5 + 16;
+        var halfW = ctx.measureText(labelText).width * 0.5 + 18;
+        ctx.restore();
         var textX = halfW * 2 >= w ? w * 0.5 : clamp(sx, halfW, w - halfW);
-        ctx.fillText(labelText, textX, labelY);
+        var pillAlpha = isGuide ? edgeFade : distAlpha * 0.85 * edgeFade;
+        drawHudPillLabel(ctx, labelText, textX, labelY, {
+          font: fontSpec,
+          pillH: 16,
+          padX: 7,
+          alpha: pillAlpha,
+          color: isGuide
+            ? "rgba(250, 234, 194, " + (0.97 * edgeFade).toFixed(3) + ")"
+            : "rgba(239, 234, 224, " + (0.86 * pillAlpha).toFixed(3) + ")",
+          border: isGuide
+            ? "rgba(235, 182, 91, " + (0.48 * edgeFade).toFixed(3) + ")"
+            : "rgba(" + rgb + ", " + (0.32 * pillAlpha).toFixed(3) + ")"
+        });
       }
-      ctx.restore();
     }
 
     function drawOffAxisDiviningArc(ctx, w, h, horizonY, guide) {
@@ -2159,16 +2273,21 @@
       ctx.quadraticCurveTo((startX + endX) * 0.5, yMid - 22, endX, yMid);
       ctx.stroke();
       ctx.setLineDash([]);
+      ctx.restore();
 
-      ctx.font = "500 9.5px 'DM Mono', monospace";
-      ctx.textAlign = isLeft ? "left" : "right";
-      ctx.fillStyle = "rgba(248, 228, 184, " + (0.85 * strength).toFixed(3) + ")";
-      ctx.fillText(
+      drawHudPillLabel(
+        ctx,
         isLeft ? "\u2039 TURN LEFT · " + guide.ref.label.toUpperCase() : guide.ref.label.toUpperCase() + " · TURN RIGHT \u203A",
         isLeft ? 50 : w - 50,
-        yMid - 12
+        yMid - 12,
+        {
+          font: "500 9px 'DM Mono', monospace",
+          align: isLeft ? "left" : "right",
+          pillH: 16,
+          padX: 7,
+          alpha: strength
+        }
       );
-      ctx.restore();
     }
 
     function drawCymaticAstrolabe(ctx, cx, cy, r, tSec, drops, guide, earthSurface, isDevice, isCompact) {

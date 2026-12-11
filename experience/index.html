@@ -18,7 +18,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&family=Fraunces:ital,opsz,wght,SOFT,WONK@0,9..144,300..700,0..100,0..1;1,9..144,300..700,0..100,0..1&family=Newsreader:ital,opsz,wght@0,6..72,400..500;1,6..72,400..500&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="experience.css?v=2026101c">
+  <link rel="stylesheet" href="experience.css?v=2026101d">
 </head>
 <body class="is-threshold">
   <div id="vh-probe" class="vh-probe" aria-hidden="true"></div>
@@ -59,9 +59,10 @@
       <div class="pass-card-header">
         <span class="pass-stamp">THE SECRET CLOUD</span>
         <div class="pass-head-right">
-          <span id="boot-sensor-mode" class="pass-freq">GPS + MOTION NATIVE</span>
+          <span id="boot-sensor-mode" class="pass-freq">LIVE GPS · COMPASS</span>
           <button type="button" id="boot-audio-btn" class="intro-audio-btn" aria-pressed="true" aria-label="Toggle intro synth and mechanical clicks" title="Toggle sound">
             <span class="eq-bars" aria-hidden="true"><i></i><i></i><i></i></span>
+            <span id="boot-audio-label" class="intro-audio-label">Tap · Sound</span>
           </button>
         </div>
       </div>
@@ -76,27 +77,27 @@
       </div>
 
       <h1 id="threshold-heading" class="threshold-title">A sound hidden <em>in real ground</em></h1>
-      <p id="threshold-poem" class="threshold-poem">Walk with your phone in the real world. Turn to hear spatial stems pan through the trees, chime in live on an ethereal granular pad, and shape the music where you stand.</p>
+      <p id="threshold-poem" class="threshold-poem">Walk with headphones in the real world, or preview a featured park from anywhere. Turn to hear stems pan through the trees and chime in live.</p>
 
       <div class="pass-form">
         <div class="pass-field">
           <label class="pass-label" for="login-handle">
-            <span>Musician / Listener</span>
-            <span class="role-chip">Key · D Maj9</span>
+            <span>Your Name</span>
+            <span class="role-chip">For loops &amp; notes</span>
           </label>
           <div class="handle-row">
-            <input id="login-handle" class="pass-input" type="text" maxlength="24" value="Listener" autocomplete="off" spellcheck="false">
-            <button type="button" id="preset-israel" class="preset-chip">Israel</button>
-            <button type="button" id="preset-kellen" class="preset-chip">Kellen</button>
+            <input id="login-handle" class="pass-input" type="text" maxlength="24" value="" placeholder="Traveler (or your name)" autocomplete="off" spellcheck="false">
+            <button type="button" id="preset-israel" class="preset-chip" title="Curator preset: Israel">Israel</button>
+            <button type="button" id="preset-kellen" class="preset-chip" title="Curator preset: Kellen">Kellen</button>
           </div>
         </div>
 
         <div class="pass-field">
-          <span class="pass-label"><span>Listening Ground</span></span>
+          <span class="pass-label"><span>Choose Listening Ground</span></span>
           <div class="region-boot-grid" role="group" aria-label="Listening ground">
             <button type="button" id="boot-reg-gps" class="boot-reg-btn" data-region="my-gps" aria-pressed="true">
               <span class="boot-reg-name">Where I Stand</span>
-              <span class="boot-reg-meta">Live GPS + Motion</span>
+              <span class="boot-reg-meta">Live GPS Here</span>
             </button>
             <button type="button" id="boot-reg-guthrie" class="boot-reg-btn" data-region="guthrie" aria-pressed="false">
               <span class="boot-reg-name">Guthrie Park</span>
@@ -104,7 +105,7 @@
             </button>
             <button type="button" id="boot-reg-river" class="boot-reg-btn" data-region="river" aria-pressed="false">
               <span class="boot-reg-name">Riverbend</span>
-              <span class="boot-reg-meta">Dusk Archive</span>
+              <span class="boot-reg-meta">Dusk Woods</span>
             </button>
           </div>
         </div>
@@ -117,7 +118,7 @@
         <div class="pass-footer-links">
           <button type="button" id="boot-guide-btn" class="pass-link-btn pass-link-accent">&#10022; Field Guide</button>
           <button type="button" id="boot-scan-qr-btn" class="pass-link-btn">&#9635; QR Card</button>
-          <a class="pass-link-btn" href="../">&#8592; Plan Zine</a>
+          <a class="pass-link-btn" href="../">&#8592; Project Notes</a>
         </div>
       </div>
     </div>
@@ -272,6 +273,7 @@
               <button type="button" id="play-oct-btn" class="mini-synth-btn" title="Shift octave">Oct 0</button>
               <button type="button" id="play-latch-btn" class="mini-synth-btn" aria-pressed="false" title="Hold & sustain drone while walking">Hold</button>
               <button type="button" id="play-weave-btn" class="mini-synth-btn weave-btn" aria-pressed="false" title="Weave a 7.5-second granular phrase anchored to this GPS spot">&#9679; Weave</button>
+              <button type="button" id="close-play-deck-btn" class="sheet-close play-close-btn" aria-label="Close playable pad" title="Close playable pad">&#10005;</button>
             </div>
           </div>
 
@@ -296,7 +298,7 @@
         </div>
 
         <!-- Inline coaching whisper (content driven by experience/guide-content.js) -->
-        <p id="play-ribbon-hint" class="play-ribbon-hint">Touch or glide to chime in (always in key) · Slide higher for shimmer · Tap &#9679; Weave to leave a loop here</p>
+        <p id="play-ribbon-hint" class="play-ribbon-hint">Touch or glide to chime in (always in key) · Slide higher for shimmer · Tap &#9679; Weave to leave a loop</p>
 
         <!-- Multi-Touch Polyphonic Cymatic Harmonic Ribbon (X = Scale Degree, Y = Filter & Shimmer) -->
         <div class="ribbon-wrap">
@@ -306,8 +308,8 @@
       </div>
 
       <!-- ==================================================================
-           3B. IN-PLACE STEM SHAPER & STONES DRAWER (#encounter-panel)
-           Shape the placed drop right where you stand or leave a quiet stone
+           3B. IN-PLACE STEM SHAPER & FIELD NOTES DRAWER (#encounter-panel)
+           Shape the placed drop right where you stand or leave a field note
            ================================================================== -->
       <div id="encounter-panel" class="encounter-panel" hidden>
         <div class="enc-header">
@@ -318,7 +320,7 @@
           <div class="enc-head-right">
             <div class="enc-tabs" role="tablist">
               <button type="button" id="enc-tab-sculpt" class="enc-tab is-active" role="tab" aria-selected="true">Shape</button>
-              <button type="button" id="enc-tab-stones" class="enc-tab" role="tab" aria-selected="false">Stones (<span id="enc-stone-count">1</span>)</button>
+              <button type="button" id="enc-tab-stones" class="enc-tab" role="tab" aria-selected="false">Notes (<span id="enc-stone-count">1</span>)</button>
             </div>
             <button type="button" id="close-encounter-btn" class="sheet-close" aria-label="Close stem shaper">&#10005;</button>
           </div>
@@ -355,8 +357,8 @@
         <div id="enc-pane-stones" class="enc-pane" hidden>
           <div id="stones-log" class="stones-log" role="list"></div>
           <form id="leave-stone-form" class="stone-form">
-            <input id="stone-input" class="sheet-input" type="text" maxlength="110" placeholder="Leave a quiet stone note here...">
-            <button type="submit" class="sheet-cta-btn">Leave Stone</button>
+            <input id="stone-input" class="sheet-input" type="text" maxlength="110" placeholder="Leave a note in the ground...">
+            <button type="submit" class="sheet-cta-btn">Save Note</button>
           </form>
         </div>
       </div>
@@ -373,8 +375,8 @@
             <span id="fp-target-warmth" class="signal-warmth">Straight ahead · walk forward as sound fades in</span>
           </div>
           <div class="prox-actions">
-            <button type="button" id="open-modulate-btn" class="modulate-pill" title="Shape this drop's sound parameters or read/leave a quiet stone">Shape</button>
-            <button type="button" id="fp-walk-btn" class="stride-pill" title="Hold to step forward manually when scouting indoors">Step</button>
+            <button type="button" id="open-modulate-btn" class="modulate-pill" title="Shape this stem's sound or read/leave a field note">Shape</button>
+            <button type="button" id="fp-walk-btn" class="stride-pill" title="Tap to walk 25 ft forward, or hold to walk continuously">Walk &#8593;</button>
           </div>
         </div>
         <p id="desktop-key-hint" class="desktop-key-hint" hidden>Arrows / WASD to walk · Drag to look · Keys 1-7 or Play tab to chime in · ? for Field Guide</p>
@@ -512,20 +514,20 @@
         <input id="plant-title-input" class="sheet-input" type="text" maxlength="28" value="Cedar Granular Pad">
       </div>
       <div>
-        <label class="sheet-subhead" for="plant-note-input">Stone Whisper</label>
+        <label class="sheet-subhead" for="plant-note-input">Field Note</label>
         <input id="plant-note-input" class="sheet-input" type="text" maxlength="90" value="Step off the path where the low chord opens.">
       </div>
     </div>
 
     <div class="sheet-section">
       <label class="slider-label" for="plant-outer-slider">
-        <span>Outer Ring (L_out -18 dB)</span>
+        <span>Outer Fade-In Reach</span>
         <span id="plant-outer-val" class="mono-tag">125 FT (38 M)</span>
       </label>
       <input id="plant-outer-slider" class="art-slider" type="range" min="10" max="85" value="38">
 
       <label class="slider-label" for="plant-inner-slider">
-        <span>Inner Full-Mix Ring (L_in 0 dB)</span>
+        <span>Inner Full-Mix Core</span>
         <span id="plant-inner-val" class="mono-tag">33 FT (10 M)</span>
       </label>
       <input id="plant-inner-slider" class="art-slider" type="range" min="4" max="35" value="10">
@@ -537,9 +539,9 @@
   </aside>
 
   <!-- ========================================================================
-       6. ECHOES DRAWER (Nearby Frequencies, Unlocked Live Set Tapes & Whispers)
+       6. ECHOES DRAWER (Nearby Frequencies, Unlocked Live Set Tapes & Notes)
        ======================================================================== -->
-  <aside id="echoes-sheet" class="bottom-sheet" aria-label="Echoes: nearby frequencies, live tapes, and stones" hidden>
+  <aside id="echoes-sheet" class="bottom-sheet" aria-label="Echoes: nearby frequencies, live tapes, and notes" hidden>
     <div class="sheet-handle" aria-hidden="true"></div>
     <div class="sheet-head">
       <div>
@@ -549,7 +551,7 @@
       <button type="button" id="close-echoes-sheet" class="sheet-close" aria-label="Close echoes">&#10005;</button>
     </div>
 
-    <p id="echoes-lore-note" class="breadcrumb-hint">No public counts, no feeds. Only the places you have walked, live set tapes from shows you stood inside, and whispers in the ground.</p>
+    <p id="echoes-lore-note" class="breadcrumb-hint">No public counts, no feeds. Only the places you have walked, live set tapes from shows you stood inside, and field notes in the ground.</p>
 
     <div id="nearby-signal-list" class="nearby-list" role="list"></div>
 
@@ -561,7 +563,7 @@
       <input id="dream-blend" class="art-slider" type="range" min="0" max="100" value="82" aria-label="Raw Earth to Dream visual blend">
       <div class="echoes-footer-actions">
         <button type="button" id="open-qr-from-echoes" class="action-pill">&#9635; Show QR Card</button>
-        <button type="button" id="zoom-archive-btn" class="action-pill">&#9678; Regional Heat</button>
+        <button type="button" id="zoom-archive-btn" class="action-pill">&#9678; Overview Map</button>
         <button type="button" id="switch-pass-btn" class="action-pill">Field Pass</button>
       </div>
     </div>
@@ -601,15 +603,16 @@
     <article id="guide-card" class="guide-zine-card">
       <header class="guide-zine-head">
         <div class="guide-head-meta">
-          <span id="guide-stamp" class="pass-stamp">THE SECRET CLOUD · FIELD GUIDE</span>
-          <span id="guide-edition" class="guide-edition">LIVING DRAFT · V1</span>
+          <span id="guide-stamp" class="pass-stamp">SECRET CLOUD · GUIDE</span>
+          <span id="guide-edition" class="guide-edition">FIELD ZINE</span>
         </div>
         <div class="guide-head-actions">
           <button type="button" id="guide-audio-btn" class="intro-audio-btn" aria-pressed="true" aria-label="Toggle intro synth and mechanical clicks" title="Toggle sound">
             <span class="eq-bars" aria-hidden="true"><i></i><i></i><i></i></span>
+            <span id="guide-audio-label" class="intro-audio-label">Tap · Sound</span>
           </button>
           <button type="button" id="close-guide-btn" class="guide-skip-btn" aria-label="Close Field Guide">
-            <span id="guide-skip-label">Skip</span> &#10005;
+            <span id="guide-skip-label">Choose Park</span> &#10005;
           </button>
         </div>
       </header>
@@ -633,8 +636,8 @@
     </article>
   </div>
 
-  <script src="guide-content.js?v=2026101c"></script>
-  <script src="instrument.js?v=2026101c"></script>
-  <script src="experience.js?v=2026101c"></script>
+  <script src="guide-content.js?v=2026101d"></script>
+  <script src="instrument.js?v=2026101d"></script>
+  <script src="experience.js?v=2026101d"></script>
 </body>
 </html>

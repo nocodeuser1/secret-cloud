@@ -809,6 +809,14 @@
       compassNorthOffset: 0,
       targetSensorHeading: (224 * Math.PI) / 180,
       targetSensorPitch: 0.0,
+      viewTurnActive: false,
+      viewTurnStart: 0,
+      viewTurnTarget: 0,
+      viewTurnElapsed: 0,
+      viewTurnDuration: 0.62,
+      awaitingMotionRecapture: false,
+      recaptureAnchorSensorRad: null,
+      recapturingMotion: false,
       vHeading: 0,
       pitch: 0.0,
       vPitch: 0,
@@ -1371,6 +1379,16 @@
       if (gyroHeading !== null) {
         var rawRad = wrapAngle(gyroHeading + fp.compassNorthOffset);
         fp.lastRawSensorRad = rawRad;
+        if (fp.awaitingMotionRecapture) {
+          if (fp.recaptureAnchorSensorRad === null) {
+            fp.recaptureAnchorSensorRad = rawRad;
+          } else if (Math.abs(wrapAngle(rawRad - fp.recaptureAnchorSensorRad)) > 0.085) {
+            // User moved/turned their phone -> seamlessly recapture native phone motion!
+            fp.awaitingMotionRecapture = false;
+            fp.recapturingMotion = true;
+            fp.viewTurnActive = false;
+          }
+        }
         fp.targetSensorHeading = wrapAngle(rawRad + fp.manualHeadingOffset);
         fp.hasSensorSample = true;
       }
@@ -1883,13 +1901,44 @@
       } else if (fp.phase === "locked") {
         var turnKey = (fp.keys.arrowright || fp.keys.d ? 1 : 0) - (fp.keys.arrowleft || fp.keys.a ? 1 : 0);
         if (turnKey) {
+          fp.viewTurnActive = false;
+          fp.awaitingMotionRecapture = false;
           var turnStep = turnKey * 1.65 * dt;
           if (fp.motionActive && fp.lastRawSensorRad !== null) {
             fp.manualHeadingOffset = wrapAngle(fp.manualHeadingOffset + turnStep);
             fp.targetSensorHeading = wrapAngle(fp.lastRawSensorRad + fp.manualHeadingOffset);
           }
           fp.heading = wrapAngle(fp.heading + turnStep);
+        } else if (fp.viewTurnActive && dragId === null) {
+          fp.viewTurnElapsed += dt;
+          var vt = clamp(fp.viewTurnElapsed / Math.max(0.15, fp.viewTurnDuration), 0, 1);
+          // Smooth cubic ease-out onto friend bearing
+          var ve = 1 - Math.pow(1 - vt, 3);
+          var turnDelta = wrapAngle(fp.viewTurnTarget - fp.viewTurnStart);
+          fp.heading = wrapAngle(fp.viewTurnStart + turnDelta * ve);
+          if (fp.motionActive && fp.lastRawSensorRad !== null) {
+            fp.manualHeadingOffset = wrapAngle(fp.heading - fp.lastRawSensorRad);
+            fp.targetSensorHeading = fp.heading;
+          }
+          if (vt >= 1) {
+            fp.viewTurnActive = false;
+            fp.heading = wrapAngle(fp.viewTurnTarget);
+            if (fp.motionActive) {
+              fp.awaitingMotionRecapture = true;
+              fp.recaptureAnchorSensorRad = fp.lastRawSensorRad;
+            }
+          }
         } else if (fp.motionActive && fp.hasSensorSample && dragId === null) {
+          if (fp.recapturingMotion) {
+            fp.manualHeadingOffset = wrapAngle(fp.manualHeadingOffset * Math.exp(-4.2 * dt));
+            if (Math.abs(fp.manualHeadingOffset) < 0.015) {
+              fp.manualHeadingOffset = 0;
+              fp.recapturingMotion = false;
+            }
+            if (fp.lastRawSensorRad !== null) {
+              fp.targetSensorHeading = wrapAngle(fp.lastRawSensorRad + fp.manualHeadingOffset);
+            }
+          }
           // Frame-rate-independent adaptive damping for butter-smooth 60/120Hz phone motion
           var hErr = wrapAngle(fp.targetSensorHeading - fp.heading);
           var pErr = fp.targetSensorPitch - fp.pitch;
@@ -2319,6 +2368,14 @@
         drawHorizonGhostLoops(ctx, w, h, activePitch, tSec, playVis.ghostLoops, bottomClearPx, !welcomeOpen);
       }
 
+      // Co-present friends standing beside you (5-10 ft) with luminous arrival flash in Horizon / AR view!
+      if (!isCompact && bridge.getVisibleFriends) {
+        var visFriends = bridge.getVisibleFriends();
+        if (visFriends && visFriends.length) {
+          drawHorizonFriends(ctx, w, h, activePitch, tSec, visFriends, bottomClearPx);
+        }
+      }
+
       if (fp.subMode === "encounter" && fp.encounterDrop) {
         var scR = isCompact ? Math.min(w, h) * 0.26 : clamp(Math.min(w, h * 0.46) * 0.25, 58, 114);
         var scY = isCompact ? h * 0.50 : clamp(h * 0.28, 118, h - 362);
@@ -2488,6 +2545,93 @@
             }
           );
         }
+      }
+    }
+
+    function drawHorizonFriends(ctx, w, h, activePitch, tSec, friends, bottomClearPx) {
+      for (var i = 0; i < friends.length; i++) {
+        var f = friends[i];
+        var rel = wrapAngle(f.bearing - fp.heading);
+        var distM = Math.max(1.6, f.distM || 2.3);
+        var ptFoot = projectFirstPerson(rel, distM, 0.2, w, h, activePitch);
+        var ptCore = projectFirstPerson(rel, distM, 1.55, w, h, activePitch);
+        if (!ptCore || ptCore.sx < -60 || ptCore.sx > w + 60) continue;
+
+        var sx = ptCore.sx;
+        var sy = clamp(ptCore.sy, 86, h - bottomClearPx - 58);
+        var footY = ptFoot ? clamp(ptFoot.sy, sy + 20, h - bottomClearPx + 14) : sy + 52;
+        var flash = f.arrivalFlash || 0;
+        var baseR = clamp(32 / Math.pow(distM, 0.42), 11, 26);
+
+        ctx.save();
+        ctx.globalCompositeOperation = "lighter";
+
+        // Arrival flash luminous shockwave & vertical light flare
+        if (flash > 0.02) {
+          var burstR = baseR * (1.2 + (1 - flash) * 5.2);
+          var fGrad = ctx.createRadialGradient(sx, sy, 2, sx, sy, burstR);
+          fGrad.addColorStop(0, "rgba(255, 250, 232, " + (flash * 0.92).toFixed(3) + ")");
+          fGrad.addColorStop(0.35, "rgba(235, 182, 91, " + (flash * 0.62).toFixed(3) + ")");
+          fGrad.addColorStop(0.7, "rgba(100, 203, 176, " + (flash * 0.34).toFixed(3) + ")");
+          fGrad.addColorStop(1, "rgba(100, 203, 176, 0)");
+          ctx.fillStyle = fGrad;
+          ctx.beginPath();
+          ctx.arc(sx, sy, burstR, 0, Math.PI * 2);
+          ctx.fill();
+
+          ctx.strokeStyle = "rgba(255, 244, 210, " + (flash * 0.85).toFixed(3) + ")";
+          ctx.lineWidth = 2.2;
+          ctx.beginPath();
+          ctx.arc(sx, sy, burstR * 0.72, 0, Math.PI * 2);
+          ctx.stroke();
+        }
+
+        // Delicate rising harmonic filament connecting ground to twin-ring spirit
+        var pillar = ctx.createLinearGradient(sx, footY, sx, sy - baseR * 2.2);
+        pillar.addColorStop(0, "rgba(100, 203, 176, 0.14)");
+        pillar.addColorStop(0.5, "rgba(235, 182, 91, 0.56)");
+        pillar.addColorStop(1, "rgba(255, 244, 214, 0)");
+        ctx.strokeStyle = pillar;
+        ctx.lineWidth = 2.2;
+        ctx.beginPath();
+        ctx.moveTo(sx, footY);
+        ctx.lineTo(sx, sy - baseR * 2.1);
+        ctx.stroke();
+
+        // Twin interlocking vesica rings (unique artsy co-presence aura)
+        var drift = Math.sin(tSec * 2.1 + i) * 3.5;
+        ctx.strokeStyle = "rgba(136, 232, 208, 0.86)";
+        ctx.lineWidth = 1.45;
+        ctx.beginPath();
+        ctx.ellipse(sx - baseR * 0.24, sy + drift, baseR * 0.74, baseR * 0.42, 0.35 + Math.sin(tSec * 0.9) * 0.18, 0, Math.PI * 2);
+        ctx.stroke();
+
+        ctx.strokeStyle = "rgba(246, 198, 114, 0.88)";
+        ctx.lineWidth = 1.45;
+        ctx.beginPath();
+        ctx.ellipse(sx + baseR * 0.24, sy - drift * 0.7, baseR * 0.74, baseR * 0.42, -0.35 - Math.sin(tSec * 0.9) * 0.18, 0, Math.PI * 2);
+        ctx.stroke();
+
+        // Glowing central vesica diamond core
+        ctx.fillStyle = "rgba(255, 248, 228, 0.96)";
+        ctx.beginPath();
+        ctx.moveTo(sx, sy - 6.5);
+        ctx.lineTo(sx + 5.2, sy);
+        ctx.lineTo(sx, sy + 6.5);
+        ctx.lineTo(sx - 5.2, sy);
+        ctx.closePath();
+        ctx.fill();
+        ctx.restore();
+
+        var ft = Math.max(1, Math.round(distM * 3.28084));
+        var tag = "\u2726 " + (f.name || "FRIEND").toUpperCase() + " · " + ft + " FT";
+        drawHudPillLabel(ctx, tag, clamp(sx, 62, w - 62), clamp(sy - baseR - 14, 96, h - bottomClearPx - 70), {
+          font: "500 9.4px 'DM Mono', monospace",
+          pillH: 18,
+          padX: 8,
+          color: "#fff3d1",
+          border: "rgba(235, 182, 91, 0.78)"
+        });
       }
     }
 
@@ -2928,11 +3072,24 @@
       getPitch: function () { return fp.pitch; },
       setHeading: function (rad) {
         var wrapped = wrapAngle(rad);
+        fp.viewTurnActive = false;
+        fp.awaitingMotionRecapture = false;
         if (fp.motionActive && fp.lastRawSensorRad !== null) {
           fp.manualHeadingOffset = wrapAngle(wrapped - fp.lastRawSensorRad);
           fp.targetSensorHeading = wrapped;
         }
         fp.heading = wrapped;
+      },
+      lookTowardBearing: function (targetRad, durationSec) {
+        fp.viewTurnStart = fp.heading;
+        fp.viewTurnTarget = wrapAngle(targetRad);
+        fp.viewTurnElapsed = 0;
+        fp.viewTurnDuration = durationSec || 0.62;
+        fp.viewTurnActive = true;
+        fp.awaitingMotionRecapture = false;
+        fp.recapturingMotion = false;
+        fp.recaptureAnchorSensorRad = fp.lastRawSensorRad;
+        fp.vHeading = 0;
       },
       getTiltNorm: function () { return fp.tiltNorm; },
       getOpticalMode: function () { return fp.mode; },

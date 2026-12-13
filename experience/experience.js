@@ -1629,6 +1629,47 @@
         return;
       }
 
+      if (kind === "arrivalFlash") {
+        // Shimmering botanical arrival burst + velvet Dmaj9 harmonic bell bloom
+        var freqs = [293.66, 440.0, 554.37, 659.25];
+        for (var af = 0; af < freqs.length; af++) {
+          var aOsc = ctx.createOscillator();
+          aOsc.type = af % 2 === 0 ? "sine" : "triangle";
+          var st = now + af * 0.032;
+          aOsc.frequency.setValueAtTime(freqs[af], st);
+          var aG = ctx.createGain();
+          aG.gain.setValueAtTime(0.0001, st);
+          aG.gain.linearRampToValueAtTime(0.068 / (1 + af * 0.2), st + 0.028);
+          aG.gain.exponentialRampToValueAtTime(0.0001, st + 0.85);
+          aOsc.connect(aG);
+          routeOut(aG, (af - 1.5) * 0.26, 0.36);
+          aOsc.start(st);
+          aOsc.stop(st + 0.9);
+        }
+        spawnVinylCrackleSpeck(0.14, -0.24, 0.005);
+        spawnVinylCrackleSpeck(0.12, 0.28, 0.045);
+        return;
+      }
+
+      if (kind === "inviteChime") {
+        // Luminous two-note invitation bell
+        [554.37, 659.25].forEach(function (f, idx) {
+          var iOsc = ctx.createOscillator();
+          iOsc.type = "sine";
+          var t0 = now + idx * 0.095;
+          iOsc.frequency.setValueAtTime(f, t0);
+          var iG = ctx.createGain();
+          iG.gain.setValueAtTime(0.0001, t0);
+          iG.gain.linearRampToValueAtTime(0.075, t0 + 0.016);
+          iG.gain.exponentialRampToValueAtTime(0.0001, t0 + 0.58);
+          iOsc.connect(iG);
+          routeOut(iG, idx === 0 ? -0.18 : 0.18, 0.28);
+          iOsc.start(t0);
+          iOsc.stop(t0 + 0.62);
+        });
+        return;
+      }
+
       if (kind === "lens") {
         // Optical air focus sweep + velvet brass aperture click + micro vinyl speck
         var upward = o.dir !== "down";
@@ -2760,6 +2801,200 @@
       src.start(now, 0, previewDur + 0.04);
     }
 
+    // --- Interactive Drop Studio Live Audition Bus (Synth, Mic & Audio Files through Live FX) ---
+    var dropStudio = null;
+
+    function stopDropStudioPreview() {
+      if (!dropStudio) return;
+      var st = dropStudio;
+      dropStudio = null;
+      if (st.pluckTimer !== null) {
+        clearInterval(st.pluckTimer);
+        st.pluckTimer = null;
+      }
+      if (st.shimmerTimer !== null) {
+        clearInterval(st.shimmerTimer);
+        st.shimmerTimer = null;
+      }
+      if (ctx && st.outGain) {
+        try {
+          var now = ctx.currentTime;
+          st.outGain.gain.cancelScheduledValues(now);
+          st.outGain.gain.setTargetAtTime(0.0001, now, 0.045);
+        } catch (_) {}
+      }
+      setTimeout(function () {
+        st.nodes.forEach(function (n) {
+          try { if (typeof n.stop === "function") n.stop(); } catch (_) {}
+          try { if (typeof n.disconnect === "function") n.disconnect(); } catch (_) {}
+        });
+      }, 180);
+      if (typeof st.onState === "function") st.onState(false);
+    }
+
+    function updateDropStudioFx(warmthPct, spacePct) {
+      if (!dropStudio || !ctx) return;
+      var wNorm = clamp((Number(warmthPct) || 0) / 100, 0, 1);
+      var sNorm = clamp((Number(spacePct) || 0) / 100, 0, 1);
+      dropStudio.warmth = wNorm;
+      dropStudio.space = sNorm;
+      var now = ctx.currentTime;
+      // Exponential perceptual lowpass filter sweep: 320 Hz (deep warm velvet) -> 11,500 Hz (crystalline open air)
+      var cutoff = 320 * Math.pow(36, wNorm);
+      dropStudio.filter.frequency.setTargetAtTime(cutoff, now, 0.04);
+      dropStudio.filter.Q.setTargetAtTime(0.75 + (1 - wNorm) * 1.9, now, 0.06);
+      // Wet velvet hall reverb send + subtle dry balance so dialing Space feels lush & wide
+      if (dropStudio.wetGain) {
+        dropStudio.wetGain.gain.setTargetAtTime(0.04 + sNorm * 0.88, now, 0.05);
+      }
+      if (dropStudio.dryGain) {
+        dropStudio.dryGain.gain.setTargetAtTime(lerp(0.86, 0.56, sNorm), now, 0.05);
+      }
+    }
+
+    function startDropStudioPreview(opts) {
+      stopAudition();
+      stopDropStudioPreview();
+      unlockFromGesture();
+      if (!ctx || !master) return false;
+
+      var mode = opts && opts.mode === "buffer" ? "buffer" : "synth";
+      if (mode === "buffer" && (!opts || !opts.buffer)) return false;
+
+      var now = ctx.currentTime;
+      var filter = ctx.createBiquadFilter();
+      filter.type = "lowpass";
+      var dryGain = ctx.createGain();
+      var wetGain = ctx.createGain();
+      var outGain = ctx.createGain();
+      outGain.gain.setValueAtTime(0.0001, now);
+      outGain.gain.linearRampToValueAtTime(0.72, now + 0.14);
+
+      filter.connect(dryGain);
+      dryGain.connect(outGain);
+      if (velvetConvolver) {
+        filter.connect(wetGain);
+        wetGain.connect(velvetConvolver);
+      }
+      outGain.connect(master);
+
+      var nodes = [filter, dryGain, wetGain, outGain];
+      var st = {
+        mode: mode,
+        stem: (opts && opts.stem) || "pad",
+        buffer: (opts && opts.buffer) || null,
+        filter: filter,
+        dryGain: dryGain,
+        wetGain: wetGain,
+        outGain: outGain,
+        nodes: nodes,
+        warmth: 0.72,
+        space: 0.48,
+        pluckTimer: null,
+        shimmerTimer: null,
+        onState: opts && opts.onState
+      };
+
+      if (mode === "buffer") {
+        var src = ctx.createBufferSource();
+        src.buffer = opts.buffer;
+        src.loop = true;
+        src.connect(filter);
+        src.start(now);
+        nodes.push(src);
+      } else {
+        var stem = st.stem;
+        if (stem === "pluck") {
+          // Crystalline D Maj9 bell/kalimba live loop so user hears filter & space immediately
+          var pluckScale = [293.66, 369.99, 440.0, 554.37, 659.25, 587.33];
+          var stepIdx = 0;
+          function strikeBell() {
+            if (dropStudio !== st || !ctx) return;
+            var t0 = ctx.currentTime;
+            var f = pluckScale[stepIdx % pluckScale.length];
+            stepIdx++;
+            var o1 = ctx.createOscillator();
+            var o2 = ctx.createOscillator();
+            var eg = ctx.createGain();
+            o1.type = "triangle";
+            o2.type = "sine";
+            o1.frequency.setValueAtTime(f, t0);
+            o2.frequency.setValueAtTime(f * 2.002, t0);
+            eg.gain.setValueAtTime(0.0001, t0);
+            eg.gain.linearRampToValueAtTime(0.24, t0 + 0.015);
+            eg.gain.exponentialRampToValueAtTime(0.0001, t0 + 1.35);
+            o1.connect(eg);
+            o2.connect(eg);
+            eg.connect(filter);
+            o1.start(t0);
+            o2.start(t0);
+            o1.stop(t0 + 1.45);
+            o2.stop(t0 + 1.45);
+          }
+          strikeBell();
+          st.pluckTimer = setInterval(strikeBell, 680);
+        } else {
+          // Warm sustained harmonic voice matching Pad, Bowed Violin, or Wind Choir
+          var freqs = stem === "violin"
+            ? [293.66, 440.0, 587.33]
+            : stem === "voice"
+              ? [220.0, 277.18, 329.63, 440.0]
+              : [146.83, 220.0, 293.66, 369.99];
+          var oscType = stem === "violin" ? "sawtooth" : stem === "voice" ? "triangle" : "sawtooth";
+          var vibOsc = ctx.createOscillator();
+          var vibGain = ctx.createGain();
+          vibOsc.frequency.setValueAtTime(stem === "violin" ? 5.1 : 0.38, now);
+          vibGain.gain.setValueAtTime(stem === "violin" ? 2.4 : 0.9, now);
+          vibOsc.connect(vibGain);
+          vibOsc.start(now);
+          nodes.push(vibOsc, vibGain);
+
+          freqs.forEach(function (fr, idx) {
+            var o = ctx.createOscillator();
+            var og = ctx.createGain();
+            o.type = idx === 0 && stem === "pad" ? "triangle" : oscType;
+            o.frequency.setValueAtTime(fr, now);
+            o.detune.setValueAtTime((idx - 1.5) * (stem === "voice" ? 7.5 : 5.2), now);
+            vibGain.connect(o.frequency);
+            og.gain.setValueAtTime((stem === "violin" ? 0.085 : 0.115) / (1 + idx * 0.15), now);
+            o.connect(og);
+            og.connect(filter);
+            o.start(now);
+            nodes.push(o, og);
+          });
+        }
+      }
+
+      // Micro-granular crystalline shimmer spores triggered softly when Space & Grain > 24%
+      var shimmerNotes = [587.33, 659.25, 739.99, 880.0, 1108.73];
+      st.shimmerTimer = setInterval(function () {
+        if (dropStudio !== st || !ctx || st.space < 0.24) return;
+        var t0 = ctx.currentTime;
+        var f = shimmerNotes[Math.floor(Math.random() * shimmerNotes.length)];
+        var gOsc = ctx.createOscillator();
+        var gEnv = ctx.createGain();
+        gOsc.type = "sine";
+        gOsc.frequency.setValueAtTime(f, t0);
+        var amp = (st.space - 0.20) * 0.095 * (0.45 + 0.55 * st.warmth);
+        gEnv.gain.setValueAtTime(0.0001, t0);
+        gEnv.gain.linearRampToValueAtTime(amp, t0 + 0.06);
+        gEnv.gain.exponentialRampToValueAtTime(0.0001, t0 + 0.42);
+        gOsc.connect(gEnv);
+        gEnv.connect(filter);
+        gOsc.start(t0);
+        gOsc.stop(t0 + 0.48);
+      }, 340);
+
+      dropStudio = st;
+      updateDropStudioFx(opts && opts.warmth !== undefined ? opts.warmth : 72, opts && opts.space !== undefined ? opts.space : 48);
+      if (typeof st.onState === "function") st.onState(true);
+      return true;
+    }
+
+    function isDropStudioPlaying() {
+      return Boolean(dropStudio);
+    }
+
     function decodeAudioBlob(blob) {
       if (!blob || typeof blob.arrayBuffer !== "function") {
         return Promise.reject(new Error("Invalid audio blob"));
@@ -3413,8 +3648,8 @@
         }
       }
 
-      // Gentle conversational ducking while chiming in live or listening to the unlocked Live Set Tape
-      var playDuck = (activeNotes.size > 0 ? 0.80 : 1.0) * (liveTapeActive ? 0.28 : 1.0);
+      // Gentle conversational ducking while chiming in live, auditioning a drop, or listening to Live Set Tape
+      var playDuck = (activeNotes.size > 0 ? 0.80 : 1.0) * (liveTapeActive ? 0.28 : 1.0) * (dropStudio ? 0.24 : 1.0);
       var maxStemPresence = 0;
 
       for (var i = 0; i < dropsWithMetrics.length; i++) {
@@ -3473,13 +3708,14 @@
 
       // Consistent, peaceful low-frequency nocturnal air ambiance outside soundscapes or while driving
       if (fieldAirGain) {
-        var airTarget = (introDesired || liveTapeActive) ? 0.0001 : lerp(0.026, 0.009, clamp(maxStemPresence * 1.4, 0, 1));
+        var airTarget = (introDesired || liveTapeActive || dropStudio) ? 0.0001 : lerp(0.026, 0.009, clamp(maxStemPresence * 1.4, 0, 1));
         fieldAirGain.gain.setTargetAtTime(airTarget, now, 0.65);
       }
     }
 
     function silenceAllSpatialStems() {
       stopAudition();
+      stopDropStudioPreview();
       stopLiveSetTape();
       if (!started || !ctx) return;
       var now = ctx.currentTime;
@@ -3527,6 +3763,7 @@
       muted = Boolean(m);
       if (muted) {
         stopAudition();
+        stopDropStudioPreview();
         stopLiveSetTape();
       }
       if (!started && !muted) init();
@@ -3563,6 +3800,10 @@
       queueRawAudioBlob: queueRawAudioBlob,
       toggleAuditionBuffer: toggleAuditionBuffer,
       stopAudition: stopAudition,
+      startDropStudioPreview: startDropStudioPreview,
+      updateDropStudioFx: updateDropStudioFx,
+      stopDropStudioPreview: stopDropStudioPreview,
+      isDropStudioPlaying: isDropStudioPlaying,
       toggleLiveSetTape: toggleLiveSetTape,
       stopLiveSetTape: stopLiveSetTape,
       isLiveTapePlaying: function () { return liveTapeActive; },
@@ -3721,7 +3962,8 @@
     yaw: (224 * Math.PI) / 180,
     vYaw: 0,
     cyRatio: 0.57,
-    targetCyRatio: 0.57
+    targetCyRatio: 0.57,
+    sheetPitchBoost: 0
   };
 
   var state = {
@@ -3891,7 +4133,7 @@
     var cy0 = state.vh * viewCam.cyRatio;
     var zoomT = clamp((viewCam.distM - GROUND_FOLLOW_DIST_M) / (GROUND_TOP_DIST_M - GROUND_FOLLOW_DIST_M), 0, 1);
     var smoothT = zoomT * zoomT * (3 - 2 * zoomT);
-    var pitch = lerp(0.64, 1.44, smoothT);
+    var pitch = clamp(lerp(0.64, 1.44, smoothT) + (viewCam.sheetPitchBoost || 0), 0.64, 1.44);
     return {
       cx: state.vw * 0.5,
       cy0: cy0,
@@ -4034,11 +4276,27 @@
   var createRegionBtn = document.getElementById("create-region-btn");
   var atmoBtns = Array.prototype.slice.call(document.querySelectorAll(".atmo-btn"));
   var weatherReadout = document.getElementById("weather-readout");
+  var dreamBlendWrap = document.getElementById("dream-blend-wrap");
 
-  // + Drop Sheet DOM (including Real Mic Recording & Audio File Loop Selector)
+  // Interactive 3-Step Drop Studio DOM
   var plantSheet = document.getElementById("plant-sheet");
   var closePlantSheetBtn = document.getElementById("close-plant-sheet");
   var plantCoordPreview = document.getElementById("plant-coord-preview");
+  var plantStepHeading = document.getElementById("plant-step-heading");
+  var plantStepPills = Array.prototype.slice.call(document.querySelectorAll(".drop-step-pill"));
+  var plantStepPanes = [
+    document.getElementById("plant-step-1"),
+    document.getElementById("plant-step-2"),
+    document.getElementById("plant-step-3")
+  ];
+  var plantAuditionBar = document.getElementById("plant-audition-bar");
+  var plantAuditionLabel = document.getElementById("plant-audition-label");
+  var plantLiveToggleBtn = document.getElementById("plant-live-toggle-btn");
+  var plantStep1Hint = document.getElementById("plant-step1-hint");
+  var plantNextStep2Btn = document.getElementById("plant-next-step2-btn");
+  var plantBackStep1Btn = document.getElementById("plant-back-step1-btn");
+  var plantNextStep3Btn = document.getElementById("plant-next-step3-btn");
+  var plantBackStep2Btn = document.getElementById("plant-back-step2-btn");
   var kindBtns = Array.prototype.slice.call(document.querySelectorAll(".kind-btn"));
   var plantAudioBadge = document.getElementById("plant-audio-badge");
   var plantSrcBtns = Array.prototype.slice.call(document.querySelectorAll(".src-tab-btn"));
@@ -4051,6 +4309,10 @@
   var plantFileInput = document.getElementById("plant-file-input");
   var plantFilePickBtn = document.getElementById("plant-file-pick-btn");
   var plantFileAuditionBtn = document.getElementById("plant-file-audition-btn");
+  var plantWarmthSlider = document.getElementById("plant-warmth-slider");
+  var plantWarmthVal = document.getElementById("plant-warmth-val");
+  var plantSpaceSlider = document.getElementById("plant-space-slider");
+  var plantSpaceVal = document.getElementById("plant-space-val");
   var plantTitleInput = document.getElementById("plant-title-input");
   var plantNoteInput = document.getElementById("plant-note-input");
   var plantOuterSlider = document.getElementById("plant-outer-slider");
@@ -4077,6 +4339,52 @@
   var zoomArchiveBtn = document.getElementById("zoom-archive-btn");
   var openEyesUpBtn = document.getElementById("open-eyes-up-btn");
   var switchPassBtn = document.getElementById("switch-pass-btn");
+
+  // Multiplayer Friends, Incoming Invite Modal, Arrival Alert, Edge Indicator & Map Labels DOM
+  var friendsPillBtn = document.getElementById("friends-pill-btn");
+  var friendsOnlinePip = document.getElementById("friends-online-pip");
+  var friendsBadge = document.getElementById("friends-badge");
+  var friendsSheet = document.getElementById("friends-sheet");
+  var closeFriendsSheetBtn = document.getElementById("close-friends-sheet");
+  var friendsSelfNameEl = document.getElementById("friends-self-name");
+  var friendsSwitchUserBtn = document.getElementById("friends-switch-user-btn");
+  var friendsInvitesSection = document.getElementById("friends-invites-section");
+  var friendsInvitesCountEl = document.getElementById("friends-invites-count");
+  var friendsInvitesListEl = document.getElementById("friends-invites-list");
+  var friendsSyncStatusEl = document.getElementById("friends-sync-status");
+  var friendsRosterListEl = document.getElementById("friends-roster-list");
+  var addFriendForm = document.getElementById("add-friend-form");
+  var addFriendInput = document.getElementById("add-friend-input");
+  var previewFriendArrivalBtn = document.getElementById("preview-friend-arrival-btn");
+
+  var friendArrivalAlert = document.getElementById("friend-arrival-alert");
+  var friendAlertEyebrow = document.getElementById("friend-alert-eyebrow");
+  var friendAlertTitle = document.getElementById("friend-alert-title");
+  var friendAlertViewBtn = document.getElementById("friend-alert-view-btn");
+  var friendAlertDismissBtn = document.getElementById("friend-alert-dismiss-btn");
+
+  var friendEdgeIndicator = document.getElementById("friend-edge-indicator");
+  var friendEdgeLabel = document.getElementById("friend-edge-label");
+
+  var invitePopupModal = document.getElementById("invite-popup-modal");
+  var invitePopupEyebrow = document.getElementById("invite-popup-eyebrow");
+  var invitePopupTitle = document.getElementById("invite-popup-title");
+  var invitePopupCopy = document.getElementById("invite-popup-copy");
+  var inviteAcceptBtn = document.getElementById("invite-accept-btn");
+  var inviteDismissBtn = document.getElementById("invite-dismiss-btn");
+
+  var togglePlacesBtn = document.getElementById("toggle-places-btn");
+  var toggleRoadsBtn = document.getElementById("toggle-roads-btn");
+  var friendsTogglePlacesBtn = document.getElementById("friends-toggle-places-btn");
+  var friendsToggleRoadsBtn = document.getElementById("friends-toggle-roads-btn");
+
+  var mapLabels = window.createSecretCloudMapLabels ? window.createSecretCloudMapLabels() : null;
+  var multiplayer = null;
+  var activePopupInvite = null;
+  var activeAlertFriendKey = null;
+  var activeEdgeFriendKey = null;
+  var friendAlertAutoHideTimer = null;
+  var recentlyInvitedUntil = {};
 
   // 4-Style Secret-Show QR Invite Modal DOM
   var qrModal = document.getElementById("qr-modal");
@@ -4678,7 +4986,7 @@
           saveState();
         },
         onInstrumentLocked: function () {
-          // Seed initial insideDropSet and welcome the listener into the park!
+          // Seed initial insideDropSet
           state.insideDropSet.clear();
           var standingIn = null;
           for (var i = 0; i < state.region.drops.length; i++) {
@@ -4689,15 +4997,34 @@
               if (!standingIn) standingIn = { drop: d, distM: dm };
             }
           }
-          if (standingIn) {
-            triggerDropEntryWelcome(standingIn.drop, standingIn.distM);
-          } else {
-            triggerParkArrivalWelcome(state.region);
+          // Strict ordering: if a pending friend invitation is waiting, show it FIRST after instructions!
+          var showedInvite = maybeShowPendingInvitePopup();
+          if (!showedInvite) {
+            if (standingIn) {
+              triggerDropEntryWelcome(standingIn.drop, standingIn.distM);
+            } else {
+              triggerParkArrivalWelcome(state.region);
+            }
           }
           syncTriadCrestUi();
         },
+        getVisibleFriends: function () {
+          if (!multiplayer) return [];
+          var list = multiplayer.getCoPresentFriends(walker.lat, walker.lon);
+          return list.map(function (f) {
+            return {
+              key: f.key,
+              name: f.name,
+              distM: f.distM,
+              bearing: bearingRad(walker.lat, walker.lon, f.lat, f.lon),
+              arrivalFlash: f.arrivalFlash || 0,
+              phase: f.phase
+            };
+          });
+        },
         onOpticalModeChange: function (m) {
           state.opticalMode = m;
+          if (dreamBlendWrap) dreamBlendWrap.hidden = m === "device";
         },
         onRequestHorizonLens: function () {
           switchPrimaryLens("horizon");
@@ -4708,7 +5035,7 @@
           closeAllSheets();
         },
         onCanvasInteract: function () {
-          if (isLayerOpen(regionSheet) || isLayerOpen(echoesSheet) || isLayerOpen(plantSheet)) {
+          if (isLayerOpen(regionSheet) || isLayerOpen(echoesSheet) || isLayerOpen(plantSheet) || isLayerOpen(friendsSheet)) {
             closeAllSheets();
             syncDockButtons();
           }
@@ -5171,8 +5498,15 @@
     blurActiveInputSafe();
     scheduleViewportResync();
     hideParkArrivalNotification();
-    state.walkerName = (loginHandleInput.value || "").trim() || "Traveler";
+    var rawLogin = (loginHandleInput.value || "").trim();
+    var normalizedId = window.normalizeSecretCloudIdentity
+      ? window.normalizeSecretCloudIdentity(rawLogin)
+      : { key: (rawLogin || "traveler").toLowerCase(), name: rawLogin || "Traveler", email: "" };
+    state.walkerName = normalizedId.name || "Traveler";
+    loginHandleInput.value = normalizedId.key === "traveler" ? "" : state.walkerName;
     if (echoesWalkerName) echoesWalkerName.textContent = state.walkerName.toUpperCase();
+    if (friendsSelfNameEl) friendsSelfNameEl.textContent = state.walkerName.toUpperCase();
+    saveState();
     state.entered = true;
     document.body.classList.remove("is-threshold");
     thresholdEl.classList.add("is-entered");
@@ -5205,6 +5539,16 @@
       var initialAim = pickInitialTargetDrop(state.region);
       fpInstrument.enterInstrument(initialAim, state.region.drops, "ground");
       viewCam.yaw = fpInstrument.getHeading();
+    }
+    if (multiplayer) {
+      multiplayer.setIdentity(rawLogin || state.walkerName, {
+        lat: walker.lat,
+        lon: walker.lon,
+        heading: fpInstrument ? fpInstrument.getHeading() : viewCam.yaw,
+        regionId: state.region.id,
+        regionName: state.region.shortName || state.region.name
+      });
+      syncFriendsPillUi();
     }
   }
 
@@ -5303,6 +5647,15 @@
     if (id === "region-picker-btn") {
       return { kind: isLayerOpen(regionSheet) ? "sheetClose" : "sheetOpen", opts: {} };
     }
+    if (id === "friends-pill-btn") {
+      return { kind: isLayerOpen(friendsSheet) ? "sheetClose" : "sheetOpen", opts: {} };
+    }
+    if (id === "friend-alert-dismiss-btn" || id === "invite-dismiss-btn") {
+      return { kind: "sheetClose", opts: {} };
+    }
+    if (id === "friend-alert-view-btn" || id === "friend-edge-indicator") {
+      return { kind: "lens", opts: { dir: "up" } };
+    }
 
     // Paper, zine & vinyl crackle controls (Field Guide flips, 4-style Invite Cards, Paper Zine take)
     if (
@@ -5340,7 +5693,8 @@
         id === "fp-compass-btn" ||
         id === "ar-cam-btn" ||
         id === "play-latch-btn" ||
-        id === "play-live-tape-btn") &&
+        id === "play-live-tape-btn" ||
+        btnEl.classList.contains("map-label-toggle")) &&
       btnEl.getAttribute("aria-pressed") === "true"
     ) {
       return { kind: "popOff", opts: {} };
@@ -6011,8 +6365,10 @@
   // ---------------------------------------------------------------------------
   function stopPlantCaptureAndAudition() {
     sound.stopAudition();
+    sound.stopDropStudioPreview();
     if (plantAuditionBtn) plantAuditionBtn.textContent = "\u25B6 Play";
     if (plantFileAuditionBtn) plantFileAuditionBtn.textContent = "\u25B6 Play";
+    if (plantAuditionBar) plantAuditionBar.classList.add("is-paused");
     if (micRecordTimerId !== null) {
       clearInterval(micRecordTimerId);
       micRecordTimerId = null;
@@ -6037,9 +6393,10 @@
     closeAnimatedLayer(regionSheet, 290);
     closeAnimatedLayer(plantSheet, 290);
     closeAnimatedLayer(echoesSheet, 290);
+    closeAnimatedLayer(friendsSheet, 290);
     regionPickerBtn.setAttribute("aria-expanded", "false");
+    if (friendsPillBtn) friendsPillBtn.setAttribute("aria-expanded", "false");
     state.plantPreview = null;
-    viewCam.targetCyRatio = 0.49;
     scheduleViewportResync();
   }
 
@@ -6236,6 +6593,7 @@
     if (fpInstrument && fpInstrument.isModulatorOpen()) fpInstrument.closeModulator(true);
     closeAllSheets();
     if (opening) {
+      if (dreamBlendWrap) dreamBlendWrap.hidden = state.opticalMode === "device";
       rebuildRegionList();
       openAnimatedLayer(regionSheet);
       regionPickerBtn.setAttribute("aria-expanded", "true");
@@ -6314,8 +6672,9 @@
   });
 
   // ---------------------------------------------------------------------------
-  // 9A-1. Curator + Drop Sheet: Synth Voices, 20s Mic Recorder & Audio Loop Files
+  // 9A-1. Interactive 3-Step Drop Studio: Live Audition, Real-Time FX & 3D Rings
   // ---------------------------------------------------------------------------
+  var plantStep = 1; // 1 = Sound | 2 = Shape & Ring | 3 = Place
   var selectedPlantKind = "stem";
   var selectedPlantSource = "synth"; // "synth" | "mic" | "file"
   var selectedSynthStem = "pad"; // "pad" | "violin" | "voice" | "pluck"
@@ -6345,11 +6704,89 @@
     "Woods Blanket Show Ring": true
   };
 
+  var PLANT_STEP_TITLES = {
+    1: "Choose a Sound",
+    2: "Shape Sound & Ring",
+    3: "Name & Anchor"
+  };
+
+  function hasPlantAudioReady() {
+    if (selectedPlantSource === "synth") return true;
+    if (selectedPlantSource === "mic") return Boolean(pendingMicBuffer);
+    return Boolean(pendingFileBuffer);
+  }
+
+  function getPlantSoundDisplayName() {
+    if (selectedPlantSource === "synth") {
+      return (SYNTH_TIMBRE_META[selectedSynthStem] || SYNTH_TIMBRE_META.pad).label;
+    }
+    if (selectedPlantSource === "mic") {
+      return pendingMicBuffer ? ("Mic Take (" + pendingMicBuffer.duration.toFixed(1) + "s)") : "Field Mic";
+    }
+    return pendingFileBuffer ? (pendingFileLabel || "Audio Loop") : "Audio File";
+  }
+
+  function syncPlantAuditionBarUi(playing) {
+    var ready = hasPlantAudioReady();
+    var isPlay = playing === undefined ? sound.isDropStudioPlaying() : Boolean(playing);
+    if (plantAuditionBar) {
+      plantAuditionBar.hidden = !ready;
+      plantAuditionBar.classList.toggle("is-paused", !isPlay);
+    }
+    if (plantAuditionLabel) {
+      plantAuditionLabel.textContent = (isPlay ? "Listening · " : "Paused · ") + getPlantSoundDisplayName();
+    }
+    if (plantLiveToggleBtn) {
+      plantLiveToggleBtn.textContent = isPlay ? "\u25A0 Pause" : "\u25B6 Hear";
+      plantLiveToggleBtn.setAttribute("aria-pressed", isPlay ? "true" : "false");
+    }
+    if (plantAuditionBtn && selectedPlantSource === "mic") {
+      plantAuditionBtn.textContent = isPlay ? "\u25A0 Stop" : "\u25B6 Play";
+    }
+    if (plantFileAuditionBtn && selectedPlantSource === "file") {
+      plantFileAuditionBtn.textContent = isPlay ? "\u25A0 Stop" : "\u25B6 Play";
+    }
+    if (state.plantPreview) {
+      state.plantPreview.playing = isPlay;
+    }
+  }
+
+  function startCurrentPlantStudioAudio() {
+    if (!hasPlantAudioReady()) {
+      sound.stopDropStudioPreview();
+      syncPlantAuditionBarUi(false);
+      return false;
+    }
+    var warmthVal = plantWarmthSlider ? Number(plantWarmthSlider.value) : 72;
+    var spaceVal = plantSpaceSlider ? Number(plantSpaceSlider.value) : 48;
+    var ok;
+    if (selectedPlantSource === "synth") {
+      ok = sound.startDropStudioPreview({
+        mode: "synth",
+        stem: selectedSynthStem,
+        warmth: warmthVal,
+        space: spaceVal,
+        onState: syncPlantAuditionBarUi
+      });
+    } else {
+      var buf = selectedPlantSource === "mic" ? pendingMicBuffer : pendingFileBuffer;
+      ok = sound.startDropStudioPreview({
+        mode: "buffer",
+        buffer: buf,
+        warmth: warmthVal,
+        space: spaceVal,
+        onState: syncPlantAuditionBarUi
+      });
+    }
+    syncPlantAuditionBarUi(Boolean(ok));
+    return Boolean(ok);
+  }
+
   function syncPlantAudioBadge() {
     if (!plantAudioBadge) return;
     if (selectedPlantSource === "synth") {
       var meta = SYNTH_TIMBRE_META[selectedSynthStem] || SYNTH_TIMBRE_META.pad;
-      plantAudioBadge.textContent = selectedPlantKind === "easter-egg" ? "Quiet Stone Tone" : meta.label;
+      plantAudioBadge.textContent = meta.label;
     } else if (selectedPlantSource === "mic") {
       plantAudioBadge.textContent = pendingMicBuffer
         ? ("Mic · " + pendingMicBuffer.duration.toFixed(1) + "s")
@@ -6361,6 +6798,63 @@
     }
   }
 
+  function syncPlantStepUi() {
+    var ready = hasPlantAudioReady();
+    // Never allow viewing parameter/placement steps if there is no audible sound ready!
+    if (!ready && plantStep > 1) {
+      plantStep = 1;
+    }
+
+    if (plantStepHeading) {
+      plantStepHeading.textContent = PLANT_STEP_TITLES[plantStep] || "Choose a Sound";
+    }
+
+    plantStepPills.forEach(function (pill) {
+      var num = Number(pill.getAttribute("data-drop-step")) || 1;
+      var locked = num > 1 && !ready;
+      pill.disabled = locked;
+      pill.classList.toggle("is-current", num === plantStep);
+      pill.classList.toggle("is-done", num < plantStep && ready);
+      pill.setAttribute("aria-selected", num === plantStep ? "true" : "false");
+    });
+
+    plantStepPanes.forEach(function (pane, idx) {
+      if (pane) pane.hidden = (idx + 1) !== plantStep;
+    });
+
+    if (plantNextStep2Btn) {
+      plantNextStep2Btn.disabled = !ready;
+    }
+
+    if (plantStep1Hint) {
+      if (selectedPlantSource === "synth") {
+        plantStep1Hint.textContent = "Tap any voice to hear it live, then shape its tone and ground ring.";
+      } else if (selectedPlantSource === "mic") {
+        plantStep1Hint.textContent = ready
+          ? "Take captured & playing live. Advance to sculpt warmth, space, and ring reach."
+          : "Record a short voice or instrument take first so you can hear what each slider shapes.";
+      } else {
+        plantStep1Hint.textContent = ready
+          ? "Audio loop loaded & playing live. Advance to sculpt warmth, space, and ring reach."
+          : "Pick an MP3, WAV, or M4A loop first so you can hear what each slider shapes.";
+      }
+    }
+
+    syncPlantAudioBadge();
+    syncPlantAuditionBarUi();
+    syncPlantPreview();
+  }
+
+  function setPlantStep(nextStep) {
+    var target = clamp(Number(nextStep) || 1, 1, 3);
+    if (target > 1 && !hasPlantAudioReady()) return;
+    plantStep = target;
+    if (plantStep === 2 && !sound.isDropStudioPlaying() && hasPlantAudioReady()) {
+      startCurrentPlantStudioAudio();
+    }
+    syncPlantStepUi();
+  }
+
   function setPlantSourceMode(srcMode) {
     stopPlantCaptureAndAudition();
     selectedPlantSource = srcMode === "mic" ? "mic" : srcMode === "file" ? "file" : "synth";
@@ -6370,7 +6864,10 @@
     if (plantSynthRow) plantSynthRow.hidden = selectedPlantSource !== "synth";
     if (plantMicRow) plantMicRow.hidden = selectedPlantSource !== "mic";
     if (plantFileRow) plantFileRow.hidden = selectedPlantSource !== "file";
-    syncPlantAudioBadge();
+    if (hasPlantAudioReady() && isLayerOpen(plantSheet)) {
+      startCurrentPlantStudioAudio();
+    }
+    syncPlantStepUi();
   }
 
   plantSrcBtns.forEach(function (btn) {
@@ -6378,6 +6875,45 @@
       setPlantSourceMode(btn.getAttribute("data-src") || "synth");
     });
   });
+
+  plantStepPills.forEach(function (pill) {
+    pill.addEventListener("click", function () {
+      var target = Number(pill.getAttribute("data-drop-step")) || 1;
+      setPlantStep(target);
+    });
+  });
+
+  if (plantNextStep2Btn) {
+    plantNextStep2Btn.addEventListener("click", function () {
+      setPlantStep(2);
+    });
+  }
+  if (plantBackStep1Btn) {
+    plantBackStep1Btn.addEventListener("click", function () {
+      setPlantStep(1);
+    });
+  }
+  if (plantNextStep3Btn) {
+    plantNextStep3Btn.addEventListener("click", function () {
+      setPlantStep(3);
+    });
+  }
+  if (plantBackStep2Btn) {
+    plantBackStep2Btn.addEventListener("click", function () {
+      setPlantStep(2);
+    });
+  }
+
+  if (plantLiveToggleBtn) {
+    plantLiveToggleBtn.addEventListener("click", function () {
+      if (sound.isDropStudioPlaying()) {
+        sound.stopDropStudioPreview();
+        syncPlantAuditionBarUi(false);
+      } else {
+        startCurrentPlantStudioAudio();
+      }
+    });
+  }
 
   plantTimbreBtns.forEach(function (btn) {
     btn.addEventListener("click", function () {
@@ -6390,8 +6926,8 @@
       if (plantTitleInput && DEFAULT_PLANT_TITLES[plantTitleInput.value.trim()]) {
         plantTitleInput.value = meta.defaultTitle;
       }
-      sound.playChime(meta.chime, 0.7);
-      syncPlantAudioBadge();
+      startCurrentPlantStudioAudio();
+      syncPlantStepUi();
     });
   });
 
@@ -6409,6 +6945,7 @@
   if (plantMicBtn) {
     plantMicBtn.addEventListener("click", function () {
       sound.stopAudition();
+      sound.stopDropStudioPreview();
       if (activeMicRecorder && activeMicRecorder.state === "recording") {
         stopPlantCaptureAndAudition();
         return;
@@ -6462,13 +6999,14 @@
             plantMicBtn.textContent = "\u25CF Re-record Take (" + dSec + "s)";
             if (plantAuditionBtn) {
               plantAuditionBtn.hidden = false;
-              plantAuditionBtn.textContent = "\u25B6 Play";
+              plantAuditionBtn.textContent = "\u25A0 Stop";
             }
             if (plantTitleInput && DEFAULT_PLANT_TITLES[plantTitleInput.value.trim()]) {
               plantTitleInput.value = selectedPlantKind === "easter-egg" ? "Spoken Field Stone" : "Field Voice Loop";
             }
-            syncPlantAudioBadge();
             sound.playFoley("pop");
+            startCurrentPlantStudioAudio();
+            syncPlantStepUi();
           }).catch(function () {
             plantMicBtn.textContent = "Decode error · tap to retry";
           });
@@ -6494,15 +7032,19 @@
   if (plantAuditionBtn) {
     plantAuditionBtn.addEventListener("click", function () {
       if (!pendingMicBuffer) return;
-      sound.toggleAuditionBuffer(pendingMicBuffer, function (playing) {
-        plantAuditionBtn.textContent = playing ? "\u25A0 Stop" : "\u25B6 Play";
-      });
+      if (sound.isDropStudioPlaying()) {
+        sound.stopDropStudioPreview();
+        syncPlantAuditionBarUi(false);
+      } else {
+        startCurrentPlantStudioAudio();
+      }
     });
   }
 
   if (plantFilePickBtn && plantFileInput) {
     plantFilePickBtn.addEventListener("click", function () {
       sound.stopAudition();
+      sound.stopDropStudioPreview();
       plantFileInput.click();
     });
 
@@ -6523,13 +7065,14 @@
         plantFilePickBtn.textContent = "\u266B " + cleanBase + " (" + audioBuf.duration.toFixed(1) + "s)";
         if (plantFileAuditionBtn) {
           plantFileAuditionBtn.hidden = false;
-          plantFileAuditionBtn.textContent = "\u25B6 Play";
+          plantFileAuditionBtn.textContent = "\u25A0 Stop";
         }
         if (plantTitleInput && (DEFAULT_PLANT_TITLES[plantTitleInput.value.trim()] || !plantTitleInput.value.trim())) {
           plantTitleInput.value = cleanBase.slice(0, 28);
         }
-        syncPlantAudioBadge();
         sound.playFoley("pop");
+        startCurrentPlantStudioAudio();
+        syncPlantStepUi();
       }).catch(function () {
         plantFilePickBtn.textContent = "Unsupported audio · try MP3 / WAV / M4A";
       });
@@ -6539,32 +7082,51 @@
   if (plantFileAuditionBtn) {
     plantFileAuditionBtn.addEventListener("click", function () {
       if (!pendingFileBuffer) return;
-      sound.toggleAuditionBuffer(pendingFileBuffer, function (playing) {
-        plantFileAuditionBtn.textContent = playing ? "\u25A0 Stop" : "\u25B6 Play";
-      });
+      if (sound.isDropStudioPlaying()) {
+        sound.stopDropStudioPreview();
+        syncPlantAuditionBarUi(false);
+      } else {
+        startCurrentPlantStudioAudio();
+      }
     });
   }
 
   function syncPlantPreview() {
     var outerM = Number(plantOuterSlider.value);
     var innerM = Math.min(outerM - 3, Number(plantInnerSlider.value));
-    plantOuterVal.textContent = Math.round(outerM * 3.28084) + " FT (" + outerM + " M)";
-    plantInnerVal.textContent = Math.round(innerM * 3.28084) + " FT (" + innerM + " M)";
+    var warmthVal = plantWarmthSlider ? Number(plantWarmthSlider.value) : 72;
+    var spaceVal = plantSpaceSlider ? Number(plantSpaceSlider.value) : 48;
+    if (plantOuterVal) plantOuterVal.textContent = Math.round(outerM * 3.28084) + " FT";
+    if (plantInnerVal) plantInnerVal.textContent = Math.round(innerM * 3.28084) + " FT";
+    if (plantWarmthVal) plantWarmthVal.textContent = Math.round(warmthVal) + "%";
+    if (plantSpaceVal) plantSpaceVal.textContent = Math.round(spaceVal) + "%";
+
+    // Reach gently adds natural hall openness when sculpting on Step 2
+    var reachSpace = clamp(spaceVal + ((outerM - 38) / 47) * 14, 0, 100);
+    sound.updateDropStudioFx(warmthVal, reachSpace);
+
     state.plantPreview = {
       lat: walker.lat,
       lon: walker.lon,
       outerM: outerM,
       innerM: innerM,
-      kind: selectedPlantKind
+      kind: selectedPlantKind,
+      warmth: warmthVal,
+      space: spaceVal,
+      showRings: plantStep >= 2 && hasPlantAudioReady(),
+      playing: sound.isDropStudioPlaying()
     };
   }
 
   function openPlantSheet() {
+    plantStep = 1;
     plantCoordPreview.textContent = Math.abs(walker.lat).toFixed(4) + "° " + (walker.lat >= 0 ? "N" : "S");
-    viewCam.targetCyRatio = 0.24;
-    syncPlantAudioBadge();
-    syncPlantPreview();
+    viewCam.targetCyRatio = 0.25;
     openAnimatedLayer(plantSheet);
+    if (hasPlantAudioReady()) {
+      startCurrentPlantStudioAudio();
+    }
+    syncPlantStepUi();
   }
 
   closePlantSheetBtn.addEventListener("click", function () {
@@ -6598,19 +7160,23 @@
           plantTitleInput.value = meta.defaultTitle;
         }
       }
-      syncPlantAudioBadge();
       syncPlantPreview();
     });
   });
 
-  plantOuterSlider.addEventListener("input", syncPlantPreview);
-  plantInnerSlider.addEventListener("input", syncPlantPreview);
+  if (plantWarmthSlider) plantWarmthSlider.addEventListener("input", syncPlantPreview);
+  if (plantSpaceSlider) plantSpaceSlider.addEventListener("input", syncPlantPreview);
+  if (plantOuterSlider) plantOuterSlider.addEventListener("input", syncPlantPreview);
+  if (plantInnerSlider) plantInnerSlider.addEventListener("input", syncPlantPreview);
 
   confirmPlantBtn.addEventListener("click", function () {
+    if (!hasPlantAudioReady()) return;
     stopPlantCaptureAndAudition();
     sound.init();
     var outerM = Number(plantOuterSlider.value);
     var innerM = Math.min(outerM - 3, Number(plantInnerSlider.value));
+    var warmthVal = plantWarmthSlider ? Number(plantWarmthSlider.value) : 72;
+    var spaceVal = plantSpaceSlider ? Number(plantSpaceSlider.value) : 48;
     var title = (plantTitleInput.value || "Cedar Granular Pad").trim();
     var note = (plantNoteInput.value || "Step off the path where the low chord opens.").trim();
     var idx = state.region.drops.length + 1;
@@ -6663,7 +7229,7 @@
       innerM: innerM,
       hue: hue,
       heard: true,
-      params: { granular: 48, warmth: 74, pitchIdx: 3 },
+      params: { granular: Math.round(spaceVal), warmth: Math.round(warmthVal), pitchIdx: 3 },
       stones: [{ text: note, author: state.walkerName, when: "Dropped just now" }]
     };
 
@@ -6777,6 +7343,20 @@
     });
   }
 
+  function formatCleanDropName(d) {
+    var title = String(d.title || "").trim();
+    var label = String(d.label || "").trim();
+    if (!title) return label || "Sound Stem";
+    if (!label) return title;
+    var tLow = title.toLowerCase();
+    var lLow = label.toLowerCase();
+    // Avoid awkward duplicates like "WIND CHOIR · Wind Choir Harmonic"
+    if (tLow.indexOf(lLow) >= 0 || lLow.indexOf(tLow) >= 0) {
+      return title.length >= label.length ? title : label;
+    }
+    return title;
+  }
+
   function openEchoesSheet() {
     if (echoesWalkerName) echoesWalkerName.textContent = state.walkerName.toUpperCase();
     if (echoesRegionHeading) echoesRegionHeading.textContent = state.region.name;
@@ -6800,28 +7380,31 @@
       var bRad = bearingRad(walker.lat, walker.lon, d.lat, d.lon);
       var dir = cardinalFromRad(bRad);
       var veiled = isDropVeiled(d, state.region);
-      var inRing = distM <= (d.outerM || 48);
+      var inRing = !veiled && distM <= (d.outerM || 48);
 
       var row = document.createElement("button");
       row.type = "button";
-      row.className = "nearby-item";
+      row.className = "nearby-item" + (inRing ? " is-audible" : "");
       row.setAttribute("role", "listitem");
 
       var main = document.createElement("div");
       main.className = "item-main";
       var nm = document.createElement("span");
       nm.className = "item-name";
-      var hasDistinctLabel = d.label && d.title && d.label.toLowerCase() !== d.title.toLowerCase();
-      nm.textContent = veiled
-        ? "Quiet Ground Tremor"
-        : (hasDistinctLabel ? d.label.toUpperCase() + " · " + d.title : (d.title || d.label));
+      nm.textContent = veiled ? "Quiet Ground Tremor" : formatCleanDropName(d);
 
       var sb = document.createElement("span");
       sb.className = "item-sub";
       var stoneNoteCount = d.stones ? d.stones.length : 0;
       var audioTag = d.hasCustomAudio ? " · field audio" : "";
-      sb.textContent = Math.round(distM * 3.28084) + " FT " + dir +
-        (veiled ? " · Awaken triad or walk closer" : " · " + stoneNoteCount + (stoneNoteCount === 1 ? " field note" : " field notes") + audioTag);
+      var distStr = Math.round(distM * 3.28084) + " FT " + dir;
+      if (veiled) {
+        sb.textContent = distStr + " · Walk closer to unveil";
+      } else if (inRing) {
+        sb.textContent = "Playing now · " + distStr + audioTag;
+      } else {
+        sb.textContent = distStr + " · " + stoneNoteCount + (stoneNoteCount === 1 ? " note" : " notes") + audioTag;
+      }
       main.appendChild(nm);
       main.appendChild(sb);
 
@@ -6834,7 +7417,7 @@
       } else if (inRing) {
         st.textContent = "Shape";
       } else {
-        st.textContent = "Point " + dir;
+        st.textContent = "Face " + dir;
       }
 
       row.appendChild(main);
@@ -6856,16 +7439,597 @@
     syncDockButtons();
   });
 
-  dreamSlider.addEventListener("input", function () {
-    var pct = Number(dreamSlider.value);
-    state.dreamMix = clamp(pct / 100, 0, 1);
-    dreamReadout.textContent = pct + "%";
-  });
+  if (dreamSlider) {
+    dreamSlider.addEventListener("input", function () {
+      var pct = Number(dreamSlider.value);
+      state.dreamMix = clamp(pct / 100, 0, 1);
+      if (dreamReadout) dreamReadout.textContent = pct + "%";
+    });
+  }
 
-  zoomArchiveBtn.addEventListener("click", function () {
-    switchPrimaryLens("ground");
-    zoomGroundToTopView();
+  if (zoomArchiveBtn) {
+    zoomArchiveBtn.addEventListener("click", function () {
+      switchPrimaryLens("ground");
+      zoomGroundToTopView();
+    });
+  }
+
+  // ---------------------------------------------------------------------------
+  // 9A-2B. Multiplayer Friends, Invites, Arrival Alert, Edge Indicator & Map Labels
+  // ---------------------------------------------------------------------------
+  function syncMapLabelToggleButtons() {
+    var placesOn = mapLabels ? mapLabels.getShowPlaces() : false;
+    var roadsOn = mapLabels ? mapLabels.getShowRoads() : false;
+    [togglePlacesBtn, friendsTogglePlacesBtn].forEach(function (btn) {
+      if (btn) btn.setAttribute("aria-pressed", placesOn ? "true" : "false");
+    });
+    [toggleRoadsBtn, friendsToggleRoadsBtn].forEach(function (btn) {
+      if (btn) btn.setAttribute("aria-pressed", roadsOn ? "true" : "false");
+    });
+  }
+
+  function handleTogglePlaces() {
+    if (!mapLabels) return;
+    mapLabels.setShowPlaces(!mapLabels.getShowPlaces());
+    syncMapLabelToggleButtons();
+  }
+
+  function handleToggleRoads() {
+    if (!mapLabels) return;
+    mapLabels.setShowRoads(!mapLabels.getShowRoads());
+    syncMapLabelToggleButtons();
+  }
+
+  [togglePlacesBtn, friendsTogglePlacesBtn].forEach(function (btn) {
+    if (btn) btn.addEventListener("click", handleTogglePlaces);
   });
+  [toggleRoadsBtn, friendsToggleRoadsBtn].forEach(function (btn) {
+    if (btn) btn.addEventListener("click", handleToggleRoads);
+  });
+  syncMapLabelToggleButtons();
+
+  function canShowInvitePopupNow() {
+    if (!state.entered || !invitePopupModal) return false;
+    if (isLayerOpen(fieldGuideModal) || isLayerOpen(qrModal)) return false;
+    if (fpInstrument && !fpInstrument.isLocked()) return false;
+    return true;
+  }
+
+  function openInvitePopup(inv) {
+    if (!inv || !invitePopupModal) return false;
+    activePopupInvite = inv;
+    if (invitePopupEyebrow) {
+      invitePopupEyebrow.textContent = "INCOMING FIELD INVITE · " + String(inv.regionName || "LIVE SPOT").toUpperCase();
+    }
+    if (invitePopupTitle) {
+      invitePopupTitle.textContent = "Hey, you were just invited";
+    }
+    if (invitePopupCopy) {
+      invitePopupCopy.textContent =
+        (inv.fromName || "A friend") + " invited you to join them right where they stand at " +
+        (inv.regionName || "their spot") + ".";
+    }
+    hideWelcomeCard();
+    closeAllSheets();
+    syncDockButtons();
+    openAnimatedLayer(invitePopupModal);
+    sound.playFoley("inviteChime");
+    gentleHaptic(22);
+    return true;
+  }
+
+  function closeInvitePopup() {
+    activePopupInvite = null;
+    closeAnimatedLayer(invitePopupModal, 260);
+  }
+
+  function maybeShowPendingInvitePopup() {
+    if (!multiplayer || !canShowInvitePopupNow()) return false;
+    if (isLayerOpen(invitePopupModal)) return true;
+    var pending = multiplayer.getPendingPopupInvite();
+    if (!pending) return false;
+    return openInvitePopup(pending);
+  }
+
+  function hideFriendArrivalAlert() {
+    activeAlertFriendKey = null;
+    if (friendAlertAutoHideTimer) {
+      clearTimeout(friendAlertAutoHideTimer);
+      friendAlertAutoHideTimer = null;
+    }
+    closeAnimatedLayer(friendArrivalAlert, 240);
+  }
+
+  function showFriendArrivalAlert(peer, phase, withFlashSound) {
+    if (!peer || !friendArrivalAlert) return;
+    activeAlertFriendKey = peer.key;
+    var distM = distanceMeters(walker.lat, walker.lon, peer.lat, peer.lon);
+    var ft = Math.max(5, Math.round(distM * 3.28084));
+    if (friendAlertEyebrow) {
+      friendAlertEyebrow.textContent = phase === "arriving" ? "\u2726 FRIEND ARRIVING NOW" : "\u2726 FRIEND LANDED BESIDE YOU";
+    }
+    if (friendAlertTitle) {
+      friendAlertTitle.textContent =
+        phase === "arriving"
+          ? peer.name + " is arriving · " + ft + " FT away"
+          : peer.name + " landed beside you · " + ft + " FT";
+    }
+    hideWelcomeCard();
+    openAnimatedLayer(friendArrivalAlert);
+    if (withFlashSound) {
+      sound.playFoley("arrivalFlash");
+      gentleHaptic(28);
+      state.welcomeBloom = Math.max(state.welcomeBloom, 0.92);
+      state.welcomeHue = [100, 203, 176];
+    }
+    if (friendAlertAutoHideTimer) clearTimeout(friendAlertAutoHideTimer);
+    friendAlertAutoHideTimer = setTimeout(function () {
+      hideFriendArrivalAlert();
+    }, 16000);
+  }
+
+  function turnToViewFriend(peer) {
+    if (!peer || typeof peer.lat !== "number" || typeof peer.lon !== "number") return;
+    closeAllSheets();
+    if (state.playDeckOpen) setPlayDeckOpen(false);
+    if (fpInstrument && fpInstrument.isModulatorOpen()) fpInstrument.closeModulator(true);
+    syncDockButtons();
+    hideFriendArrivalAlert();
+
+    var targetBearing = bearingRad(walker.lat, walker.lon, peer.lat, peer.lon);
+    if (state.activeLens === "ground") {
+      zoomGroundToFollow();
+    }
+    if (fpInstrument && fpInstrument.lookTowardBearing) {
+      fpInstrument.lookTowardBearing(targetBearing, 0.62);
+    } else {
+      viewCam.yaw = targetBearing;
+    }
+    sound.playFoley("lens", { dir: "up" });
+  }
+
+  function handleLocalArriveAtHost(info) {
+    if (!info) return;
+    closeInvitePopup();
+    closeAllSheets();
+    syncDockButtons();
+
+    // Switch region if host is in a known park, otherwise stay/anchor right at their real GPS coordinates
+    var targetReg = info.regionId ? findRegion(info.regionId) : null;
+    if (targetReg && targetReg.id !== state.region.id && targetReg.id !== "my-gps") {
+      activateRegion(targetReg, false);
+    }
+    setGpsLive(false, false);
+    walker.lat = info.landLat;
+    walker.lon = info.landLon;
+    walker.targetLat = null;
+    walker.targetLon = null;
+
+    if (state.activeLens === "ground") {
+      zoomGroundToFollow();
+    }
+
+    // Trigger arrival flash + chime and turn cleanly toward the host standing 5-10 ft beside us!
+    state.welcomeBloom = 1.0;
+    state.welcomeHue = [235, 182, 91];
+    sound.playFoley("arrivalFlash");
+    gentleHaptic(28);
+
+    var bToHost = bearingRad(info.landLat, info.landLon, info.hostLat, info.hostLon);
+    if (fpInstrument && fpInstrument.lookTowardBearing) {
+      fpInstrument.lookTowardBearing(bToHost, 0.55);
+    } else {
+      viewCam.yaw = bToHost;
+    }
+    if (fpInstrument) {
+      fpInstrument.showCustomWhisper(
+        "ARRIVED BESIDE " + String((info.hostPeer && info.hostPeer.name) || "FRIEND").toUpperCase(),
+        (info.regionName || state.region.shortName || "Shared Spot"),
+        "Landed 7 ft beside them. Toggle Places or Roads in Park / Friends anytime.",
+        4.6
+      );
+    }
+    if (multiplayer) {
+      multiplayer.updateMySpot({
+        lat: walker.lat,
+        lon: walker.lon,
+        heading: bToHost,
+        regionId: state.region.id,
+        regionName: state.region.shortName || state.region.name
+      }, true);
+    }
+  }
+
+  function syncFriendsPillUi() {
+    if (!multiplayer || !friendsPillBtn) return;
+    var friends = multiplayer.getFriendsList(walker.lat, walker.lon);
+    var savedInvites = multiplayer.getSavedInvites();
+    var onlineCount = 0;
+    for (var i = 0; i < friends.length; i++) {
+      if (friends[i].online) onlineCount++;
+    }
+    friendsPillBtn.classList.toggle("has-online", onlineCount > 0);
+    friendsPillBtn.classList.toggle("has-invites", savedInvites.length > 0);
+    if (friendsBadge) {
+      if (savedInvites.length > 0) {
+        friendsBadge.hidden = false;
+        friendsBadge.textContent = String(savedInvites.length);
+      } else {
+        friendsBadge.hidden = true;
+      }
+    }
+    if (friendsSelfNameEl) {
+      friendsSelfNameEl.textContent = (multiplayer.getUser().name || state.walkerName || "TRAVELER").toUpperCase();
+    }
+    if (friendsSyncStatusEl) {
+      friendsSyncStatusEl.textContent = onlineCount > 0
+        ? (onlineCount + " Online")
+        : (multiplayer.isRealtimeConnected() ? "Live Sync" : "Ready");
+    }
+    if (isLayerOpen(friendsSheet)) {
+      renderFriendsSheet();
+    }
+  }
+
+  function renderFriendsSheet() {
+    if (!multiplayer || !friendsRosterListEl) return;
+    var me = multiplayer.getUser();
+    if (friendsSelfNameEl) friendsSelfNameEl.textContent = (me.name || state.walkerName || "TRAVELER").toUpperCase();
+
+    // 1. Saved / Dismissed Invites (hidden when empty)
+    var savedInvites = multiplayer.getSavedInvites();
+    if (friendsInvitesSection && friendsInvitesListEl) {
+      friendsInvitesSection.hidden = savedInvites.length === 0;
+      if (friendsInvitesCountEl) friendsInvitesCountEl.textContent = String(savedInvites.length);
+      friendsInvitesListEl.innerHTML = "";
+      savedInvites.forEach(function (inv) {
+        var row = document.createElement("div");
+        row.className = "friend-row is-invite";
+        row.setAttribute("role", "listitem");
+
+        var meta = document.createElement("div");
+        meta.className = "friend-meta";
+        var dot = document.createElement("span");
+        dot.className = "friend-online-dot is-online";
+        var copy = document.createElement("div");
+        copy.className = "friend-copy";
+        var nm = document.createElement("span");
+        nm.className = "friend-name";
+        nm.textContent = inv.fromName + " invited you";
+        var st = document.createElement("span");
+        st.className = "friend-status";
+        st.textContent = (inv.regionName || "Live spot") + " · tap Accept to join";
+        copy.appendChild(nm);
+        copy.appendChild(st);
+        meta.appendChild(dot);
+        meta.appendChild(copy);
+
+        var actions = document.createElement("div");
+        actions.className = "friend-actions";
+        var accBtn = document.createElement("button");
+        accBtn.type = "button";
+        accBtn.className = "friend-action-btn is-view";
+        accBtn.textContent = "Accept";
+        accBtn.addEventListener("click", function () {
+          multiplayer.acceptInvite(inv.id);
+        });
+        var clrBtn = document.createElement("button");
+        clrBtn.type = "button";
+        clrBtn.className = "friend-action-btn";
+        clrBtn.textContent = "\u2715";
+        clrBtn.setAttribute("aria-label", "Clear invite");
+        clrBtn.addEventListener("click", function () {
+          multiplayer.clearInvite(inv.id);
+        });
+        actions.appendChild(accBtn);
+        actions.appendChild(clrBtn);
+
+        row.appendChild(meta);
+        row.appendChild(actions);
+        friendsInvitesListEl.appendChild(row);
+      });
+    }
+
+    // 2. Friends Roster (Online / Offline + Invite Here + conditional Go To / View)
+    var friends = multiplayer.getFriendsList(walker.lat, walker.lon);
+    friendsRosterListEl.innerHTML = "";
+    friends.forEach(function (f) {
+      var row = document.createElement("div");
+      row.className = "friend-row" + (f.online ? " is-online" : "");
+      row.setAttribute("role", "listitem");
+
+      var meta = document.createElement("div");
+      meta.className = "friend-meta";
+      var dot = document.createElement("span");
+      dot.className = "friend-online-dot" + (f.online ? " is-online" : "");
+
+      var copy = document.createElement("div");
+      copy.className = "friend-copy";
+      var nm = document.createElement("span");
+      nm.className = "friend-name";
+      nm.textContent = f.name;
+      var st = document.createElement("span");
+      st.className = "friend-status";
+      if (f.canView) {
+        var ft = f.distM !== null ? Math.max(5, Math.round(f.distM * 3.28084)) : 7;
+        st.textContent = (f.phase === "arriving" ? "Arriving now" : "Right beside you") + " · " + ft + " FT";
+      } else if (f.online) {
+        st.textContent = "Online · " + (f.regionName || "In the field");
+      } else {
+        st.textContent = "Offline · Invite waits until they open";
+      }
+      copy.appendChild(nm);
+      copy.appendChild(st);
+      meta.appendChild(dot);
+      meta.appendChild(copy);
+
+      var actions = document.createElement("div");
+      actions.className = "friend-actions";
+
+      // View button ONLY when friend is arriving or landed beside you!
+      if (f.canView) {
+        var viewBtn = document.createElement("button");
+        viewBtn.type = "button";
+        viewBtn.className = "friend-action-btn is-view";
+        viewBtn.textContent = "View";
+        viewBtn.addEventListener("click", function () {
+          turnToViewFriend(f);
+        });
+        actions.appendChild(viewBtn);
+      }
+
+      // Go To button ONLY when friend is online (and not already standing right beside you)!
+      if (f.canGoTo && !f.canView) {
+        var goBtn = document.createElement("button");
+        goBtn.type = "button";
+        goBtn.className = "friend-action-btn is-goto";
+        goBtn.textContent = "Go To";
+        goBtn.addEventListener("click", function () {
+          multiplayer.goToOnlineFriend(f.key);
+        });
+        actions.appendChild(goBtn);
+      }
+
+      // Invite button (always available to invite them right to where you stand!)
+      var isRecentlyInvited = Boolean(recentlyInvitedUntil[f.key] && recentlyInvitedUntil[f.key] > Date.now());
+      var invBtn = document.createElement("button");
+      invBtn.type = "button";
+      invBtn.className = "friend-action-btn " + (isRecentlyInvited ? "is-goto" : "is-primary");
+      invBtn.textContent = isRecentlyInvited ? "Invited \u2713" : "Invite";
+      invBtn.addEventListener("click", function () {
+        recentlyInvitedUntil[f.key] = Date.now() + 2600;
+        var res = multiplayer.sendInvite(f.key, f.name, {
+          lat: walker.lat,
+          lon: walker.lon,
+          regionId: state.region.id,
+          regionName: state.region.shortName || state.region.name
+        });
+        sound.playFoley("inviteChime");
+        if (res && res.shareUrl && navigator.clipboard && navigator.clipboard.writeText) {
+          navigator.clipboard.writeText(res.shareUrl).catch(function () {});
+        }
+        renderFriendsSheet();
+        setTimeout(function () {
+          if (recentlyInvitedUntil[f.key] && recentlyInvitedUntil[f.key] <= Date.now()) {
+            delete recentlyInvitedUntil[f.key];
+            if (isLayerOpen(friendsSheet)) renderFriendsSheet();
+          }
+        }, 2700);
+      });
+      actions.appendChild(invBtn);
+
+      row.appendChild(meta);
+      row.appendChild(actions);
+      friendsRosterListEl.appendChild(row);
+    });
+  }
+
+  function openFriendsSheet() {
+    closeAllSheets();
+    if (state.playDeckOpen) setPlayDeckOpen(false);
+    if (fpInstrument && fpInstrument.isModulatorOpen()) fpInstrument.closeModulator(true);
+    syncDockButtons();
+    syncMapLabelToggleButtons();
+    renderFriendsSheet();
+    if (friendsPillBtn) friendsPillBtn.setAttribute("aria-expanded", "true");
+    openAnimatedLayer(friendsSheet);
+  }
+
+  if (friendsPillBtn) {
+    friendsPillBtn.addEventListener("click", function () {
+      if (isLayerOpen(friendsSheet)) {
+        closeAllSheets();
+      } else {
+        openFriendsSheet();
+      }
+    });
+  }
+
+  if (closeFriendsSheetBtn) {
+    closeFriendsSheetBtn.addEventListener("click", function () {
+      closeAllSheets();
+    });
+  }
+
+  if (friendsSwitchUserBtn) {
+    friendsSwitchUserBtn.addEventListener("click", function () {
+      closeAllSheets();
+      hideFriendArrivalAlert();
+      state.entered = false;
+      document.body.classList.add("is-threshold");
+      thresholdEl.classList.remove("is-entered");
+      if (fpInstrument) fpInstrument.resetToThreshold();
+      syncIntroMusicState();
+      setTimeout(function () {
+        if (loginHandleInput) {
+          loginHandleInput.focus();
+          loginHandleInput.select();
+        }
+      }, 240);
+    });
+  }
+
+  if (addFriendForm) {
+    addFriendForm.addEventListener("submit", function (e) {
+      e.preventDefault();
+      if (!multiplayer || !addFriendInput) return;
+      var raw = (addFriendInput.value || "").trim();
+      if (!raw) return;
+      var added = multiplayer.addFriend(raw);
+      addFriendInput.value = "";
+      blurActiveInputSafe();
+      if (added) {
+        sound.playFoley("pop");
+        renderFriendsSheet();
+      }
+    });
+  }
+
+  if (previewFriendArrivalBtn) {
+    previewFriendArrivalBtn.addEventListener("click", function () {
+      if (!multiplayer) return;
+      var me = multiplayer.getUser();
+      var targetKey = me.key === "kellen" ? "israel" : "kellen";
+      closeAllSheets();
+      syncDockButtons();
+      multiplayer.previewFriendArrival(targetKey, {
+        lat: walker.lat,
+        lon: walker.lon,
+        heading: fpInstrument ? fpInstrument.getHeading() : viewCam.yaw,
+        regionId: state.region.id,
+        regionName: state.region.shortName || state.region.name
+      });
+    });
+  }
+
+  if (inviteAcceptBtn) {
+    inviteAcceptBtn.addEventListener("click", function () {
+      if (!multiplayer || !activePopupInvite) return;
+      var invId = activePopupInvite.id;
+      closeInvitePopup();
+      multiplayer.acceptInvite(invId);
+    });
+  }
+
+  if (inviteDismissBtn) {
+    inviteDismissBtn.addEventListener("click", function () {
+      if (multiplayer && activePopupInvite) {
+        multiplayer.dismissInvite(activePopupInvite.id);
+      }
+      closeInvitePopup();
+      syncFriendsPillUi();
+    });
+  }
+
+  if (friendAlertViewBtn) {
+    friendAlertViewBtn.addEventListener("click", function () {
+      if (!multiplayer || !activeAlertFriendKey) return;
+      var list = multiplayer.getCoPresentFriends(walker.lat, walker.lon);
+      for (var i = 0; i < list.length; i++) {
+        if (list[i].key === activeAlertFriendKey) {
+          turnToViewFriend(list[i]);
+          return;
+        }
+      }
+    });
+  }
+
+  if (friendAlertDismissBtn) {
+    friendAlertDismissBtn.addEventListener("click", hideFriendArrivalAlert);
+  }
+
+  if (friendEdgeIndicator) {
+    friendEdgeIndicator.addEventListener("click", function () {
+      if (!multiplayer || !activeEdgeFriendKey) return;
+      var list = multiplayer.getCoPresentFriends(walker.lat, walker.lon);
+      for (var i = 0; i < list.length; i++) {
+        if (list[i].key === activeEdgeFriendKey) {
+          turnToViewFriend(list[i]);
+          return;
+        }
+      }
+    });
+  }
+
+  function syncFriendEdgeIndicator(camP, coFriends) {
+    if (!friendEdgeIndicator) return;
+    if (!state.entered || state.eyesUpOpen || !coFriends || !coFriends.length) {
+      friendEdgeIndicator.hidden = true;
+      activeEdgeFriendKey = null;
+      return;
+    }
+
+    // Prioritize arriving/landed friend or closest co-present friend
+    var target = coFriends[0];
+    for (var i = 0; i < coFriends.length; i++) {
+      if (coFriends[i].phase === "arriving" || coFriends[i].phase === "landed") {
+        target = coFriends[i];
+        break;
+      }
+    }
+
+    var activeHeading = state.activeLens === "horizon" && fpInstrument
+      ? fpInstrument.getHeading()
+      : (camP ? camP.yaw : viewCam.yaw);
+    var bToFriend = bearingRad(walker.lat, walker.lon, target.lat, target.lon);
+    var rel = wrapAngle(bToFriend - activeHeading);
+
+    // Check if friend is cleanly IN VIEW right now -> if in view, hide directional indicator!
+    var inView = false;
+    if (state.activeLens === "horizon") {
+      inView = Math.abs(rel) < 0.44;
+    } else if (camP) {
+      var cosLat = Math.cos((walker.lat * Math.PI) / 180);
+      var fEast = (target.lon - walker.lon) * 111320 * cosLat;
+      var fNorth = (target.lat - walker.lat) * 111320;
+      var sp = project3D(camP, fEast, fNorth, 1.0);
+      var inFrontCone = Math.abs(rel) < 0.62;
+      var onScreen = Boolean(sp && sp.sx > 34 && sp.sx < state.vw - 34 && sp.sy > 84 && sp.sy < state.vh - 150);
+      inView = inFrontCone && onScreen;
+    }
+
+    if (inView) {
+      friendEdgeIndicator.hidden = true;
+      activeEdgeFriendKey = null;
+      return;
+    }
+
+    activeEdgeFriendKey = target.key;
+    friendEdgeIndicator.setAttribute("data-side", rel < 0 ? "left" : "right");
+    if (friendEdgeLabel) friendEdgeLabel.textContent = target.name || "Friend";
+    friendEdgeIndicator.hidden = false;
+  }
+
+  // Instantiate Multiplayer Engine
+  if (window.createSecretCloudMultiplayer) {
+    multiplayer = window.createSecretCloudMultiplayer({
+      onStateChange: function () {
+        syncFriendsPillUi();
+      },
+      onIncomingInvite: function (inv) {
+        syncFriendsPillUi();
+        if (canShowInvitePopupNow()) {
+          openInvitePopup(inv);
+        }
+      },
+      onFriendArrivingOrLanded: function (peer, phase, triggerFlash) {
+        syncFriendsPillUi();
+        if (state.entered) {
+          showFriendArrivalAlert(peer, phase, triggerFlash);
+        }
+      },
+      onLocalArriveAtHost: handleLocalArriveAtHost
+    });
+    if (persisted.walkerName) {
+      multiplayer.setIdentity(persisted.walkerName, {
+        lat: walker.lat,
+        lon: walker.lon,
+        heading: viewCam.yaw,
+        regionId: state.region.id,
+        regionName: state.region.shortName || state.region.name
+      });
+    }
+  }
 
   // ---------------------------------------------------------------------------
   // 9A-3. Eyes-Up / Grass Light-Field OLED Curtain ("Phone gets out of the way")
@@ -7453,6 +8617,8 @@
       scheduleViewportResync();
       if (!state.entered) {
         setTimeout(syncBootArrivalBanner, 320);
+      } else {
+        setTimeout(maybeShowPendingInvitePopup, 320);
       }
     }
 
@@ -7622,13 +8788,14 @@
       isLayerOpen(regionSheet) ||
       isLayerOpen(echoesSheet) ||
       isLayerOpen(plantSheet) ||
+      isLayerOpen(friendsSheet) ||
       state.playDeckOpen ||
       Boolean(fpInstrument && fpInstrument.isModulatorOpen())
     );
   }
 
   function dismissAllGroundOverlays() {
-    var hadSheet = isLayerOpen(regionSheet) || isLayerOpen(echoesSheet) || isLayerOpen(plantSheet) || state.playDeckOpen;
+    var hadSheet = isLayerOpen(regionSheet) || isLayerOpen(echoesSheet) || isLayerOpen(plantSheet) || isLayerOpen(friendsSheet) || state.playDeckOpen;
     closeAllSheets();
     if (state.playDeckOpen) setPlayDeckOpen(false);
     if (fpInstrument && fpInstrument.isModulatorOpen()) fpInstrument.closeModulator(hadSheet);
@@ -7838,21 +9005,38 @@
       }
     }
 
-    // 4. Update First-Person Instrument (handles bezel heading, gradual audio & Horizon lens)
+    // 4. Update First-Person Instrument & Multiplayer Co-Presence
     var fpActive = fpInstrument && fpInstrument.isActive();
     if (fpActive) {
       fpInstrument.update(now, dt, drops);
     }
 
+    var coFriends = [];
+    if (multiplayer) {
+      multiplayer.step(dt);
+      if (state.entered) {
+        multiplayer.updateMySpot({
+          lat: walker.lat,
+          lon: walker.lon,
+          heading: fpInstrument ? fpInstrument.getHeading() : viewCam.yaw,
+          regionId: state.region.id,
+          regionName: state.region.shortName || state.region.name
+        }, false);
+        coFriends = multiplayer.getCoPresentFriends(walker.lat, walker.lon);
+      }
+    }
+
     document.body.classList.toggle("has-drawer-open", hasAnyGroundOverlayOpen());
 
     if (state.eyesUpOpen) {
+      syncFriendEdgeIndicator(null, []);
       renderEyesUpCurtain(tSec);
       window.requestAnimationFrame(frame);
       return;
     }
 
     if (fpActive && fpInstrument.isLocked() && state.activeLens === "horizon") {
+      syncFriendEdgeIndicator(null, coFriends);
       window.requestAnimationFrame(frame);
       return;
     }
@@ -7865,12 +9049,18 @@
       viewCam.yaw = wrapAngle(viewCam.yaw + wrapAngle(targetYaw - viewCam.yaw) * (1 - Math.exp(-10.5 * dt)));
     }
 
+    var anySheetOpen =
+      isLayerOpen(plantSheet) ||
+      isLayerOpen(echoesSheet) ||
+      isLayerOpen(regionSheet) ||
+      isLayerOpen(friendsSheet);
     var drawerOpen = state.playDeckOpen || (fpInstrument && fpInstrument.isModulatorOpen());
     var zoomFrac = clamp((viewCam.distM - GROUND_FOLLOW_DIST_M) / (GROUND_TOP_DIST_M - GROUND_FOLLOW_DIST_M), 0, 1);
     var smoothFrac = zoomFrac * zoomFrac * (3 - 2 * zoomFrac);
-    if (!isLayerOpen(plantSheet)) {
-      viewCam.targetCyRatio = drawerOpen ? 0.41 : lerp(0.57, 0.48, smoothFrac);
-    }
+
+    // Lift & tilt Ground camera cleanly into the open upper window whenever ANY bottom sheet is open (zero solid green sky wall!)
+    viewCam.sheetPitchBoost = lerp(viewCam.sheetPitchBoost || 0, anySheetOpen ? 0.28 : 0.0, 1 - Math.exp(-5.5 * dt));
+    viewCam.targetCyRatio = anySheetOpen ? 0.25 : drawerOpen ? 0.41 : lerp(0.57, 0.48, smoothFrac);
 
     viewCam.distM = lerp(viewCam.distM, viewCam.targetDistM, 1 - Math.exp(-viewCam.zoomRate * dt));
     viewCam.cyRatio = lerp(viewCam.cyRatio, viewCam.targetCyRatio, 1 - Math.exp(-5.5 * dt));
@@ -7914,6 +9104,8 @@
     var spanM = sq.sizePx * metersPerPixel(walker.lat, tileZoom);
     var camP = getCameraParams();
 
+    syncFriendEdgeIndicator(camP, coFriends);
+
     if (overworldGl) {
       overworldGl.render(sq, {
         vw: state.vw,
@@ -7935,12 +9127,12 @@
       });
     }
 
-    drawGroundTopologyOverlay(tSec, now, camP, dropMetrics, perfectGlow, Boolean(nearestInReach));
+    drawGroundTopologyOverlay(tSec, now, camP, dropMetrics, perfectGlow, Boolean(nearestInReach), coFriends, anySheetOpen);
     window.requestAnimationFrame(frame);
   }
 
   // ---------------------------------------------------------------------------
-  // 12. Etched Cymatic Ground Presence Transducer, Ghost Fireflies & Ring Nodes
+  // 12. Etched Cymatic Ground Presence Transducer, Co-Present Friends & Ring Nodes
   // ---------------------------------------------------------------------------
   function drawGroundCircle3D(ctx, camP, eastM, northM, radiusM, segments) {
     var steps = segments || 44;
@@ -7978,17 +9170,202 @@
     if (started) ctx.fill();
   }
 
-  function drawGroundTopologyOverlay(tSec, now, camP, dropMetrics, perfectGlow, hasInReach) {
+  function drawCoPresentFriends3D(ctx, camP, tSec, vw, vh, isZine, coFriends, occupiedRects) {
+    if (!coFriends || !coFriends.length) return;
+    var cosLat = Math.cos((walker.lat * Math.PI) / 180);
+    var myCenter = project3D(camP, 0, 0, 0.12);
+
+    ctx.save();
+    for (var i = 0; i < coFriends.length; i++) {
+      var f = coFriends[i];
+      var fEast = (f.lon - walker.lon) * 111320 * cosLat;
+      var fNorth = (f.lat - walker.lat) * 111320;
+      var footP = project3D(camP, fEast, fNorth, 0.08);
+      var coreP = project3D(camP, fEast, fNorth, 3.6);
+      if (!footP || !coreP) continue;
+
+      var flash = f.arrivalFlash || 0;
+
+      // 0. Interlocking Paired Vesica Piscis Ground Halo enclosing BOTH you & your friend when side by side!
+      if (f.distM <= 18) {
+        var pairR = Math.max(3.6, f.distM * 1.15);
+        ctx.save();
+        ctx.strokeStyle = isZine ? "rgba(179, 71, 34, 0.42)" : "rgba(235, 182, 91, 0.46)";
+        ctx.lineWidth = 1.25;
+        ctx.setLineDash([3, 4]);
+        drawGroundCircle3D(ctx, camP, 0, 0, pairR, 36);
+        ctx.strokeStyle = isZine ? "rgba(35, 107, 89, 0.46)" : "rgba(100, 203, 176, 0.52)";
+        drawGroundCircle3D(ctx, camP, fEast, fNorth, pairR, 36);
+        ctx.setLineDash([]);
+        ctx.restore();
+      }
+
+      // 1. Radiant Arrival Flash shockwave & vertical light flare when friend lands 5-10 ft beside you
+      if (flash > 0.02) {
+        ctx.save();
+        var waveR = lerp(1.8, 22, 1 - flash);
+        ctx.strokeStyle = "rgba(255, 245, 214, " + (flash * 0.92).toFixed(3) + ")";
+        ctx.lineWidth = 2.6;
+        drawGroundCircle3D(ctx, camP, fEast, fNorth, waveR, 44);
+        ctx.strokeStyle = "rgba(100, 203, 176, " + (flash * 0.72).toFixed(3) + ")";
+        ctx.lineWidth = 1.6;
+        drawGroundCircle3D(ctx, camP, fEast, fNorth, waveR * 0.62, 36);
+
+        var flareR = 26 + (1 - flash) * 58;
+        var fg = ctx.createRadialGradient(coreP.sx, coreP.sy, 2, coreP.sx, coreP.sy, flareR);
+        fg.addColorStop(0, "rgba(255, 252, 236, " + (flash * 0.95).toFixed(3) + ")");
+        fg.addColorStop(0.38, "rgba(235, 182, 91, " + (flash * 0.58).toFixed(3) + ")");
+        fg.addColorStop(0.75, "rgba(100, 203, 176, " + (flash * 0.25).toFixed(3) + ")");
+        fg.addColorStop(1, "rgba(100, 203, 176, 0)");
+        ctx.fillStyle = fg;
+        ctx.beginPath();
+        ctx.arc(coreP.sx, coreP.sy, flareR, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+      }
+
+      // 2. Unique Artsy Paired Harmonic Resonance Arc connecting you & friend when standing together!
+      if (myCenter && f.distM <= 42) {
+        var dx = footP.sx - myCenter.sx;
+        var dy = footP.sy - myCenter.sy;
+        var segPx = Math.hypot(dx, dy);
+        if (segPx > 6) {
+          var nx = -dy / segPx;
+          var ny = dx / segPx;
+          for (var wv = 0; wv < 2; wv++) {
+            ctx.beginPath();
+            var steps = 22;
+            for (var s = 0; s <= steps; s++) {
+              var u = s / steps;
+              var env = Math.sin(u * Math.PI);
+              var phaseShift = wv === 0 ? tSec * 3.1 : -tSec * 2.6 + 1.4;
+              var amp = (4.5 + state.playEnergy * 5 + flash * 8) * env;
+              var off = Math.sin(u * Math.PI * 3.0 + phaseShift) * amp;
+              var px = lerp(myCenter.sx, footP.sx, u) + nx * off;
+              var py = lerp(myCenter.sy, footP.sy, u) + ny * off;
+              if (s === 0) ctx.moveTo(px, py);
+              else ctx.lineTo(px, py);
+            }
+            ctx.strokeStyle = wv === 0
+              ? (isZine ? "rgba(179, 71, 34, 0.52)" : "rgba(235, 182, 91, 0.58)")
+              : (isZine ? "rgba(35, 107, 89, 0.52)" : "rgba(100, 203, 176, 0.62)");
+            ctx.lineWidth = wv === 0 ? 1.45 : 1.15;
+            ctx.stroke();
+          }
+
+          // Shared harmonic midpoint vesica diamond
+          var midX = (myCenter.sx + footP.sx) * 0.5;
+          var midY = (myCenter.sy + footP.sy) * 0.5;
+          ctx.fillStyle = isZine ? "rgba(35, 107, 89, 0.82)" : "rgba(255, 246, 218, 0.88)";
+          ctx.beginPath();
+          ctx.moveTo(midX, midY - 3.6);
+          ctx.lineTo(midX + 3.6, midY);
+          ctx.lineTo(midX, midY + 3.6);
+          ctx.lineTo(midX - 3.6, midY);
+          ctx.closePath();
+          ctx.fill();
+        }
+      }
+
+      // 3. Friend's Ground Aura Ring & Rising Filament
+      ctx.strokeStyle = isZine ? "rgba(35, 107, 89, 0.58)" : "rgba(100, 203, 176, 0.62)";
+      ctx.lineWidth = 1.2;
+      drawGroundCircle3D(ctx, camP, fEast, fNorth, 2.2 + Math.sin(tSec * 2.4 + i) * 0.25, 28);
+
+      if (coreP.sx >= 10 && coreP.sx <= vw - 10 && coreP.sy >= 68 && coreP.sy <= vh - 132) {
+        var sx = coreP.sx;
+        var sy = coreP.sy;
+
+        // Rising light stem from ground footprint to floating twin-ring spirit
+        var beam = ctx.createLinearGradient(footP.sx, footP.sy, sx, sy);
+        beam.addColorStop(0, "rgba(100, 203, 176, 0.22)");
+        beam.addColorStop(1, "rgba(235, 182, 91, 0.78)");
+        ctx.strokeStyle = beam;
+        ctx.lineWidth = 1.8;
+        ctx.beginPath();
+        ctx.moveTo(footP.sx, footP.sy);
+        ctx.lineTo(sx, sy);
+        ctx.stroke();
+
+        // Twin interlocking orbital halos
+        var halo = ctx.createRadialGradient(sx, sy, 1, sx, sy, 22 + flash * 16);
+        halo.addColorStop(0, "rgba(255, 248, 228, 0.82)");
+        halo.addColorStop(0.45, "rgba(100, 203, 176, 0.36)");
+        halo.addColorStop(1, "rgba(100, 203, 176, 0)");
+        ctx.fillStyle = halo;
+        ctx.beginPath();
+        ctx.arc(sx, sy, 22 + flash * 16, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.strokeStyle = isZine ? "#236b59" : "#9ff2db";
+        ctx.lineWidth = 1.35;
+        ctx.beginPath();
+        ctx.ellipse(sx, sy, 11.5, 5.2, tSec * 0.9 + 0.4, 0, Math.PI * 2);
+        ctx.stroke();
+
+        ctx.strokeStyle = isZine ? "#b34722" : "#f5c56c";
+        ctx.lineWidth = 1.35;
+        ctx.beginPath();
+        ctx.ellipse(sx, sy, 11.5, 5.2, -tSec * 0.75 - 0.4, 0, Math.PI * 2);
+        ctx.stroke();
+
+        // Glowing obsidian + diamond heart
+        ctx.fillStyle = "#081217";
+        ctx.strokeStyle = "#fff1cc";
+        ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        ctx.moveTo(sx, sy - 6.2);
+        ctx.lineTo(sx + 5.2, sy);
+        ctx.lineTo(sx, sy + 6.2);
+        ctx.lineTo(sx - 5.2, sy);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+
+        // Artsy friend tag pill (high priority in occupiedRects)
+        var ft = Math.max(5, Math.round(f.distM * 3.28084));
+        var fTag = "\u2726 " + String(f.name || "FRIEND").toUpperCase() + " · " + ft + "FT";
+        ctx.font = "500 9.4px 'DM Mono', monospace";
+        ctx.textAlign = "center";
+        var tw = ctx.measureText(fTag).width + 14;
+        var lx = clamp(sx, tw * 0.5 + 14, vw - tw * 0.5 - 14);
+        var ly = clamp(sy - 18, 86, vh - 156);
+        occupiedRects.push({ x0: lx - tw * 0.5 - 4, x1: lx + tw * 0.5 + 4, y0: ly - 11, y1: ly + 9 });
+
+        ctx.fillStyle = isZine ? "rgba(244, 238, 224, 0.94)" : "rgba(7, 15, 20, 0.92)";
+        ctx.strokeStyle = isZine ? "rgba(179, 71, 34, 0.78)" : "rgba(100, 203, 176, 0.84)";
+        ctx.lineWidth = 1.15;
+        ctx.beginPath();
+        if (ctx.roundRect) ctx.roundRect(lx - tw * 0.5, ly - 10, tw, 17, 8.5);
+        else ctx.rect(lx - tw * 0.5, ly - 10, tw, 17);
+        ctx.fill();
+        ctx.stroke();
+
+        ctx.fillStyle = isZine ? "#1c2428" : "#d8faf0";
+        ctx.fillText(fTag, lx, ly + 1.5);
+      }
+    }
+    ctx.restore();
+  }
+
+  function drawGroundTopologyOverlay(tSec, now, camP, dropMetrics, perfectGlow, hasInReach, coFriends, anySheetOpen) {
     var ctx = uiCtx;
     var vw = state.vw;
     var vh = state.vh;
     var isZine = state.atmoMode === "herbarium" && state.opticalMode !== "device";
+    var isRadar = state.opticalMode === "device";
+    var occupiedRects = [];
 
     ctx.save();
     ctx.scale(state.dpr, state.dpr);
     ctx.clearRect(0, 0, vw, vh);
     state.projectedHitBoxes = [];
     state.loopHitBoxes = [];
+
+    // 0. Independent Artsy Road & Street Names Layer (projected cleanly on ground plane)
+    if (mapLabels && mapLabels.getShowRoads()) {
+      mapLabels.renderRoads3D(ctx, camP, project3D, walker.lat, walker.lon, vw, vh, isZine, isRadar, occupiedRects);
+    }
 
     // A. Golden Triad Constellation Threads connecting the 3 primary stems
     ctx.save();
@@ -8038,17 +9415,52 @@
       drawGroundCircle3D(ctx, camP, tEast, tNorth, 2.0 + ((tSec * 3.2) % 2.4), 24);
     }
 
-    // D. Curator Live 3D Outer & Inner dB Ring Preview when + Drop sheet is open
+    // D. Live 3-Step Drop Studio Preview (Step 1: gentle spot halo; Steps 2-3: live warmth & space rings!)
     if (state.plantPreview) {
+      var pp = state.plantPreview;
       ctx.save();
-      ctx.strokeStyle = "rgba(235, 182, 91, 0.88)";
-      ctx.lineWidth = 1.8;
-      ctx.setLineDash([5, 5]);
-      drawGroundCircle3D(ctx, camP, 0, 0, state.plantPreview.outerM, 56);
-      ctx.setLineDash([]);
-      ctx.strokeStyle = "rgba(100, 203, 176, 0.96)";
-      ctx.lineWidth = 2.0;
-      drawGroundCircle3D(ctx, camP, 0, 0, state.plantPreview.innerM, 44);
+      if (!pp.showRings) {
+        // Step 1: only a breathing ground spot target (no premature outer/inner reach rings!)
+        var spotR = 4.2 + Math.sin(tSec * 3.0) * 0.9;
+        ctx.strokeStyle = "rgba(100, 203, 176, 0.78)";
+        ctx.lineWidth = 1.7;
+        drawGroundCircle3D(ctx, camP, 0, 0, spotR, 36);
+      } else {
+        var warmN = clamp((typeof pp.warmth === "number" ? pp.warmth : 72) / 100, 0, 1);
+        var spaceN = clamp((typeof pp.space === "number" ? pp.space : 48) / 100, 0, 1);
+        var rC = Math.round(lerp(100, 245, warmN));
+        var gC = Math.round(lerp(203, 186, warmN));
+        var bC = Math.round(lerp(176, 88, warmN));
+        if (pp.kind === "easter-egg") { rC = 232; gC = 132; bC = 92; }
+        else if (pp.kind === "show") { rC = 112; gC = 224; bC = 194; }
+
+        // Outer fade-in reach ring
+        ctx.strokeStyle = "rgba(" + rC + "," + gC + "," + bC + ", 0.90)";
+        ctx.lineWidth = 1.9;
+        ctx.setLineDash([5, 5]);
+        drawGroundCircle3D(ctx, camP, 0, 0, pp.outerM, 56);
+        ctx.setLineDash([]);
+
+        // Space & Grain responsive concentric aura ring
+        var spaceRingM = pp.innerM + (pp.outerM - pp.innerM) * (0.18 + spaceN * 0.64);
+        ctx.strokeStyle = "rgba(" + rC + "," + gC + "," + bC + ", " + (0.24 + spaceN * 0.42).toFixed(3) + ")";
+        ctx.lineWidth = 1.2 + spaceN * 1.4;
+        drawGroundCircle3D(ctx, camP, 0, 0, spaceRingM, 48);
+
+        // Inner full-mix core ring
+        ctx.strokeStyle = "rgba(100, 203, 176, 0.96)";
+        ctx.lineWidth = 2.0;
+        drawGroundCircle3D(ctx, camP, 0, 0, pp.innerM, 44);
+
+        // Expanding live-audition pulse wave while listening
+        if (pp.playing) {
+          var pulseFrac = (tSec * 0.55) % 1;
+          var pulseR = lerp(pp.innerM, pp.outerM, pulseFrac);
+          ctx.strokeStyle = "rgba(255, 244, 212, " + ((1 - pulseFrac) * 0.68).toFixed(3) + ")";
+          ctx.lineWidth = 1.5;
+          drawGroundCircle3D(ctx, camP, 0, 0, pulseR, 44);
+        }
+      }
       ctx.restore();
     }
 
@@ -8107,6 +9519,11 @@
     // G. Etched Cymatic Listener Presence Transducer at Your Exact GPS Standing Point
     drawListenerTransducer(ctx, camP, tSec, isZine, hasInReach, perfectGlow);
 
+    // G2. Co-Present Friends Standing Beside You (5-10 ft) with Artsy Paired Harmonic Resonance & Arrival Flash!
+    if (coFriends && coFriends.length) {
+      drawCoPresentFriends3D(ctx, camP, tSec, vw, vh, isZine, coFriends, occupiedRects);
+    }
+
     // H. Sort & Render 3D Spatial Sound Stems & dB Rings Back-to-Front, then Collision-Free Labels
     var drawList = [];
     for (var i = 0; i < dropMetrics.length; i++) {
@@ -8117,7 +9534,6 @@
     }
     drawList.sort(function (a, b) { return b.zCam - a.zCam; });
 
-    var occupiedRects = [];
     for (var k = 0; k < drawList.length; k++) {
       drawList[k].labelSpec = draw3DSoundNode(ctx, camP, drawList[k].metric, drawList[k].baseP, tSec, isZine, occupiedRects);
     }
@@ -8132,9 +9548,14 @@
       }
     }
 
+    // H2. Independent Artsy Buildings, Downtown Businesses & Park Names Layer (collision-free!)
+    if (mapLabels && mapLabels.getShowPlaces()) {
+      mapLabels.renderPlaces3D(ctx, camP, project3D, walker.lat, walker.lon, vw, vh, tSec, isZine, isRadar, occupiedRects);
+    }
+
     // I. Regional Archive Perimeter Compass (zoomed-out Overview > 205m: places & bearings only, zero counts)
     state.archiveHitBoxes = [];
-    if (camP.distM > 205 && !isLayerOpen(plantSheet)) {
+    if (camP.distM > 205 && !anySheetOpen) {
       drawRegionalArchiveCompass(ctx, camP, vw, vh, isZine, occupiedRects);
     }
 

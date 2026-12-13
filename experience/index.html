@@ -18,7 +18,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&family=Fraunces:ital,opsz,wght,SOFT,WONK@0,9..144,300..700,0..100,0..1;1,9..144,300..700,0..100,0..1&family=Newsreader:ital,opsz,wght@0,6..72,400..500;1,6..72,400..500&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="experience.css?v=2026101h">
+  <link rel="stylesheet" href="experience.css?v=2026101j">
 </head>
 <body class="is-threshold">
   <div id="vh-probe" class="vh-probe" aria-hidden="true"></div>
@@ -82,13 +82,13 @@
       <div class="pass-form">
         <div class="pass-field">
           <label class="pass-label" for="login-handle">
-            <span>Your Name</span>
-            <span class="role-chip">For loops &amp; notes</span>
+            <span>Name or Email</span>
+            <span class="role-chip">No password needed</span>
           </label>
           <div class="handle-row">
-            <input id="login-handle" class="pass-input" type="text" maxlength="24" value="" placeholder="Traveler (or your name)" autocomplete="off" spellcheck="false">
-            <button type="button" id="preset-israel" class="preset-chip" title="Curator preset: Israel">Israel</button>
-            <button type="button" id="preset-kellen" class="preset-chip" title="Curator preset: Kellen">Kellen</button>
+            <input id="login-handle" class="pass-input" type="text" maxlength="48" value="" placeholder="Type Kellen, Israel, or email" autocomplete="off" spellcheck="false">
+            <button type="button" id="preset-israel" class="preset-chip" title="Sign in as Israel">Israel</button>
+            <button type="button" id="preset-kellen" class="preset-chip" title="Sign in as Kellen">Kellen</button>
           </div>
         </div>
 
@@ -204,23 +204,31 @@
       </div>
     </div>
 
-    <!-- Harmonic Triad Crest + Native Sensor & Optional AR Camera Strip -->
+    <!-- Harmonic Triad Crest + Friends Pill + Native Sensor & Optional AR Camera Strip -->
     <div id="bezel-sub" class="bezel-sub">
-      <button type="button" id="triad-crest" class="micro-pill triad-pill" title="Walk through the 3 spatial stems to align The Perfect Spot">
-        <span class="triad-gems" aria-hidden="true">
-          <span id="triad-gem-0" class="triad-gem"></span>
-          <span id="triad-gem-1" class="triad-gem"></span>
-          <span id="triad-gem-2" class="triad-gem"></span>
-        </span>
-        <span id="triad-label">Walk 3 Stems</span>
-      </button>
+      <div class="sub-left-group">
+        <button type="button" id="triad-crest" class="micro-pill triad-pill" title="Walk through the 3 spatial stems to align The Perfect Spot">
+          <span class="triad-gems" aria-hidden="true">
+            <span id="triad-gem-0" class="triad-gem"></span>
+            <span id="triad-gem-1" class="triad-gem"></span>
+            <span id="triad-gem-2" class="triad-gem"></span>
+          </span>
+          <span id="triad-label">Walk 3 Stems</span>
+        </button>
+
+        <button type="button" id="friends-pill-btn" class="micro-pill friends-pill" aria-expanded="false" aria-controls="friends-sheet" title="Friends online, invites &amp; co-presence">
+          <span id="friends-online-pip" class="sensor-pip" aria-hidden="true"></span>
+          <span>Friends</span>
+          <span id="friends-badge" class="friends-badge" hidden>1</span>
+        </button>
+      </div>
 
       <div class="sensor-pills-right">
         <button type="button" id="gps-mode-btn" class="micro-pill" aria-pressed="false" title="Live phone GPS walking position">
           <span class="sensor-pip" aria-hidden="true"></span>
           <span id="gps-mode-label">GPS</span>
         </button>
-        <button type="button" id="fp-compass-btn" class="micro-pill" aria-pressed="false" title="Live phone compass & gyroscope orientation">
+        <button type="button" id="fp-compass-btn" class="micro-pill" aria-pressed="false" title="Live phone compass &amp; gyroscope orientation">
           <span class="sensor-pip" aria-hidden="true"></span>
           <span id="motion-mode-label">Motion</span>
         </button>
@@ -228,6 +236,25 @@
         <button type="button" id="ar-flip-btn" class="micro-pill" hidden title="Flip camera lens">&#8634;</button>
       </div>
     </div>
+
+    <!-- Floating Friend Arrival Alert (shown ONLY when a friend is arriving or just landed beside you) -->
+    <div id="friend-arrival-alert" class="friend-arrival-alert" role="status" aria-live="polite" hidden>
+      <span class="friend-alert-aura" aria-hidden="true"></span>
+      <div class="friend-alert-copy">
+        <span id="friend-alert-eyebrow" class="friend-alert-eyebrow">FRIEND ARRIVING</span>
+        <span id="friend-alert-title" class="friend-alert-title">Kellen landed beside you · 7 FT</span>
+      </div>
+      <button type="button" id="friend-alert-view-btn" class="friend-view-btn">View</button>
+      <button type="button" id="friend-alert-dismiss-btn" class="friend-alert-close" aria-label="Dismiss friend alert">&#10005;</button>
+    </div>
+
+    <!-- Small Glowing Directional Edge Indicator (hugs left/right edge until friend is in view) -->
+    <button type="button" id="friend-edge-indicator" class="friend-edge-indicator" data-side="right" hidden title="Tap to turn toward your friend">
+      <span class="edge-arrow edge-arrow-left" aria-hidden="true">&#8249;</span>
+      <span class="edge-glow-orb" aria-hidden="true"></span>
+      <span id="friend-edge-label" class="edge-friend-name">Kellen</span>
+      <span class="edge-arrow edge-arrow-right" aria-hidden="true">&#8250;</span>
+    </button>
 
     <!-- Welcoming Area-Entry Threshold Ceremony (Blooms when GPS crosses into a park or sound ring) -->
     <div id="area-welcome-card" class="area-welcome-card" aria-live="polite">
@@ -493,45 +520,70 @@
         <button type="button" class="atmo-btn" data-atmo="rain" aria-pressed="false">Rain Take</button>
         <button type="button" class="atmo-btn" data-atmo="herbarium" aria-pressed="false">Paper Zine</button>
       </div>
+      <div id="dream-blend-wrap" class="dream-blend-wrap">
+        <div class="sheet-row-between">
+          <span class="sheet-subhead">Raw Satellite &#8596; Living Veil</span>
+          <span id="dream-readout" class="mono-tag">82%</span>
+        </div>
+        <input id="dream-blend" class="art-slider" type="range" min="0" max="100" value="82" aria-label="Raw Satellite to Living Veil visual blend">
+      </div>
+    </div>
+
+    <div class="sheet-section">
+      <div class="sheet-row-between">
+        <span class="sheet-subhead">Map Identifiers (Artsy Overlay)</span>
+        <span class="mono-tag">Separate Toggles</span>
+      </div>
+      <div class="map-label-toggles" role="group" aria-label="Map identifier toggles">
+        <button type="button" id="toggle-places-btn" class="action-pill map-label-toggle" aria-pressed="false" title="Show artsy downtown buildings, businesses &amp; park names">
+          <span class="toggle-glyph" aria-hidden="true">&#9672;</span>
+          <span>Places &amp; Parks</span>
+        </button>
+        <button type="button" id="toggle-roads-btn" class="action-pill map-label-toggle" aria-pressed="false" title="Show etched road names &amp; street names">
+          <span class="toggle-glyph" aria-hidden="true">&#10187;</span>
+          <span>Roads &amp; Streets</span>
+        </button>
+      </div>
     </div>
   </aside>
 
   <!-- ========================================================================
-       5. CURATOR + DROP & RADIUS RING SHEET (Live 3D Ground Preview)
+       5. INTERACTIVE 3-STEP DROP STUDIO (Live Audition + Real-Time 3D Ground Rings)
        ======================================================================== -->
-  <aside id="plant-sheet" class="bottom-sheet" aria-label="Place a sound drop and set its radius" hidden>
+  <aside id="plant-sheet" class="bottom-sheet drop-studio-sheet" aria-label="3-step interactive sound drop studio" hidden>
     <div class="sheet-handle" aria-hidden="true"></div>
-    <div class="sheet-head">
+    <div class="sheet-head drop-studio-head">
       <div>
-        <p class="sheet-eyebrow">PLACE SOUND AT YOUR GPS · <span id="plant-coord-preview">35.8690° N</span></p>
-        <h2 class="sheet-title">Drop Audio into Real Ground</h2>
+        <p class="sheet-eyebrow">DROP AT YOUR SPOT · <span id="plant-coord-preview">35.8690° N</span></p>
+        <h2 id="plant-step-heading" class="sheet-title">Choose a Sound</h2>
       </div>
-      <button type="button" id="close-plant-sheet" class="sheet-close" aria-label="Close drop kit">&#10005;</button>
+      <button type="button" id="close-plant-sheet" class="sheet-close" aria-label="Close drop studio">&#10005;</button>
     </div>
 
-    <div class="sheet-section">
-      <div class="kind-grid" role="group" aria-label="Drop type">
-        <button type="button" class="kind-btn" data-kind="stem" aria-pressed="true">
-          <span class="kind-name">Soundscape Stem</span>
-          <span class="kind-desc">Aligns into stereo mix</span>
-        </button>
-        <button type="button" class="kind-btn" data-kind="loop" aria-pressed="false">
-          <span class="kind-name">Granular Loop</span>
-          <span class="kind-desc">Standalone pad aura</span>
-        </button>
-        <button type="button" class="kind-btn" data-kind="easter-egg" aria-pressed="false">
-          <span class="kind-name">Quiet Stone</span>
-          <span class="kind-desc">Tight radius · spoken word</span>
-        </button>
-        <button type="button" class="kind-btn" data-kind="show" aria-pressed="false">
-          <span class="kind-name">Secret Show Ring</span>
-          <span class="kind-desc">QR invite &amp; live tape</span>
-        </button>
-      </div>
+    <!-- 3-Step Interactive Progress Rail -->
+    <div id="plant-step-rail" class="drop-step-rail" role="tablist" aria-label="Drop workflow steps">
+      <button type="button" class="drop-step-pill is-current" data-drop-step="1" role="tab" aria-selected="true">
+        <span class="step-num">1</span><span>Sound</span>
+      </button>
+      <button type="button" class="drop-step-pill" data-drop-step="2" role="tab" aria-selected="false">
+        <span class="step-num">2</span><span>Shape &amp; Ring</span>
+      </button>
+      <button type="button" class="drop-step-pill" data-drop-step="3" role="tab" aria-selected="false">
+        <span class="step-num">3</span><span>Place</span>
+      </button>
     </div>
 
-    <!-- Real Audio Source Selector: Synth Voice, Live Mic Recording (20s), or MP3/WAV/M4A Loop File -->
-    <div class="sheet-section">
+    <!-- Live Audition Bar (shown ONLY when an audible sound is ready so user hears every tweak live!) -->
+    <div id="plant-audition-bar" class="drop-audition-bar" hidden>
+      <div class="audition-meta">
+        <span class="audition-eq" aria-hidden="true"><span></span><span></span><span></span></span>
+        <span id="plant-audition-label" class="audition-label">Listening · Warm Pad</span>
+      </div>
+      <button type="button" id="plant-live-toggle-btn" class="action-pill audition-pill" aria-pressed="true">&#9632; Pause</button>
+    </div>
+
+    <!-- STEP 1: SOUND (Pick Synth, Record Mic, or Load Audio File - Zero premature sliders!) -->
+    <div id="plant-step-1" class="drop-step-pane">
       <div class="sheet-row-between">
         <span class="sheet-subhead">Audio Source</span>
         <span id="plant-audio-badge" class="mono-tag">Warm Pad</span>
@@ -542,11 +594,23 @@
         <button type="button" class="src-tab-btn" data-src="file" aria-pressed="false">&#9835; Audio File</button>
       </div>
 
-      <div id="plant-synth-row" class="synth-timbre-row" role="group" aria-label="Synth voice timbre">
-        <button type="button" class="timbre-chip" data-stem="pad" aria-pressed="true">Warm Pad</button>
-        <button type="button" class="timbre-chip" data-stem="violin" aria-pressed="false">Bowed Violin</button>
-        <button type="button" class="timbre-chip" data-stem="voice" aria-pressed="false">Wind Choir</button>
-        <button type="button" class="timbre-chip" data-stem="pluck" aria-pressed="false">Bell Pluck</button>
+      <div id="plant-synth-row" class="synth-card-grid" role="group" aria-label="Synth voice timbre">
+        <button type="button" class="timbre-chip timbre-card" data-stem="pad" aria-pressed="true">
+          <span class="timbre-name">Warm Pad</span>
+          <span class="timbre-sub">Lush fifth swell</span>
+        </button>
+        <button type="button" class="timbre-chip timbre-card" data-stem="violin" aria-pressed="false">
+          <span class="timbre-name">Bowed Violin</span>
+          <span class="timbre-sub">Expressive high bow</span>
+        </button>
+        <button type="button" class="timbre-chip timbre-card" data-stem="voice" aria-pressed="false">
+          <span class="timbre-name">Wind Choir</span>
+          <span class="timbre-sub">Airy vocal drift</span>
+        </button>
+        <button type="button" class="timbre-chip timbre-card" data-stem="pluck" aria-pressed="false">
+          <span class="timbre-name">Bell Pluck</span>
+          <span class="timbre-sub">Crystalline pulse</span>
+        </button>
       </div>
 
       <div id="plant-mic-row" class="capture-row" hidden>
@@ -559,54 +623,115 @@
         <button type="button" id="plant-file-pick-btn" class="capture-btn">&#9835; Choose MP3 / WAV / M4A Loop</button>
         <button type="button" id="plant-file-audition-btn" class="action-pill audition-pill" hidden>&#9654; Play</button>
       </div>
-    </div>
 
-    <div class="sheet-section two-col-inputs">
-      <div>
-        <label class="sheet-subhead" for="plant-title-input">Drop Name</label>
-        <input id="plant-title-input" class="sheet-input" type="text" maxlength="28" value="Cedar Granular Pad">
-      </div>
-      <div>
-        <label class="sheet-subhead" for="plant-note-input">Field Note</label>
-        <input id="plant-note-input" class="sheet-input" type="text" maxlength="90" value="Step off the path where the low chord opens.">
+      <p id="plant-step1-hint" class="drop-step-hint">Tap any voice to hear it live before shaping its ring.</p>
+
+      <div class="drop-step-nav">
+        <button type="button" id="plant-next-step2-btn" class="enter-btn full-width-btn">
+          <span>Next · Shape Sound &amp; Ring &#8594;</span>
+        </button>
       </div>
     </div>
 
-    <div class="sheet-section">
-      <label class="slider-label" for="plant-outer-slider">
-        <span>Outer Fade-In Reach</span>
-        <span id="plant-outer-val" class="mono-tag">125 FT (38 M)</span>
-      </label>
-      <input id="plant-outer-slider" class="art-slider" type="range" min="10" max="85" value="38">
+    <!-- STEP 2: SHAPE SOUND & RING (Only reachable with live audible sound - every slider is heard & seen live!) -->
+    <div id="plant-step-2" class="drop-step-pane" hidden>
+      <div class="drop-params-grid">
+        <div class="drop-param-cell">
+          <label class="slider-label" for="plant-warmth-slider">
+            <span>Filter Warmth</span>
+            <span id="plant-warmth-val" class="mono-tag">72%</span>
+          </label>
+          <input id="plant-warmth-slider" class="art-slider" type="range" min="0" max="100" value="72">
+        </div>
 
-      <label class="slider-label" for="plant-inner-slider">
-        <span>Inner Full-Mix Core</span>
-        <span id="plant-inner-val" class="mono-tag">33 FT (10 M)</span>
-      </label>
-      <input id="plant-inner-slider" class="art-slider" type="range" min="4" max="35" value="10">
+        <div class="drop-param-cell">
+          <label class="slider-label" for="plant-space-slider">
+            <span>Space &amp; Grain</span>
+            <span id="plant-space-val" class="mono-tag">48%</span>
+          </label>
+          <input id="plant-space-slider" class="art-slider" type="range" min="0" max="100" value="48">
+        </div>
+
+        <div class="drop-param-cell">
+          <label class="slider-label" for="plant-outer-slider">
+            <span>Outer Reach</span>
+            <span id="plant-outer-val" class="mono-tag">125 FT</span>
+          </label>
+          <input id="plant-outer-slider" class="art-slider" type="range" min="10" max="85" value="38">
+        </div>
+
+        <div class="drop-param-cell">
+          <label class="slider-label" for="plant-inner-slider">
+            <span>Inner Core</span>
+            <span id="plant-inner-val" class="mono-tag">33 FT</span>
+          </label>
+          <input id="plant-inner-slider" class="art-slider" type="range" min="4" max="35" value="10">
+        </div>
+      </div>
+
+      <div class="drop-step-nav drop-step-nav-split">
+        <button type="button" id="plant-back-step1-btn" class="action-pill">&#8592; Sound</button>
+        <button type="button" id="plant-next-step3-btn" class="enter-btn">
+          <span>Next · Place &#8594;</span>
+        </button>
+      </div>
     </div>
 
-    <button type="button" id="confirm-plant-btn" class="enter-btn full-width-btn">
-      <span>Anchor Drop to Ground</span>
-    </button>
+    <!-- STEP 3: ROLE, NAME & ANCHOR -->
+    <div id="plant-step-3" class="drop-step-pane" hidden>
+      <div class="kind-grid kind-grid-compact" role="group" aria-label="Drop role">
+        <button type="button" class="kind-btn" data-kind="stem" aria-pressed="true">
+          <span class="kind-name">Soundscape Stem</span>
+          <span class="kind-desc">Aligns into stereo mix</span>
+        </button>
+        <button type="button" class="kind-btn" data-kind="loop" aria-pressed="false">
+          <span class="kind-name">Granular Loop</span>
+          <span class="kind-desc">Standalone pad aura</span>
+        </button>
+        <button type="button" class="kind-btn" data-kind="easter-egg" aria-pressed="false">
+          <span class="kind-name">Quiet Stone</span>
+          <span class="kind-desc">Intimate spoken note</span>
+        </button>
+        <button type="button" class="kind-btn" data-kind="show" aria-pressed="false">
+          <span class="kind-name">Secret Show Ring</span>
+          <span class="kind-desc">QR invite &amp; live tape</span>
+        </button>
+      </div>
+
+      <div class="two-col-inputs">
+        <div>
+          <label class="sheet-subhead" for="plant-title-input">Drop Name</label>
+          <input id="plant-title-input" class="sheet-input" type="text" maxlength="28" value="Cedar Granular Pad">
+        </div>
+        <div>
+          <label class="sheet-subhead" for="plant-note-input">Field Note</label>
+          <input id="plant-note-input" class="sheet-input" type="text" maxlength="90" value="Step off the path where the low chord opens.">
+        </div>
+      </div>
+
+      <div class="drop-step-nav drop-step-nav-split">
+        <button type="button" id="plant-back-step2-btn" class="action-pill">&#8592; Shape</button>
+        <button type="button" id="confirm-plant-btn" class="enter-btn">
+          <span>&#10022; Anchor Drop Here</span>
+        </button>
+      </div>
+    </div>
   </aside>
 
   <!-- ========================================================================
-       6. ECHOES DRAWER (Nearby Frequencies, Unlocked Live Set Tapes & Notes)
+       6. ECHOES DRAWER (Nearby Frequencies, Unlocked Live Set Tapes & Loops)
        ======================================================================== -->
   <aside id="echoes-sheet" class="bottom-sheet" aria-label="Echoes: nearby frequencies, live tapes, and notes" hidden>
     <div class="sheet-handle" aria-hidden="true"></div>
     <div class="sheet-head">
       <div>
-        <p class="sheet-eyebrow">ECHOES · <span id="echoes-walker-name">TRAVELER</span></p>
+        <p class="sheet-eyebrow">ECHOES · <span id="echoes-walker-name">TRAVELER</span> · THIS PLACE ONLY</p>
         <h2 id="echoes-region-heading" class="sheet-title">Frequencies Around You</h2>
       </div>
       <button type="button" id="close-echoes-sheet" class="sheet-close" aria-label="Close echoes">&#10005;</button>
     </div>
 
-    <p id="echoes-lore-note" class="breadcrumb-hint">No public counts, no feeds. Only the places you have walked, live set tapes from shows you stood inside, and field notes in the ground.</p>
-
-    <!-- Unlocked Secret-Show Live Set Tape Deck (appears once you check into a Secret Show Ring) -->
+    <!-- Unlocked Secret-Show Live Set Tape Deck (appears ONLY once you check into a Secret Show Ring) -->
     <div id="echoes-live-tape-box" class="live-tape-box" hidden>
       <div class="live-tape-copy">
         <span class="live-tape-eyebrow">&#10022; UNLOCKED SHOW REWARD</span>
@@ -620,26 +745,103 @@
 
     <div id="nearby-signal-list" class="nearby-list" role="list"></div>
 
-    <!-- Woven Firefly Loops Strip (point toward loops or remove your own woven loops) -->
+    <!-- Woven Firefly Loops Strip (shown ONLY when loops exist in this park) -->
     <div id="echoes-loops-section" class="sheet-section" hidden>
       <span class="sheet-subhead">Woven Firefly Loops in These Trees</span>
       <div id="echoes-loops-list" class="loops-chip-list" role="list"></div>
     </div>
 
+    <div class="echoes-footer-actions echoes-footer-3">
+      <button type="button" id="open-qr-from-echoes" class="action-pill">&#9635; QR Card</button>
+      <button type="button" id="open-eyes-up-btn" class="action-pill" title="Dim screen so the phone gets out of the way while you walk">&#9790; Eyes-Up</button>
+      <button type="button" id="switch-pass-btn" class="action-pill">&#8592; Intro</button>
+    </div>
+  </aside>
+
+  <!-- ========================================================================
+       6B. MULTIPLAYER FRIENDS & INVITES SHEET (#friends-sheet)
+       See online friends, invite to your spot, Go To online friends, or manage
+       saved invitations and independent artsy Map Identifier toggles.
+       ======================================================================== -->
+  <aside id="friends-sheet" class="bottom-sheet friends-sheet" aria-label="Friends online and multiplayer invites" hidden>
+    <div class="sheet-handle" aria-hidden="true"></div>
+    <div class="sheet-head">
+      <div>
+        <p class="sheet-eyebrow">MULTIPLAYER · SIGNED IN AS <span id="friends-self-name">ISRAEL</span></p>
+        <h2 class="sheet-title">Friends &amp; Invites</h2>
+      </div>
+      <div class="friends-head-actions">
+        <button type="button" id="friends-switch-user-btn" class="action-pill friends-switch-btn" title="Switch signed-in name">Switch</button>
+        <button type="button" id="close-friends-sheet" class="sheet-close" aria-label="Close friends">&#10005;</button>
+      </div>
+    </div>
+
+    <!-- Saved / Dismissed Invites (hidden when empty - WYSIWYG!) -->
+    <div id="friends-invites-section" class="sheet-section friends-invites-section" hidden>
+      <div class="sheet-row-between">
+        <span class="sheet-subhead">Waiting Invitations</span>
+        <span id="friends-invites-count" class="mono-tag">1</span>
+      </div>
+      <div id="friends-invites-list" class="friends-list" role="list"></div>
+    </div>
+
+    <!-- Friends Roster (Online / Offline + Invite Here + Go To when online + View when arriving) -->
     <div class="sheet-section">
       <div class="sheet-row-between">
-        <span class="sheet-subhead">Raw Satellite &#8596; Living Veil</span>
-        <span id="dream-readout" class="mono-tag">82%</span>
+        <span class="sheet-subhead">Friends in the Field</span>
+        <span id="friends-sync-status" class="mono-tag">Live Field</span>
       </div>
-      <input id="dream-blend" class="art-slider" type="range" min="0" max="100" value="82" aria-label="Raw Earth to Dream visual blend">
-      <div class="echoes-footer-actions">
-        <button type="button" id="open-qr-from-echoes" class="action-pill">&#9635; QR Card</button>
-        <button type="button" id="zoom-archive-btn" class="action-pill">&#9678; Overview</button>
-        <button type="button" id="open-eyes-up-btn" class="action-pill" title="Dim screen so the phone gets out of the way while you walk">&#9790; Eyes-Up</button>
-        <button type="button" id="switch-pass-btn" class="action-pill">Pass</button>
+      <div id="friends-roster-list" class="friends-list" role="list"></div>
+    </div>
+
+    <!-- Add Friend by Name or Email -->
+    <form id="add-friend-form" class="inline-create-row friends-add-form">
+      <input id="add-friend-input" class="sheet-input" type="text" maxlength="48" placeholder="Add friend by name or email...">
+      <button type="submit" class="sheet-cta-btn">+ Add</button>
+    </form>
+
+    <!-- Independent Map Identifier Toggles (synced 1:1 with Park/Look sheet for both host & arriving friend) -->
+    <div class="sheet-section friends-labels-section">
+      <div class="sheet-row-between">
+        <span class="sheet-subhead">Map Identifiers</span>
+        <button type="button" id="preview-friend-arrival-btn" class="mono-link-btn" title="Preview a friend landing 7 ft beside you with arrival flash and View turn">&#10022; Preview Arrival</button>
+      </div>
+      <div class="map-label-toggles" role="group" aria-label="Shared map identifier toggles">
+        <button type="button" id="friends-toggle-places-btn" class="action-pill map-label-toggle" aria-pressed="false">
+          <span class="toggle-glyph" aria-hidden="true">&#9672;</span>
+          <span>Places &amp; Parks</span>
+        </button>
+        <button type="button" id="friends-toggle-roads-btn" class="action-pill map-label-toggle" aria-pressed="false">
+          <span class="toggle-glyph" aria-hidden="true">&#10187;</span>
+          <span>Roads &amp; Streets</span>
+        </button>
       </div>
     </div>
   </aside>
+
+  <!-- ========================================================================
+       6C. INCOMING INVITATION POP-UP MODAL (#invite-popup-modal)
+       Fires live if already in the app, OR strictly as the FIRST pop-up right
+       after on-screen instructions when entering the app!
+       ======================================================================== -->
+  <div id="invite-popup-modal" class="invite-popup-modal" role="dialog" aria-modal="true" aria-labelledby="invite-popup-title" hidden>
+    <div class="invite-popup-card">
+      <div class="invite-popup-emblem" aria-hidden="true">
+        <span class="invite-ring-outer"></span>
+        <span class="invite-ring-inner"></span>
+        <span class="invite-core-gem"></span>
+      </div>
+      <p id="invite-popup-eyebrow" class="invite-popup-eyebrow">INCOMING FIELD INVITE</p>
+      <h2 id="invite-popup-title" class="invite-popup-title">Hey, you were just invited</h2>
+      <p id="invite-popup-copy" class="invite-popup-copy">Israel invited you to join them right where they stand · Mineral Wells</p>
+      <div class="invite-popup-actions">
+        <button type="button" id="invite-accept-btn" class="enter-btn full-width-btn">
+          <span>&#10022; Accept &amp; Join Their Spot</span>
+        </button>
+        <button type="button" id="invite-dismiss-btn" class="action-pill full-width-btn">Dismiss to Invites</button>
+      </div>
+    </div>
+  </div>
 
   <!-- Secret-Show 4-Style Invite Card & Shareable QR Modal -->
   <div id="qr-modal" class="qr-modal" role="dialog" aria-modal="true" aria-labelledby="qr-modal-title" hidden>
@@ -722,8 +924,10 @@
     </div>
   </div>
 
-  <script src="guide-content.js?v=2026101h"></script>
-  <script src="instrument.js?v=2026101h"></script>
-  <script src="experience.js?v=2026101h"></script>
+  <script src="guide-content.js?v=2026101j"></script>
+  <script src="multiplayer.js?v=2026101j"></script>
+  <script src="map-labels.js?v=2026101j"></script>
+  <script src="instrument.js?v=2026101j"></script>
+  <script src="experience.js?v=2026101j"></script>
 </body>
 </html>

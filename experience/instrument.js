@@ -116,6 +116,8 @@
     "uniform float u_encounterMix;",
     "uniform float u_playEnergy;",
     "uniform float u_welcomeBloom;",
+    "uniform float u_atmo;",
+    "uniform float u_dreamMix;",
     "uniform vec4 u_drops[6];",
     "uniform vec3 u_dropHues[6];",
     "uniform vec4 u_guide;",
@@ -162,23 +164,36 @@
     "  float worldAz = u_heading + viewAng;",
     "  float dy = v_uv.y - u_horizonY;",
 
+    "  bool isZine = u_atmo > 2.5 && u_arMix > 0.5;",
+    "  bool isRain = u_atmo > 1.5 && u_atmo <= 2.5;",
+    "  bool isDusk = u_atmo > 0.5 && u_atmo <= 1.5;",
+
     "  float skyT = clamp(-dy / max(0.08, u_horizonY), 0.0, 1.0);",
-    "  vec3 arSky = mix(vec3(0.095, 0.205, 0.228), vec3(0.022, 0.045, 0.068), pow(skyT, 0.72));",
+    "  vec3 skyHor = isZine ? vec3(0.93, 0.89, 0.81) : isDusk ? vec3(0.32, 0.165, 0.112) : isRain ? vec3(0.115, 0.195, 0.235) : vec3(0.095, 0.205, 0.228);",
+    "  vec3 skyZen = isZine ? vec3(0.85, 0.81, 0.72) : isDusk ? vec3(0.075, 0.042, 0.058) : isRain ? vec3(0.026, 0.052, 0.072) : vec3(0.022, 0.045, 0.068);",
+    "  vec3 arSky = mix(skyHor, skyZen, pow(skyT, 0.72));",
 
     "  float aurN = fbm(vec2(worldAz * 1.8 + u_time * 0.04, dy * 4.2 - u_time * 0.07));",
     "  float aurCurtain = smoothstep(0.46, 0.84, aurN) * smoothstep(0.0, 0.34, -dy) * (1.0 - smoothstep(0.24, 0.52, -dy));",
-    "  vec3 aurTint = mix(vec3(0.24, 0.74, 0.62), u_guideHue, 0.45 + 0.35 * sin(worldAz * 2.0 + u_time * 0.4));",
-    "  arSky += aurCurtain * aurTint * (0.26 + u_playEnergy * 0.22 + u_welcomeBloom * 0.36);",
+    "  vec3 aurBase = isDusk ? vec3(0.92, 0.54, 0.28) : isRain ? vec3(0.36, 0.74, 0.80) : vec3(0.24, 0.74, 0.62);",
+    "  vec3 aurTint = mix(aurBase, u_guideHue, 0.45 + 0.35 * sin(worldAz * 2.0 + u_time * 0.4));",
+    "  if (isZine) {",
+    "    arSky = mix(arSky, vec3(0.76, 0.81, 0.75), aurCurtain * 0.36);",
+    "  } else {",
+    "    arSky += aurCurtain * aurTint * (0.26 + u_playEnergy * 0.22 + u_welcomeBloom * 0.36);",
+    "  }",
 
-    "  vec2 sc = vec2(worldAz * 19.3, dy * 38.0);",
-    "  vec2 si = floor(sc);",
-    "  vec2 sf = fract(sc) - 0.5;",
-    "  float sh = hash(si * vec2(1.37, 2.91) + 0.13);",
-    "  vec2 sJit = (vec2(hash(si + 7.13), hash(si + 19.37)) - 0.5) * 0.62;",
-    "  float sDist = length((sf - sJit) * vec2(1.0, 1.15));",
-    "  float starTw = 0.45 + 0.55 * sin(u_time * 1.8 + sh * 43.0);",
-    "  float pinpoint = smoothstep(0.095, 0.015, sDist) * step(0.915, sh) * smoothstep(0.05, 0.25, -dy);",
-    "  arSky += pinpoint * starTw * vec3(0.95, 0.87, 0.68) * 0.72;",
+    "  if (!isZine) {",
+    "    vec2 sc = vec2(worldAz * 19.3, dy * 38.0);",
+    "    vec2 si = floor(sc);",
+    "    vec2 sf = fract(sc) - 0.5;",
+    "    float sh = hash(si * vec2(1.37, 2.91) + 0.13);",
+    "    vec2 sJit = (vec2(hash(si + 7.13), hash(si + 19.37)) - 0.5) * 0.62;",
+    "    float sDist = length((sf - sJit) * vec2(1.0, 1.15));",
+    "    float starTw = 0.45 + 0.55 * sin(u_time * 1.8 + sh * 43.0);",
+    "    float pinpoint = smoothstep(0.095, 0.015, sDist) * step(0.915, sh) * smoothstep(0.05, 0.25, -dy);",
+    "    arSky += pinpoint * starTw * (isDusk ? vec3(1.0, 0.84, 0.62) : vec3(0.95, 0.87, 0.68)) * (isRain ? 0.32 : 0.72);",
+    "  }",
 
     "  float farTreeH = 0.025 + 0.022 * fbm(vec2(worldAz * 4.5, 1.7)) + 0.012 * sin(worldAz * 7.0);",
     "  float nearSway = sin(u_time * 0.65 + worldAz * 3.0) * 0.004;",
@@ -187,8 +202,11 @@
     "  float inFarCanopy = smoothstep(-farTreeH - 0.008, -farTreeH + 0.006, dy) * (1.0 - smoothstep(0.004, 0.02, dy));",
     "  float inMidCanopy = smoothstep(-midTreeH - 0.012, -midTreeH + 0.010, dy) * (1.0 - smoothstep(0.006, 0.028, dy));",
     "  float leafTex = fbm(vec2(worldAz * 26.0, dy * 42.0));",
-    "  vec3 canopyCol = mix(vec3(0.035, 0.075, 0.082), vec3(0.085, 0.195, 0.178), leafTex);",
-    "  arSky = mix(arSky, vec3(0.042, 0.085, 0.098), inFarCanopy * 0.85);",
+    "  vec3 farCanCol = isZine ? vec3(0.55, 0.66, 0.60) : isDusk ? vec3(0.11, 0.072, 0.075) : isRain ? vec3(0.044, 0.088, 0.112) : vec3(0.042, 0.085, 0.098);",
+    "  vec3 canopyDark = isZine ? vec3(0.16, 0.36, 0.31) : isDusk ? vec3(0.072, 0.056, 0.052) : isRain ? vec3(0.032, 0.078, 0.096) : vec3(0.035, 0.075, 0.082);",
+    "  vec3 canopyLite = isZine ? vec3(0.28, 0.52, 0.44) : isDusk ? vec3(0.26, 0.18, 0.12) : isRain ? vec3(0.088, 0.215, 0.228) : vec3(0.085, 0.195, 0.178);",
+    "  vec3 canopyCol = mix(canopyDark, canopyLite, leafTex);",
+    "  arSky = mix(arSky, farCanCol, inFarCanopy * 0.85);",
     "  arSky = mix(arSky, canopyCol, inMidCanopy * 0.92);",
 
     "  if (u_camMix > 0.01) {",
@@ -244,18 +262,49 @@
     "    float mistN = fbm(vec2(eastM, northM) * 0.085 + vec2(u_time * 0.14, -u_time * 0.09));",
     "    float nearDetail = (fbm(vec2(eastM, northM) * 1.9) - 0.5) * (1.0 - smoothstep(2.0, 20.0, zFwd));",
 
-    "    vec3 arGround = mix(vec3(0.028, 0.062, 0.074), vec3(0.085, 0.225, 0.202), clamp(foliage * 0.75 + satLum * 0.35 + nearDetail * 0.38, 0.0, 1.0));",
-    "    arGround = mix(arGround, satAvg * vec3(0.82, 0.96, 0.90), 0.34 * groundFog);",
-    "    arGround = mix(arGround, vec3(0.18, 0.24, 0.23), sunClearing * 0.42);",
-    "    arGround += contour * mix(vec3(0.24, 0.68, 0.58), vec3(0.92, 0.72, 0.38), sunClearing + 0.25) * (0.34 + 0.26 * smoothstep(3.0, 14.0, zFwd)) * groundFog;",
-    "    arGround += smoothstep(0.46, 0.82, mistN) * vec3(0.14, 0.34, 0.32) * 0.22 * groundFog;",
+    "    vec3 arGround;",
+    "    if (isZine) {",
+    "      vec3 vellum = mix(vec3(0.83, 0.78, 0.68), vec3(0.94, 0.90, 0.82), clamp(satLum * 0.9 + 0.14 + nearDetail * 0.25, 0.0, 1.0));",
+    "      arGround = mix(vellum, vec3(0.18, 0.44, 0.37), foliage * 0.74);",
+    "      arGround = mix(arGround, vec3(0.70, 0.28, 0.14), contour * 0.52 * groundFog);",
+    "    } else if (isDusk) {",
+    "      vec3 dSoil = mix(vec3(0.055, 0.042, 0.048), vec3(0.21, 0.14, 0.11), clamp(satLum * 0.85 + 0.15 + nearDetail * 0.35, 0.0, 1.0));",
+    "      vec3 dLeaf = mix(vec3(0.14, 0.22, 0.17), vec3(0.48, 0.34, 0.19), clamp(foliage * 0.8 + satLum * 0.35, 0.0, 1.0));",
+    "      arGround = mix(dSoil, dLeaf, foliage * 0.74);",
+    "      arGround = mix(arGround, satAvg * vec3(1.06, 0.92, 0.78), 0.32 * groundFog);",
+    "      arGround += contour * vec3(0.95, 0.68, 0.34) * (0.36 + 0.26 * smoothstep(3.0, 14.0, zFwd)) * groundFog;",
+    "      arGround += smoothstep(0.46, 0.82, mistN) * vec3(0.44, 0.24, 0.14) * 0.24 * groundFog;",
+    "    } else if (isRain) {",
+    "      vec3 rSoil = mix(vec3(0.025, 0.050, 0.070), vec3(0.095, 0.175, 0.225), clamp(satLum * 0.8 + 0.15 + nearDetail * 0.32, 0.0, 1.0));",
+    "      arGround = mix(rSoil, vec3(0.085, 0.26, 0.27), foliage * 0.72);",
+    "      arGround = mix(arGround, satAvg * vec3(0.78, 0.94, 1.02), 0.28 * groundFog);",
+    "      float rainCell = hash(floor(vec2(eastM, northM) * 0.72));",
+    "      float rainPhase = fract(u_time * 0.92 + rainCell * 13.7);",
+    "      vec2 cellLocal = fract(vec2(eastM, northM) * 0.72) - 0.5;",
+    "      float rainRing = exp(-abs(length(cellLocal) - rainPhase * 0.48) * 26.0) * (1.0 - rainPhase) * step(0.62, rainCell);",
+    "      arGround += contour * vec3(0.36, 0.76, 0.84) * 0.38 * groundFog;",
+    "      arGround += rainRing * vec3(0.58, 0.90, 0.95) * 0.52 * groundFog;",
+    "      arGround += smoothstep(0.46, 0.82, mistN) * vec3(0.14, 0.34, 0.40) * 0.22 * groundFog;",
+    "    } else {",
+    "      arGround = mix(vec3(0.028, 0.062, 0.074), vec3(0.085, 0.225, 0.202), clamp(foliage * 0.75 + satLum * 0.35 + nearDetail * 0.38, 0.0, 1.0));",
+    "      arGround = mix(arGround, satAvg * vec3(0.82, 0.96, 0.90), 0.34 * groundFog);",
+    "      arGround = mix(arGround, vec3(0.18, 0.24, 0.23), sunClearing * 0.42);",
+    "      arGround += contour * mix(vec3(0.24, 0.68, 0.58), vec3(0.92, 0.72, 0.38), sunClearing + 0.25) * (0.34 + 0.26 * smoothstep(3.0, 14.0, zFwd)) * groundFog;",
+    "      arGround += smoothstep(0.46, 0.82, mistN) * vec3(0.14, 0.34, 0.32) * 0.22 * groundFog;",
+    "    }",
 
-    "    // Live-play granular pad standing-wave shimmer across the earth around your feet",
+    "    // Blend between crisp Raw Satellite imagery and Living Veil atmosphere",
+    "    if (u_camMix < 0.05) {",
+    "      arGround = mix(satAvg, arGround, clamp(u_dreamMix, 0.0, 1.0));",
+    "    }",
+
+    "    // Live-play granular pad & Live Tape standing-wave shimmer across the earth around your feet",
     "    if (u_playEnergy > 0.01) {",
     "      float rFeet = length(vec2(xRight, zFwd));",
     "      float cymPlay = smoothstep(0.45, 0.98, 0.5 + 0.5 * sin(rFeet * 1.25 - u_time * 6.2));",
     "      float playMask = exp(-rFeet * 0.055) * u_playEnergy;",
-    "      arGround += mix(vec3(0.39, 0.82, 0.70), vec3(0.92, 0.71, 0.36), cymPlay) * cymPlay * playMask * 0.46;",
+    "      vec3 waveCol = isZine ? vec3(0.18, 0.48, 0.40) : mix(vec3(0.39, 0.82, 0.70), vec3(0.92, 0.71, 0.36), cymPlay);",
+    "      arGround += waveCol * cymPlay * playMask * (isZine ? 0.26 : 0.46);",
     "    }",
 
     "    if (u_camMix > 0.01) {",
@@ -271,7 +320,7 @@
     "    devGround += (contour * 0.62 + isoLine * 0.34 + gridR * 0.16) * mix(vec3(0.22, 0.68, 0.58), u_guideHue, 0.36) * groundFog;",
 
     "    vec3 groundMix = mix(devGround, arGround, u_arMix);",
-    "    float skyHorizonDim = mix(0.72, 0.98, u_camMix);",
+    "    float skyHorizonDim = isZine ? 1.0 : mix(0.72, 0.98, u_camMix);",
     "    groundMix = mix(mix(devVoid, arSky * skyHorizonDim, u_arMix), groundMix, groundFog);",
     "    col = mix(col, groundMix, isGround);",
     "  }",
@@ -291,8 +340,12 @@
     "      float endFade = 1.0 - smoothstep(u_guide.y * 0.85, u_guide.y + 3.5, rG);",
     "      float nearFade = smoothstep(0.65, 2.2, rG);",
     "      float riverMask = endFade * nearFade * groundFog * (0.72 + 0.28 * u_guide.z) * wayMix;",
-    "      vec3 riverCol = mix(u_guideHue, vec3(1.0, 0.96, 0.86), ribbonCore * (0.55 + 0.45 * pulseWave));",
-    "      col += riverCol * (ribbonCore * (0.55 + 0.42 * pulseWave) + ribbonHalo * 0.24) * riverMask * isGround;",
+    "      vec3 riverCol = isZine ? vec3(0.72, 0.30, 0.14) : mix(u_guideHue, vec3(1.0, 0.96, 0.86), ribbonCore * (0.55 + 0.45 * pulseWave));",
+    "      if (isZine) {",
+    "        col = mix(col, riverCol, clamp((ribbonCore * 0.72 + ribbonHalo * 0.24) * riverMask * isGround, 0.0, 0.85));",
+    "      } else {",
+    "        col += riverCol * (ribbonCore * (0.55 + 0.42 * pulseWave) + ribbonHalo * 0.24) * riverMask * isGround;",
+    "      }",
     "    }",
     "  }",
 
@@ -311,7 +364,11 @@
     "        float ringEnv = (1.0 - smoothstep(0.0, min(32.0, dr.w * 0.65), dToDrop)) * groundFog;",
     "        float cymatic = smoothstep(0.52, 0.98, 0.5 + 0.5 * sin(dToDrop * 1.45 - u_time * 3.6));",
     "        float corePool = exp(-dToDrop * 0.34);",
-    "        col += dHue * (cymatic * 0.32 + corePool * 0.55) * ringEnv * isGround * wayMix;",
+    "        if (isZine) {",
+    "          col = mix(col, vec3(0.18, 0.45, 0.38), clamp((cymatic * 0.26 + corePool * 0.45) * ringEnv * isGround * wayMix, 0.0, 0.65));",
+    "        } else {",
+    "          col += dHue * (cymatic * 0.32 + corePool * 0.55) * ringEnv * isGround * wayMix;",
+    "        }",
     "      }",
 
     "      float angDiff = wrapA(viewAng - relA);",
@@ -329,14 +386,19 @@
     "        float yEnv = smoothstep(-0.14, 0.06, vFrac) * (1.0 - smoothstep(0.28, 1.18, vFrac));",
     "        float striation = 0.68 + 0.32 * sin(vFrac * 18.0 - u_time * 4.2 + curl * 6.0);",
     "        float distAtten = clamp(1.18 - distM / 210.0, 0.26, 1.0) * (1.0 - u_encounterMix * 0.55);",
-    "        vec3 plumeCore = mix(dHue, vec3(1.0, 0.96, 0.88), xGauss * 0.62);",
-    "        col += plumeCore * xGauss * yEnv * striation * distAtten * 0.78;",
-    "        col += dHue * xWide * yEnv * distAtten * 0.26;",
-    "        float devBeam = (1.0 - u_arMix) * xWide * exp(-abs(dy) * 3.6) * distAtten;",
-    "        col += dHue * devBeam * 0.32;",
+    "        if (isZine) {",
+    "          vec3 inkPlume = mix(vec3(0.16, 0.44, 0.37), vec3(0.72, 0.30, 0.14), xGauss * 0.58);",
+    "          col = mix(col, inkPlume, clamp((xGauss * 0.68 + xWide * 0.22) * yEnv * striation * distAtten, 0.0, 0.82));",
+    "        } else {",
+    "          vec3 plumeCore = mix(dHue, vec3(1.0, 0.96, 0.88), xGauss * 0.62);",
+    "          col += plumeCore * xGauss * yEnv * striation * distAtten * 0.78;",
+    "          col += dHue * xWide * yEnv * distAtten * 0.26;",
+    "          float devBeam = (1.0 - u_arMix) * xWide * exp(-abs(dy) * 3.6) * distAtten;",
+    "          col += dHue * devBeam * 0.32;",
+    "        }",
     "      }",
 
-    "      if (gain > 0.15) {",
+    "      if (gain > 0.15 && !isZine) {",
     "        float edgeBloom = smoothstep(0.18, 0.85, length(v_uv - 0.5) * 1.35);",
     "        float shimmer = 0.5 + 0.5 * sin(worldAz * 4.0 + u_time * 1.8 + float(i));",
     "        col += dHue * gain * edgeBloom * (0.09 + 0.09 * shimmer);",
@@ -353,7 +415,7 @@
     "  }",
 
     "  float offAxis = clamp((abs(u_guide.x) - 0.34) / 1.35, 0.0, 1.0) * (1.0 - u_encounterMix);",
-    "  if (offAxis > 0.01) {",
+    "  if (offAxis > 0.01 && !isZine) {",
     "    float sideMask = u_guide.x < 0.0 ? (1.0 - smoothstep(0.0, 0.22, v_uv.x)) : smoothstep(0.78, 1.0, v_uv.x);",
     "    float sideWave = 0.65 + 0.35 * sin(v_uv.y * 9.0 - u_time * 3.4);",
     "    col += u_guideHue * sideMask * offAxis * sideWave * 0.34;",
@@ -363,13 +425,18 @@
     "    float edgeDist = min(min(v_uv.x, 1.0 - v_uv.x), min(v_uv.y, 1.0 - v_uv.y));",
     "    float veilGlow = (1.0 - smoothstep(0.0, 0.24, edgeDist)) * u_welcomeBloom;",
     "    float veilWave = 0.65 + 0.35 * sin(v_uv.y * 12.0 - u_time * 3.2 + v_uv.x * 6.0);",
-    "    col += mix(vec3(0.39, 0.82, 0.70), u_guideHue, 0.45) * veilGlow * veilWave * 0.42;",
+    "    col += mix(vec3(0.39, 0.82, 0.70), u_guideHue, 0.45) * veilGlow * veilWave * (isZine ? 0.22 : 0.42);",
     "  }",
 
     "  float vig = 1.0 - smoothstep(0.45, 0.96, length((v_uv - 0.5) * vec2(1.05, 1.0)));",
-    "  col *= (0.76 + 0.24 * vig);",
-    "  col = col / (1.0 + col * 0.28);",
-    "  gl_FragColor = vec4(clamp(col * 1.16, 0.0, 1.0), 1.0);",
+    "  if (isZine) {",
+    "    col *= (0.91 + 0.09 * vig);",
+    "    gl_FragColor = vec4(clamp(col, 0.0, 1.0), 1.0);",
+    "  } else {",
+    "    col *= (0.76 + 0.24 * vig);",
+    "    col = col / (1.0 + col * 0.28);",
+    "    gl_FragColor = vec4(clamp(col * 1.16, 0.0, 1.0), 1.0);",
+    "  }",
     "}"
   ].join("\n");
 
@@ -437,6 +504,8 @@
       encounterMix: gl.getUniformLocation(prog, "u_encounterMix"),
       playEnergy: gl.getUniformLocation(prog, "u_playEnergy"),
       welcomeBloom: gl.getUniformLocation(prog, "u_welcomeBloom"),
+      atmo: gl.getUniformLocation(prog, "u_atmo"),
+      dreamMix: gl.getUniformLocation(prog, "u_dreamMix"),
       drops: gl.getUniformLocation(prog, "u_drops[0]"),
       dropHues: gl.getUniformLocation(prog, "u_dropHues[0]"),
       guide: gl.getUniformLocation(prog, "u_guide"),
@@ -506,6 +575,8 @@
       gl.uniform1f(locs.encounterMix, params.encounterMix || 0.0);
       gl.uniform1f(locs.playEnergy, params.playEnergy || 0.0);
       gl.uniform1f(locs.welcomeBloom, params.welcomeBloom || 0.0);
+      gl.uniform1f(locs.atmo, params.atmo || 0.0);
+      gl.uniform1f(locs.dreamMix, params.dreamMix === undefined ? 0.82 : params.dreamMix);
 
       dropVec.fill(0);
       hueVec.fill(0);
@@ -597,6 +668,8 @@
     var showCheckinRow = document.getElementById("show-checkin-row");
     var checkinShowBtn = document.getElementById("checkin-show-btn");
     var showLightFieldBtn = document.getElementById("show-light-field-btn");
+    var removeDropRow = document.getElementById("remove-drop-row");
+    var removeDropBtn = document.getElementById("remove-drop-btn");
     var stonesLog = document.getElementById("stones-log");
     var leaveStoneForm = document.getElementById("leave-stone-form");
     var stoneInput = document.getElementById("stone-input");
@@ -809,13 +882,16 @@
         : "Swipe the floating wave above or dial this stem's sound in the field:";
     }
 
+    var encAnimToken = 0;
+
     function syncEncounterUi(drop) {
       if (!drop) return;
       var p = ensureDropParams(drop);
       var callsign = drop.label && drop.title && drop.label.toLowerCase() !== drop.title.toLowerCase()
         ? drop.label.toUpperCase() + " · "
         : "";
-      encKindTag.textContent = callsign + kindLabelFor(drop);
+      var audioFlag = drop.hasCustomAudio ? " · \u266B FIELD AUDIO" : "";
+      encKindTag.textContent = callsign + kindLabelFor(drop) + audioFlag;
       encObjectName.textContent = drop.title || drop.label;
       syncEncounterGestureHint();
 
@@ -842,35 +918,67 @@
           : "<span>&#10022; I'm Here · Unlock Live Set Tape</span>";
       }
 
+      if (removeDropRow) {
+        removeDropRow.hidden = !Boolean(drop.isUserDropped);
+      }
+
       renderStonesList(drop);
     }
 
     function openModulator(targetDrop, initialTab) {
       if (!targetDrop) return;
+      var wasOpen = fp.subMode === "encounter";
       if (bridge.onWillOpenModulator) bridge.onWillOpenModulator();
       fp.subMode = "encounter";
       fp.encounterDrop = targetDrop;
       fp.tunedDrop = targetDrop;
       fp.remoteAuditionUntil = performance.now() + 4200;
+      encAnimToken++;
+      encounterPanel.dataset.closing = "";
       encounterPanel.hidden = false;
+      window.requestAnimationFrame(function () {
+        if (fp.subMode === "encounter") {
+          encounterPanel.classList.add("is-open");
+        }
+      });
       setEncounterTab(initialTab === "stones" ? "stones" : "sculpt");
       syncEncounterUi(targetDrop);
       showDropWhisper(targetDrop, 3.6);
+      if (!wasOpen && bridge.onPlayFoley) {
+        bridge.onPlayFoley("sheetOpen");
+      }
     }
 
-    function closeModulator() {
+    function closeModulator(silent) {
+      var wasOpen = fp.subMode === "encounter" || (!encounterPanel.hidden && encounterPanel.dataset.closing !== "1");
       if (stoneInput && document.activeElement === stoneInput) {
         try { stoneInput.blur(); } catch (_) {}
       }
       fp.subMode = "wayfinder";
       fp.encounterDrop = null;
       fp.remoteAuditionUntil = 0;
-      encounterPanel.hidden = true;
+      encAnimToken++;
+      var closeToken = encAnimToken;
+      encounterPanel.classList.remove("is-open");
+      if (!encounterPanel.hidden) {
+        encounterPanel.dataset.closing = "1";
+        setTimeout(function () {
+          if (encAnimToken === closeToken) {
+            encounterPanel.hidden = true;
+            encounterPanel.dataset.closing = "";
+          }
+        }, 280);
+      }
+      if (wasOpen && !silent && bridge.onPlayFoley) {
+        bridge.onPlayFoley("sheetClose");
+      }
       scheduleMultiPassResize();
     }
 
     if (closeEncounterBtn) {
-      closeEncounterBtn.addEventListener("click", closeModulator);
+      closeEncounterBtn.addEventListener("click", function () {
+        closeModulator(true);
+      });
     }
 
     function applySculptChange() {
@@ -924,6 +1032,15 @@
     if (showLightFieldBtn) {
       showLightFieldBtn.addEventListener("click", function () {
         if (bridge.onOpenGrassLightField) bridge.onOpenGrassLightField(fp.encounterDrop);
+      });
+    }
+
+    if (removeDropBtn) {
+      removeDropBtn.addEventListener("click", function () {
+        var d = fp.encounterDrop;
+        if (!d) return;
+        closeModulator(true);
+        if (bridge.onRemoveUserDrop) bridge.onRemoveUserDrop(d);
       });
     }
 
@@ -1187,7 +1304,7 @@
         pointTowardDrop(fp.dropsRef[0]);
       }
 
-      closeModulator();
+      closeModulator(true);
       if (poemWhisper) poemWhisper.classList.remove("is-visible");
 
       var reducedMotion = Boolean(
@@ -1227,26 +1344,50 @@
       resize();
     }
 
+    var lensHideTimer = null;
+
     function setLens(lensName) {
       fp.lens = lensName === "ground" ? "ground" : "horizon";
       var isGround = fp.lens === "ground";
-      document.body.classList.toggle("lens-ground", isGround);
+      if (lensHideTimer !== null) {
+        clearTimeout(lensHideTimer);
+        lensHideTimer = null;
+      }
       syncEncounterGestureHint();
       if (isGround && fp.camActive) {
         stopCamera();
       }
       if (fp.phase === "locked") {
         fpLayer.style.opacity = "";
-        fpLayer.hidden = isGround;
         if (!isGround) {
+          fpLayer.hidden = false;
           syncCanvases(fp.vw, fp.vh);
+          window.requestAnimationFrame(function () {
+            if (fp.lens === "horizon") {
+              document.body.classList.remove("lens-ground");
+            }
+          });
+        } else {
+          document.body.classList.add("lens-ground");
+          lensHideTimer = setTimeout(function () {
+            lensHideTimer = null;
+            if (fp.lens === "ground" && fp.phase === "locked") {
+              fpLayer.hidden = true;
+            }
+          }, 440);
         }
+      } else {
+        document.body.classList.toggle("lens-ground", isGround);
       }
     }
 
     function resetToThreshold() {
+      if (lensHideTimer !== null) {
+        clearTimeout(lensHideTimer);
+        lensHideTimer = null;
+      }
       stopCamera();
-      closeModulator();
+      closeModulator(true);
       fp.walkingHeld = false;
       fp.autoStepRemainingM = 0;
       walkBtn.classList.remove("is-walking");
@@ -1273,6 +1414,7 @@
     var sculptingGesture = false;
     var pitchAccumY = 0;
     var lastProjectedDrops = [];
+    var lastProjectedLoops = [];
 
     deviceCanvas.addEventListener("pointerdown", function (e) {
       if (fp.phase !== "locked" || fp.lens !== "horizon") return;
@@ -1362,9 +1504,15 @@
               openModulator(picked);
             } else {
               showDropWhisper(picked, 4.4);
+              if (bridge.onPlayFoley) bridge.onPlayFoley("pop");
             }
-          } else if (fp.subMode === "encounter") {
-            closeModulator();
+          } else {
+            var pickedLoop = pickLoopAtPoint(tx, ty);
+            if (pickedLoop && bridge.onTapGhostLoop) {
+              bridge.onTapGhostLoop(pickedLoop);
+            } else if (fp.subMode === "encounter") {
+              closeModulator();
+            }
           }
         }
       }
@@ -1430,6 +1578,14 @@
         var p = lastProjectedDrops[i];
         if (p.rx !== undefined && Math.hypot(x - p.rx, y - p.ry) < 22) return p.ref;
         if (p.inFront && Math.abs(x - p.sx) < 48 && y > p.topY - 24 && y < p.groundY + 24) return p.ref;
+      }
+      return null;
+    }
+
+    function pickLoopAtPoint(x, y) {
+      for (var i = 0; i < lastProjectedLoops.length; i++) {
+        var lp = lastProjectedLoops[i];
+        if (Math.hypot(x - lp.sx, y - lp.cy) <= lp.r) return lp.ref;
       }
       return null;
     }
@@ -1629,7 +1785,7 @@
         }
       }
 
-      if (fp.lens === "ground" && fp.phase === "locked") {
+      if (fp.lens === "ground" && fp.phase === "locked" && fpLayer.hidden) {
         return true;
       }
 
@@ -1639,8 +1795,10 @@
       }
 
       var playVis = bridge.getLivePlayVisuals ? bridge.getLivePlayVisuals() : null;
-      var playEnergy = playVis ? playVis.energy : 0;
+      var playEnergy = playVis ? Math.max(playVis.energy || 0, (playVis.tapeEnergy || 0) * 0.85) : 0;
       var welcomeBloom = playVis ? (playVis.welcomeBloom || 0) : 0;
+      var atmoVal = playVis && typeof playVis.atmo === "number" ? playVis.atmo : 0;
+      var dreamMixVal = playVis && typeof playVis.dreamMix === "number" ? playVis.dreamMix : 0.82;
 
       var winW = Math.max(1, deviceCanvas.width / fp.dpr);
       var winH = Math.max(1, deviceCanvas.height / fp.dpr);
@@ -1663,6 +1821,8 @@
           encounterMix: fp.encounterMix,
           playEnergy: playEnergy,
           welcomeBloom: welcomeBloom,
+          atmo: atmoVal,
+          dreamMix: dreamMixVal,
           drops: metrics.projected,
           guide: metrics.guide
         });
@@ -1887,6 +2047,12 @@
       var welcomeOpen = Boolean(playVis && playVis.welcomeVisible);
       var bottomClearPx = playDeckOpen ? 404 : 154;
       lastProjectedDrops = [];
+      lastProjectedLoops = [];
+
+      // Subtle slanting silver rain streaks across the sky when Rain Take is active in World view
+      if (!isCompact && playVis && playVis.atmoMode === "rain" && fp.mode === "ar") {
+        drawHorizonRainStreaks(ctx, w, h, tSec);
+      }
 
       // Rising bioluminescent firefly spores when entering a sound area!
       if (!isCompact && playVis && playVis.welcomeBloom > 0.02) {
@@ -1959,13 +2125,31 @@
       }
 
       if (!isCompact && fp.phase === "locked") {
-        var boost = playVis ? playVis.energy * 0.55 : 0;
+        var boost = playVis ? Math.max(playVis.energy || 0, (playVis.tapeEnergy || 0) * 0.8) * 0.55 : 0;
         if (!welcomeOpen) {
           drawTopAzimuthTape(ctx, w);
         }
         drawBinauralBezelLadders(ctx, w, h, tSec, metrics.leftEar + boost, metrics.rightEar + boost);
       }
 
+      ctx.restore();
+    }
+
+    function drawHorizonRainStreaks(ctx, w, h, tSec) {
+      ctx.save();
+      ctx.strokeStyle = "rgba(162, 224, 236, 0.17)";
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      for (var i = 0; i < 34; i++) {
+        var seed = (i * 0.618034) % 1;
+        var speed = 290 + (i % 5) * 48;
+        var x = ((seed * (w + 120) - tSec * 42 + i * 29) % (w + 120)) - 60;
+        var y = ((tSec * speed + i * 73) % (h + 80)) - 40;
+        var len = 14 + (i % 4) * 5;
+        ctx.moveTo(x, y);
+        ctx.lineTo(x - len * 0.22, y + len);
+      }
+      ctx.stroke();
       ctx.restore();
     }
 
@@ -2008,6 +2192,13 @@
         var cy = clamp(horizonY + (0.45 / Math.max(2.0, zCam)) * focal, horizonY - 24, h - bottomClearPx - 48);
         var orbScale = clamp(18 / Math.pow(Math.max(2.5, glp.distM), 0.55), 4, 18);
         var pulse = glp.pulse || 0;
+
+        lastProjectedLoops.push({
+          ref: glp.ref || glp,
+          sx: sx,
+          cy: cy,
+          r: Math.max(26, orbScale + 18)
+        });
 
         ctx.save();
         ctx.globalCompositeOperation = "lighter";
@@ -2493,6 +2684,9 @@
       pointTowardDrop: function (drop, withWhisper) {
         pointTowardDrop(drop);
         if (withWhisper !== false && drop) showDropWhisper(drop, 4.0);
+      },
+      showCustomWhisper: function (eyebrow, title, line, durSec) {
+        showDropWhisper({ eyebrow: eyebrow, title: title, line: line }, durSec || 3.8);
       },
       openModulator: openModulator,
       closeModulator: closeModulator,

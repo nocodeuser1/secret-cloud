@@ -22,6 +22,20 @@
   --font-mono: 'DM Mono', ui-monospace, 'SF Mono', Menlo, monospace;
 }
 
+:root[data-atmo="dusk"] {
+  --bg: #110b0c;
+  --accent: #f1a852;
+  --jade: #86c79c;
+  --hairline-strong: rgba(241, 168, 82, 0.48);
+}
+
+:root[data-atmo="rain"] {
+  --bg: #060c11;
+  --accent: #7ecfd4;
+  --jade: #6fd8c6;
+  --hairline-strong: rgba(126, 207, 212, 0.44);
+}
+
 :root[data-atmo="herbarium"] {
   color-scheme: light;
   --bg: #eae3d2;
@@ -60,11 +74,20 @@ html, body {
   user-select: none;
   -webkit-user-select: none;
   -webkit-tap-highlight-color: transparent;
+  transition: background-color 0.55s ease;
 }
 
 input, button, a, label {
   font: inherit;
   touch-action: manipulation;
+}
+
+button {
+  transition: transform 0.14s cubic-bezier(0.22, 1, 0.36, 1), border-color 0.22s ease, background 0.22s ease, color 0.22s ease, box-shadow 0.24s ease, opacity 0.22s ease;
+}
+
+button:active:not(:disabled) {
+  transform: scale(0.962);
 }
 
 input {
@@ -780,12 +803,14 @@ body.audio-unlocked .intro-audio-btn[aria-pressed="true"] .eq-bars i:nth-child(3
   overflow: hidden;
   touch-action: none;
   background: #050a0e;
-  transition: opacity 0.36s ease;
+  transform-origin: 50% 50%;
+  transition: opacity 0.42s cubic-bezier(0.22, 1, 0.36, 1), transform 0.46s cubic-bezier(0.22, 1, 0.36, 1), visibility 0.42s linear;
 }
 
-/* When viewing the 3D Ground Topology lens, veil open fp-layer so #world-stage shines inside the same inner bezel! */
+/* When viewing the 3D Ground Topology lens, veil open fp-layer smoothly so #world-stage blooms inside the same inner bezel */
 body.lens-ground .fp-layer {
   opacity: 0 !important;
+  transform: scale(1.032);
   visibility: hidden !important;
   pointer-events: none !important;
 }
@@ -924,6 +949,51 @@ body.lens-ground .fp-layer * {
     inset 0 0 58px rgba(100, 203, 176, 0.24),
     inset 0 0 24px rgba(235, 182, 91, 0.20),
     0 0 0 6px rgba(5, 10, 14, 0.78);
+}
+
+:root[data-atmo="dusk"] .device-bezel {
+  border-color: rgba(241, 152, 74, 0.56);
+  box-shadow:
+    inset 0 0 38px rgba(42, 16, 12, 0.42),
+    0 0 0 6px rgba(14, 9, 10, 0.8);
+}
+
+:root[data-atmo="dusk"] .lens-dock,
+:root[data-atmo="dusk"] .proximity-strip {
+  border-color: rgba(241, 168, 82, 0.44);
+}
+
+:root[data-atmo="rain"] .device-bezel {
+  border-color: rgba(118, 205, 214, 0.52);
+  box-shadow:
+    inset 0 0 42px rgba(8, 26, 36, 0.46),
+    0 0 0 6px rgba(5, 10, 14, 0.8);
+}
+
+:root[data-atmo="rain"] .lens-dock,
+:root[data-atmo="rain"] .proximity-strip {
+  border-color: rgba(126, 207, 212, 0.42);
+}
+
+:root[data-atmo="herbarium"] .device-bezel {
+  border-color: rgba(179, 71, 34, 0.56);
+  box-shadow:
+    inset 0 0 28px rgba(35, 107, 89, 0.14),
+    0 0 0 6px rgba(234, 227, 210, 0.88);
+}
+
+:root[data-atmo="herbarium"] .bezel-filigree {
+  color: rgba(179, 71, 34, 0.78);
+}
+
+:root[data-atmo="herbarium"] .bezel-inner-rail {
+  border-color: rgba(179, 71, 34, 0.24);
+}
+
+:root[data-atmo="herbarium"] .lens-dock,
+:root[data-atmo="herbarium"] .proximity-strip {
+  border-color: rgba(179, 71, 34, 0.46);
+  box-shadow: 0 8px 26px rgba(25, 34, 39, 0.24);
 }
 
 .bezel-inner-rail {
@@ -1418,6 +1488,14 @@ body.lens-ground .fp-layer * {
   display: flex;
   flex-direction: column;
   gap: 0.38rem;
+  opacity: 0;
+  transform: translate3d(0, 14px, 0) scale(0.982);
+  transition: opacity 0.28s cubic-bezier(0.22, 1, 0.36, 1), transform 0.32s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.live-play-deck.is-open {
+  opacity: 1;
+  transform: translate3d(0, 0, 0) scale(1);
 }
 
 .play-deck-top {
@@ -1612,6 +1690,14 @@ body.lens-ground .fp-layer * {
   display: flex;
   flex-direction: column;
   gap: 0.44rem;
+  opacity: 0;
+  transform: translate3d(0, 14px, 0) scale(0.982);
+  transition: opacity 0.28s cubic-bezier(0.22, 1, 0.36, 1), transform 0.32s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.encounter-panel.is-open {
+  opacity: 1;
+  transform: translate3d(0, 0, 0) scale(1);
 }
 
 .enc-header {
@@ -1978,6 +2064,30 @@ body.lens-ground .fp-layer * {
   background: radial-gradient(110% 150% at 50% 0%, rgba(100, 203, 176, 0.26), rgba(100, 203, 176, 0.07));
 }
 
+.lens-tab.is-tape-playing {
+  color: #ffe3a3;
+  border-color: rgba(235, 182, 91, 0.72);
+  box-shadow: 0 0 14px rgba(235, 182, 91, 0.28);
+  animation: tapeDockBreath 2.2s ease-in-out infinite;
+}
+
+@keyframes tapeDockBreath {
+  0%, 100% { box-shadow: 0 0 8px rgba(235, 182, 91, 0.22); }
+  50% { box-shadow: 0 0 18px rgba(226, 88, 62, 0.42); }
+}
+
+.remove-drop-btn {
+  border-color: rgba(226, 88, 62, 0.44);
+  background: rgba(226, 88, 62, 0.11);
+  color: #ffc5b7;
+  min-height: 32px;
+}
+
+.remove-drop-btn:hover {
+  border-color: rgba(226, 88, 62, 0.78);
+  background: rgba(226, 88, 62, 0.2);
+}
+
 /* --------------------------------------------------------------------------
    6. Slide-Up Curator & Echoes Sheets
    -------------------------------------------------------------------------- */
@@ -1985,7 +2095,7 @@ body.lens-ground .fp-layer * {
   position: fixed;
   z-index: 28;
   left: 50%;
-  transform: translateX(-50%);
+  transform: translate3d(-50%, 20px, 0) scale(0.985);
   bottom: calc(max(10px, env(safe-area-inset-bottom, 10px)) + 68px);
   width: min(26rem, calc(100vw - 24px));
   max-height: min(70dvh, 33rem);
@@ -2005,6 +2115,13 @@ body.lens-ground .fp-layer * {
   display: flex;
   flex-direction: column;
   gap: 0.44rem;
+  opacity: 0;
+  transition: opacity 0.26s cubic-bezier(0.22, 1, 0.36, 1), transform 0.34s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.bottom-sheet.is-open {
+  opacity: 1;
+  transform: translate3d(-50%, 0, 0) scale(1);
 }
 
 .bottom-sheet::-webkit-scrollbar,
@@ -2600,6 +2717,7 @@ body.lens-ground .fp-layer * {
   overflow: hidden;
 }
 
+.loop-chip-main,
 .loop-chip-btn {
   height: 27px;
   padding: 0 0.54rem;
@@ -2648,6 +2766,12 @@ body.lens-ground .fp-layer * {
   background: rgba(4, 7, 10, 0.84);
   backdrop-filter: blur(8px);
   -webkit-backdrop-filter: blur(8px);
+  opacity: 0;
+  transition: opacity 0.28s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.qr-modal.is-open {
+  opacity: 1;
 }
 
 .qr-black-card {
@@ -2664,7 +2788,12 @@ body.lens-ground .fp-layer * {
   align-items: center;
   text-align: center;
   gap: 0.56rem;
-  transition: background 0.24s ease, color 0.24s ease, border-color 0.24s ease, border-radius 0.24s ease, box-shadow 0.24s ease;
+  transform: translate3d(0, 14px, 0) scale(0.96);
+  transition: transform 0.34s cubic-bezier(0.22, 1, 0.36, 1), background 0.24s ease, color 0.24s ease, border-color 0.24s ease, border-radius 0.24s ease, box-shadow 0.24s ease;
+}
+
+.qr-modal.is-open .qr-black-card {
+  transform: translate3d(0, 0, 0) scale(1);
 }
 
 .qr-black-card[data-card-style="stub"] {
@@ -2832,6 +2961,12 @@ body.lens-ground .fp-layer * {
   background: rgba(4, 8, 11, 0.84);
   backdrop-filter: blur(14px);
   -webkit-backdrop-filter: blur(14px);
+  opacity: 0;
+  transition: opacity 0.3s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.guide-modal.is-open {
+  opacity: 1;
 }
 
 .guide-zine-card {
@@ -2852,6 +2987,12 @@ body.lens-ground .fp-layer * {
   flex-direction: column;
   gap: 0.56rem;
   overflow: hidden;
+  transform: translate3d(0, 14px, 0) scale(0.965);
+  transition: transform 0.36s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.guide-modal.is-open .guide-zine-card {
+  transform: translate3d(0, 0, 0) scale(1);
 }
 
 .guide-zine-head {
@@ -3012,6 +3153,16 @@ body.lens-ground .fp-layer * {
 
 .guide-art-plate .guide-float {
   animation: guideSporeFloat 3.1s ease-in-out infinite;
+}
+
+@keyframes guidePageDrift {
+  0% { opacity: 0.18; transform: translate3d(0, 6px, 0); }
+  100% { opacity: 1; transform: translate3d(0, 0, 0); }
+}
+
+.guide-art-plate.is-turning,
+.guide-zine-content.is-turning {
+  animation: guidePageDrift 0.28s cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
 .guide-zine-content {
@@ -3230,6 +3381,12 @@ body.lens-ground .fp-layer * {
   padding: 2rem 1.4rem max(2.2rem, calc(env(safe-area-inset-bottom, 20px) + 1.4rem));
   cursor: pointer;
   touch-action: manipulation;
+  opacity: 0;
+  transition: opacity 0.52s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.eyes-up-curtain.is-open {
+  opacity: 1;
 }
 
 .curtain-canvas {

@@ -135,6 +135,16 @@
           } catch (_) {}
         });
       },
+      remove: function (dropId) {
+        if (!dropId) return;
+        openDb(function (db) {
+          if (!db) return;
+          try {
+            var tx = db.transaction(STORE_NAME, "readwrite");
+            tx.objectStore(STORE_NAME).delete(String(dropId));
+          } catch (_) {}
+        });
+      },
       loadAll: function (onRecord) {
         openDb(function (db) {
           if (!db) return;
@@ -1021,7 +1031,9 @@
   function createSoundscape() {
     var ctx = null;
     var master = null;
+    var masterComp = null;
     var uiFxBus = null;
+    var uiFxWarmShelf = null;
     var grainBus = null;
     var velvetConvolver = null;
     var playDryOut = null;
@@ -1034,6 +1046,7 @@
     var unlockedOnce = false;
     var onStateChangeHook = null;
     var onTapeStateHook = null;
+    var onTapePluckHook = null;
     var dropVoices = new Map();
     var customBuffers = new Map();
     var pendingRawBlobs = new Map();
@@ -1048,9 +1061,12 @@
     var liveTapeStep = 0;
     var liveTapeNextTime = 0;
 
-    // High-Fidelity Mechanical Typewriter Foley State
+    // High-Fidelity Tactile Foley, Vinyl Dust & Soft Crackle State
     var typewriterBuffers = null;
+    var crackleGrainBuf = null;
     var keyRobinIdx = 0;
+    var vinylClock = 0.65;
+    var lastSliderTickAt = 0;
 
     // Indie-Synth Intro Underscore State (Dmaj9 -> Bm11 -> Gmaj9(#11) -> A6sus4/Aadd9)
     var introBus = null;
@@ -1395,6 +1411,376 @@
       src.start(now);
     }
 
+    // Soft pink-tinted micro-texture noise buffer shared across pops, vinyl specks, paper brush & footsteps
+    function buildCrackleGrainBuffer(audioCtx) {
+      var sr = audioCtx.sampleRate;
+      var len = Math.floor(sr * 0.32);
+      var buf = audioCtx.createBuffer(2, len, sr);
+      var L = buf.getChannelData(0);
+      var R = buf.getChannelData(1);
+      var bL = 0;
+      var bR = 0;
+      for (var i = 0; i < len; i++) {
+        var wL = Math.random() * 2 - 1;
+        var wR = Math.random() * 2 - 1;
+        bL = bL * 0.68 + wL * 0.32;
+        bR = bR * 0.68 + wR * 0.32;
+        // Inject occasional silky vinyl micro-impulse grains
+        var dustL = Math.random() > 0.9965 ? (Math.random() * 2 - 1) * 0.85 : 0;
+        var dustR = Math.random() > 0.9965 ? (Math.random() * 2 - 1) * 0.85 : 0;
+        L[i] = clamp(bL * 0.72 + dustL, -1, 1);
+        R[i] = clamp(bR * 0.72 + dustR, -1, 1);
+      }
+      return buf;
+    }
+
+    function spawnVinylCrackleSpeck(intensity, panPos, delaySec) {
+      if (!ctx || !uiFxBus || muted || ctx.state !== "running") return;
+      var now = ctx.currentTime + (delaySec || 0);
+      var dur = 0.0022 + Math.random() * 0.0046;
+      var len = Math.max(24, Math.floor(ctx.sampleRate * dur));
+      var buf = ctx.createBuffer(1, len, ctx.sampleRate);
+      var data = buf.getChannelData(0);
+      var polarity = Math.random() > 0.5 ? 1 : -1;
+      for (var i = 0; i < len; i++) {
+        var t = i / len;
+        var env = Math.sin(t * Math.PI) * Math.exp(-t * 3.8);
+        data[i] = (polarity * 0.52 + (Math.random() * 2 - 1) * 0.48) * env;
+      }
+
+      var src = ctx.createBufferSource();
+      src.buffer = buf;
+
+      var bp = ctx.createBiquadFilter();
+      bp.type = "bandpass";
+      bp.frequency.setValueAtTime(1650 + Math.random() * 2650, now);
+      bp.Q.setValueAtTime(1.3 + Math.random() * 1.4, now);
+
+      var g = ctx.createGain();
+      var amp = clamp((intensity || 0.24) * (0.65 + Math.random() * 0.6), 0.015, 0.34);
+      g.gain.setValueAtTime(amp, now);
+
+      src.connect(bp);
+      if (ctx.createStereoPanner) {
+        var pan = ctx.createStereoPanner();
+        pan.pan.setValueAtTime(clamp(panPos === undefined ? (Math.random() * 2 - 1) * 0.68 : panPos, -0.9, 0.9), now);
+        bp.connect(pan);
+        pan.connect(g);
+      } else {
+        bp.connect(g);
+      }
+      g.connect(uiFxBus);
+      src.start(now);
+    }
+
+    function stepVinylTexture(dt, desiredLevel) {
+      if (!started || !ctx || muted || ctx.state !== "running") return;
+      var lvl = clamp(desiredLevel || 0, 0, 1);
+      if (lvl < 0.04) return;
+      vinylClock -= dt;
+      if (vinylClock <= 0) {
+        // Non-periodic organic exponential spacing like warm clean 180g vinyl
+        var u = Math.max(0.05, Math.random());
+        vinylClock = clamp((-Math.log(u) * 0.52) / Math.max(0.25, lvl), 0.14, 1.85);
+        var pan = (Math.random() * 2 - 1) * 0.72;
+        spawnVinylCrackleSpeck(0.095 * lvl, pan, 0);
+        if (Math.random() < 0.28 * lvl) {
+          spawnVinylCrackleSpeck(0.068 * lvl, clamp(pan + (Math.random() * 0.4 - 0.2), -0.9, 0.9), 0.022 + Math.random() * 0.036);
+        }
+      }
+    }
+
+    // Bespoke tactile analog foley suite harmonized in D Major 9:
+    // "pop" | "popOff" | "crackle" | "tick" | "lens" | "sheetOpen" | "sheetClose" |
+    // "curtainDim" | "curtainWake" | "step" | "anchor" | "typewriter"
+    function playFoley(kind, opts) {
+      var o = opts || {};
+      if (kind === "typewriter") {
+        playTypewriterClick(o.strike || "key", Boolean(o.forceAudible));
+        return;
+      }
+      if (!started) init();
+      if (!ctx || !uiFxBus) return;
+      if (muted && !o.forceAudible) return;
+
+      if (ctx.state === "suspended" || ctx.state === "interrupted") {
+        ctx.resume().catch(function () {});
+      }
+
+      var now = ctx.currentTime;
+      if (o.forceAudible && muted) {
+        uiFxBus.gain.cancelScheduledValues(now);
+        uiFxBus.gain.setValueAtTime(0.94, now);
+      }
+
+      function routeOut(node, panVal, roomAmt) {
+        if (ctx.createStereoPanner && typeof panVal === "number") {
+          var p = ctx.createStereoPanner();
+          p.pan.setValueAtTime(clamp(panVal, -0.88, 0.88), now);
+          node.connect(p);
+          p.connect(uiFxBus);
+          if (velvetConvolver && roomAmt > 0) {
+            var rs = ctx.createGain();
+            rs.gain.setValueAtTime(roomAmt, now);
+            p.connect(rs);
+            rs.connect(velvetConvolver);
+          }
+        } else {
+          node.connect(uiFxBus);
+          if (velvetConvolver && roomAmt > 0) {
+            var rs2 = ctx.createGain();
+            rs2.gain.setValueAtTime(roomAmt, now);
+            node.connect(rs2);
+            rs2.connect(velvetConvolver);
+          }
+        }
+      }
+
+      if (kind === "pop" || kind === "popOff") {
+        // Warm rounded organic cork / bubble pop + whisper vinyl speck
+        var isOff = kind === "popOff";
+        var osc = ctx.createOscillator();
+        osc.type = "sine";
+        var fStart = isOff ? 430 : 250 + Math.random() * 28;
+        var fPeak = isOff ? 210 : 540 + Math.random() * 48;
+        osc.frequency.setValueAtTime(fStart, now);
+        osc.frequency.exponentialRampToValueAtTime(fPeak, now + 0.022);
+        osc.frequency.exponentialRampToValueAtTime(isOff ? 155 : 369.99, now + 0.056);
+
+        var g = ctx.createGain();
+        g.gain.setValueAtTime(0.0001, now);
+        g.gain.linearRampToValueAtTime(isOff ? 0.14 : 0.175, now + 0.005);
+        g.gain.exponentialRampToValueAtTime(0.0001, now + 0.064);
+
+        osc.connect(g);
+        routeOut(g, (Math.random() * 2 - 1) * 0.14, 0.06);
+        osc.start(now);
+        osc.stop(now + 0.072);
+
+        // Subtle wooden transient + tiny vinyl crackle kiss
+        if (crackleGrainBuf) {
+          var nSrc = ctx.createBufferSource();
+          nSrc.buffer = crackleGrainBuf;
+          var bp = ctx.createBiquadFilter();
+          bp.type = "bandpass";
+          bp.frequency.setValueAtTime(isOff ? 1280 : 2100, now);
+          bp.Q.setValueAtTime(2.0, now);
+          var ng = ctx.createGain();
+          ng.gain.setValueAtTime(0.0001, now);
+          ng.gain.linearRampToValueAtTime(0.085, now + 0.002);
+          ng.gain.exponentialRampToValueAtTime(0.0001, now + 0.018);
+          nSrc.connect(bp);
+          bp.connect(ng);
+          routeOut(ng, 0, 0.03);
+          nSrc.start(now, Math.random() * 0.22, 0.024);
+        }
+        if (!isOff) {
+          spawnVinylCrackleSpeck(0.11, (Math.random() * 2 - 1) * 0.35, 0.014);
+        }
+        return;
+      }
+
+      if (kind === "crackle") {
+        // Cotton-paper brush + 3 delicately panned vinyl crackle specks (zine pages, QR card switches)
+        if (crackleGrainBuf) {
+          var pSrc = ctx.createBufferSource();
+          pSrc.buffer = crackleGrainBuf;
+          var pBp = ctx.createBiquadFilter();
+          pBp.type = "bandpass";
+          pBp.frequency.setValueAtTime(1450, now);
+          pBp.frequency.exponentialRampToValueAtTime(2450, now + 0.055);
+          pBp.Q.setValueAtTime(1.15, now);
+          var pG = ctx.createGain();
+          pG.gain.setValueAtTime(0.0001, now);
+          pG.gain.linearRampToValueAtTime(0.095, now + 0.014);
+          pG.gain.exponentialRampToValueAtTime(0.0001, now + 0.068);
+          pSrc.connect(pBp);
+          pBp.connect(pG);
+          routeOut(pG, (Math.random() * 2 - 1) * 0.25, 0.07);
+          pSrc.start(now, Math.random() * 0.18, 0.075);
+        }
+        spawnVinylCrackleSpeck(0.16, -0.32, 0.002);
+        spawnVinylCrackleSpeck(0.12, 0.28, 0.019);
+        spawnVinylCrackleSpeck(0.10, -0.14, 0.044);
+        return;
+      }
+
+      if (kind === "tick") {
+        // Throttled walnut/brass encoder detent rising musically with slider norm (0..1)
+        var perfNow = performance.now();
+        if (perfNow - lastSliderTickAt < 46) return;
+        lastSliderTickAt = perfNow;
+
+        var norm = clamp(typeof o.norm === "number" ? o.norm : 0.5, 0, 1);
+        var freq = 370 + norm * 470;
+        var tOsc = ctx.createOscillator();
+        tOsc.type = "triangle";
+        tOsc.frequency.setValueAtTime(freq, now);
+        tOsc.frequency.exponentialRampToValueAtTime(freq * 0.62, now + 0.022);
+        var tG = ctx.createGain();
+        tG.gain.setValueAtTime(0.0001, now);
+        tG.gain.linearRampToValueAtTime(0.095, now + 0.0025);
+        tG.gain.exponentialRampToValueAtTime(0.0001, now + 0.026);
+        tOsc.connect(tG);
+        routeOut(tG, (norm - 0.5) * 0.34, 0.03);
+        tOsc.start(now);
+        tOsc.stop(now + 0.032);
+        spawnVinylCrackleSpeck(0.07, (norm - 0.5) * 0.4, 0.001);
+        return;
+      }
+
+      if (kind === "lens") {
+        // Optical air focus sweep + velvet brass aperture click + micro vinyl speck
+        var upward = o.dir !== "down";
+        if (crackleGrainBuf) {
+          var lSrc = ctx.createBufferSource();
+          lSrc.buffer = crackleGrainBuf;
+          var lFilt = ctx.createBiquadFilter();
+          lFilt.type = "bandpass";
+          lFilt.Q.setValueAtTime(2.2, now);
+          lFilt.frequency.setValueAtTime(upward ? 540 : 1480, now);
+          lFilt.frequency.exponentialRampToValueAtTime(upward ? 1620 : 480, now + 0.165);
+          var lG = ctx.createGain();
+          lG.gain.setValueAtTime(0.0001, now);
+          lG.gain.linearRampToValueAtTime(0.11, now + 0.038);
+          lG.gain.exponentialRampToValueAtTime(0.0001, now + 0.185);
+          lSrc.connect(lFilt);
+          lFilt.connect(lG);
+          routeOut(lG, upward ? 0.12 : -0.12, 0.14);
+          lSrc.start(now, Math.random() * 0.10, 0.20);
+        }
+        var lTone = ctx.createOscillator();
+        lTone.type = "sine";
+        lTone.frequency.setValueAtTime(upward ? 293.66 : 440.0, now);
+        lTone.frequency.exponentialRampToValueAtTime(upward ? 440.0 : 293.66, now + 0.085);
+        var lTg = ctx.createGain();
+        lTg.gain.setValueAtTime(0.0001, now);
+        lTg.gain.linearRampToValueAtTime(0.085, now + 0.012);
+        lTg.gain.exponentialRampToValueAtTime(0.0001, now + 0.12);
+        lTone.connect(lTg);
+        routeOut(lTg, 0, 0.12);
+        lTone.start(now);
+        lTone.stop(now + 0.13);
+        spawnVinylCrackleSpeck(0.12, upward ? 0.25 : -0.25, 0.018);
+        return;
+      }
+
+      if (kind === "sheetOpen" || kind === "sheetClose") {
+        var opening = kind === "sheetOpen";
+        var sOsc = ctx.createOscillator();
+        sOsc.type = "sine";
+        sOsc.frequency.setValueAtTime(opening ? 261.63 : 392.0, now);
+        sOsc.frequency.exponentialRampToValueAtTime(opening ? 392.0 : 220.0, now + 0.072);
+        var sG = ctx.createGain();
+        sG.gain.setValueAtTime(0.0001, now);
+        sG.gain.linearRampToValueAtTime(opening ? 0.105 : 0.082, now + 0.010);
+        sG.gain.exponentialRampToValueAtTime(0.0001, now + 0.105);
+        sOsc.connect(sG);
+        routeOut(sG, 0, 0.09);
+        sOsc.start(now);
+        sOsc.stop(now + 0.115);
+
+        if (crackleGrainBuf) {
+          var bSrc = ctx.createBufferSource();
+          bSrc.buffer = crackleGrainBuf;
+          var bLp = ctx.createBiquadFilter();
+          bLp.type = "bandpass";
+          bLp.Q.setValueAtTime(1.1, now);
+          bLp.frequency.setValueAtTime(opening ? 620 : 1080, now);
+          bLp.frequency.exponentialRampToValueAtTime(opening ? 1280 : 460, now + 0.088);
+          var bG = ctx.createGain();
+          bG.gain.setValueAtTime(0.0001, now);
+          bG.gain.linearRampToValueAtTime(0.068, now + 0.022);
+          bG.gain.exponentialRampToValueAtTime(0.0001, now + 0.096);
+          bSrc.connect(bLp);
+          bLp.connect(bG);
+          routeOut(bG, 0, 0.08);
+          bSrc.start(now, Math.random() * 0.15, 0.11);
+        }
+        spawnVinylCrackleSpeck(0.10, opening ? 0.22 : -0.22, 0.012);
+        return;
+      }
+
+      if (kind === "curtainDim" || kind === "curtainWake") {
+        var dim = kind === "curtainDim";
+        var notes = dim ? [440.0, 369.99, 293.66] : [293.66, 440.0, 587.33];
+        notes.forEach(function (freq, idx) {
+          var oNode = ctx.createOscillator();
+          oNode.type = "sine";
+          var st = now + idx * 0.065;
+          oNode.frequency.setValueAtTime(freq, st);
+          var og = ctx.createGain();
+          og.gain.setValueAtTime(0.0001, st);
+          og.gain.linearRampToValueAtTime(dim ? 0.055 : 0.068, st + 0.045);
+          og.gain.exponentialRampToValueAtTime(0.0001, st + (dim ? 0.58 : 0.48));
+          oNode.connect(og);
+          routeOut(og, (idx - 1) * 0.24, 0.28);
+          oNode.start(st);
+          oNode.stop(st + 0.62);
+        });
+        spawnVinylCrackleSpeck(0.11, -0.35, 0.02);
+        spawnVinylCrackleSpeck(0.09, 0.35, 0.12);
+        return;
+      }
+
+      if (kind === "step") {
+        // Soft grounded grass/pine footstep + dry leaf micro-crunch
+        var thud = ctx.createOscillator();
+        thud.type = "sine";
+        thud.frequency.setValueAtTime(112 + Math.random() * 14, now);
+        thud.frequency.exponentialRampToValueAtTime(52, now + 0.058);
+        var tg = ctx.createGain();
+        tg.gain.setValueAtTime(0.0001, now);
+        tg.gain.linearRampToValueAtTime(0.16, now + 0.006);
+        tg.gain.exponentialRampToValueAtTime(0.0001, now + 0.072);
+        thud.connect(tg);
+        routeOut(tg, (Math.random() * 2 - 1) * 0.12, 0.04);
+        thud.start(now);
+        thud.stop(now + 0.08);
+
+        if (crackleGrainBuf) {
+          var lS = ctx.createBufferSource();
+          lS.buffer = crackleGrainBuf;
+          var lBp = ctx.createBiquadFilter();
+          lBp.type = "bandpass";
+          lBp.frequency.setValueAtTime(1350 + Math.random() * 350, now);
+          lBp.Q.setValueAtTime(1.4, now);
+          var lg = ctx.createGain();
+          lg.gain.setValueAtTime(0.0001, now);
+          lg.gain.linearRampToValueAtTime(0.075, now + 0.012);
+          lg.gain.exponentialRampToValueAtTime(0.0001, now + 0.068);
+          lS.connect(lBp);
+          lBp.connect(lg);
+          routeOut(lg, (Math.random() * 2 - 1) * 0.22, 0.05);
+          lS.start(now, Math.random() * 0.18, 0.075);
+        }
+        spawnVinylCrackleSpeck(0.13, (Math.random() * 2 - 1) * 0.32, 0.018);
+        return;
+      }
+
+      if (kind === "anchor") {
+        // Brass mechanical latch + vinyl bloom + Dmaj9 acoustic resonance chord
+        playTypewriterClick("soft", false);
+        spawnVinylCrackleSpeck(0.15, -0.36, 0.016);
+        spawnVinylCrackleSpeck(0.13, 0.36, 0.052);
+        var chord = o.freqs || [293.66, 369.99, 440.0, 554.37];
+        chord.forEach(function (freq, idx) {
+          var st = now + 0.025 + idx * 0.055;
+          var oc = ctx.createOscillator();
+          oc.type = idx === 0 ? "triangle" : "sine";
+          oc.frequency.setValueAtTime(freq, st);
+          var cg = ctx.createGain();
+          cg.gain.setValueAtTime(0.0001, st);
+          cg.gain.linearRampToValueAtTime(0.062, st + 0.028);
+          cg.gain.exponentialRampToValueAtTime(0.0001, st + 0.78);
+          oc.connect(cg);
+          routeOut(cg, (idx - 1.5) * 0.22, 0.24);
+          oc.start(st);
+          oc.stop(st + 0.84);
+        });
+      }
+    }
+
     // --- Generative Indie-Synth Intro Underscore Scheduler ---
     function scheduleIntroChordPad(chord, time, durSec) {
       if (!ctx || !introBus) return;
@@ -1737,17 +2123,34 @@
         }
       };
 
+      // Gentle mastering glue compressor prevents clipping while keeping analog warmth
+      masterComp = ctx.createDynamicsCompressor ? ctx.createDynamicsCompressor() : null;
+      if (masterComp) {
+        masterComp.threshold.setValueAtTime(-14, ctx.currentTime);
+        masterComp.knee.setValueAtTime(18, ctx.currentTime);
+        masterComp.ratio.setValueAtTime(3.2, ctx.currentTime);
+        masterComp.attack.setValueAtTime(0.012, ctx.currentTime);
+        masterComp.release.setValueAtTime(0.22, ctx.currentTime);
+        masterComp.connect(ctx.destination);
+      }
+
       master = ctx.createGain();
       master.gain.setValueAtTime(0.0005, ctx.currentTime);
       // Smooth 1.5-second musical bloom for background synth & park stems
       master.gain.exponentialRampToValueAtTime(muted ? 0.0005 : 0.78, ctx.currentTime + 1.5);
 
-      // Dedicated zero-latency foley output so the very first button tap is 100% crisp immediately
+      // Dedicated zero-latency warm analog foley bus so every pop, crackle, and click sounds velvety
       uiFxBus = ctx.createGain();
       uiFxBus.gain.setValueAtTime(muted ? 0.0001 : 0.94, ctx.currentTime);
-      uiFxBus.connect(ctx.destination);
+      uiFxWarmShelf = ctx.createBiquadFilter();
+      uiFxWarmShelf.type = "highshelf";
+      uiFxWarmShelf.frequency.setValueAtTime(6500, ctx.currentTime);
+      uiFxWarmShelf.gain.setValueAtTime(-2.5, ctx.currentTime);
+      uiFxBus.connect(uiFxWarmShelf);
+      uiFxWarmShelf.connect(masterComp || ctx.destination);
 
       typewriterBuffers = buildTypewriterBuffers(ctx);
+      crackleGrainBuf = buildCrackleGrainBuffer(ctx);
 
       grainBus = ctx.createGain();
       grainBus.gain.value = 0.85;
@@ -1836,7 +2239,7 @@
       introAirGain.connect(master);
       airSrc.start();
 
-      master.connect(ctx.destination);
+      master.connect(masterComp || ctx.destination);
 
       rainGain = ctx.createGain();
       rainGain.gain.value = 0.0;
@@ -2315,8 +2718,9 @@
     function toggleAuditionBuffer(audioBuffer, onState) {
       if (!audioBuffer) return;
       if (activeAudition) {
+        var wasSame = activeAudition.buffer === audioBuffer;
         stopAudition();
-        return;
+        if (wasSame) return;
       }
       unlockFromGesture();
       if (!ctx) return;
@@ -2324,14 +2728,14 @@
       var now = ctx.currentTime;
       var src = ctx.createBufferSource();
       src.buffer = audioBuffer;
+      src.loop = true;
       var g = ctx.createGain();
-      var previewDur = Math.min(audioBuffer.duration || 6, 8.5);
+      var rawDur = Number(audioBuffer.duration) || 4.0;
+      var previewDur = rawDur < 4.0 ? 4.0 : Math.min(rawDur, 12.0);
       g.gain.setValueAtTime(0.0001, now);
-      g.gain.linearRampToValueAtTime(0.72, now + 0.06);
-      if (previewDur > 0.35) {
-        g.gain.setValueAtTime(0.72, now + previewDur - 0.24);
-        g.gain.exponentialRampToValueAtTime(0.0001, now + previewDur);
-      }
+      g.gain.linearRampToValueAtTime(0.72, now + 0.045);
+      g.gain.setValueAtTime(0.72, now + previewDur - 0.22);
+      g.gain.exponentialRampToValueAtTime(0.0001, now + previewDur);
 
       src.connect(g);
       g.connect(master);
@@ -2342,7 +2746,7 @@
         hallTap.connect(velvetConvolver);
       }
 
-      var rec = { src: src, gain: g, onState: onState, timer: null };
+      var rec = { buffer: audioBuffer, src: src, gain: g, onState: onState, timer: null };
       activeAudition = rec;
       if (typeof onState === "function") onState(true);
 
@@ -2592,7 +2996,17 @@
         }
         var pickFreq = bar.pick[slot % bar.pick.length];
         var pan = -0.22 + ((slot % 4) - 1.5) * 0.14;
-        scheduleTapeGuitarPluck(pickFreq, liveTapeNextTime, slot === 0 || slot === 3, pan);
+        var isAccent = slot === 0 || slot === 3;
+        scheduleTapeGuitarPluck(pickFreq, liveTapeNextTime, isAccent, pan);
+        if (isAccent && typeof onTapePluckHook === "function") {
+          (function (bIdx, sl, delayMs) {
+            setTimeout(function () {
+              if (liveTapeActive && typeof onTapePluckHook === "function") {
+                onTapePluckHook(bIdx, sl);
+              }
+            }, Math.max(0, Math.round(delayMs)));
+          })(barIdx, slot, (liveTapeNextTime - now) * 1000);
+        }
 
         liveTapeNextTime += TAPE_STEP_SEC;
         liveTapeStep = (liveTapeStep + 1) % (8 * TAPE_BARS.length);
@@ -3079,6 +3493,36 @@
       }
     }
 
+    function removeDropVoice(dropId) {
+      if (!dropId) return;
+      var key = String(dropId);
+      customBuffers.delete(key);
+      pendingRawBlobs.delete(key);
+      if (!ctx || !dropVoices.has(key)) return;
+      var v = dropVoices.get(key);
+      dropVoices.delete(key);
+      var now = ctx.currentTime;
+      try {
+        v.gain.gain.cancelScheduledValues(now);
+        v.gain.gain.setTargetAtTime(0.0, now, 0.08);
+        v.grainSend.gain.setTargetAtTime(0.0, now, 0.08);
+      } catch (_) {}
+      setTimeout(function () {
+        if (v.bufferSource) {
+          try { v.bufferSource.stop(); v.bufferSource.disconnect(); } catch (_) {}
+        }
+        if (v.oscList) {
+          v.oscList.forEach(function (o) {
+            try { o.stop(); o.disconnect(); } catch (_) {}
+          });
+        }
+        if (v.shimmerOsc) {
+          try { v.shimmerOsc.stop(); v.shimmerOsc.disconnect(); } catch (_) {}
+        }
+        try { v.filter.disconnect(); v.gain.disconnect(); v.grainSend.disconnect(); } catch (_) {}
+      }, 320);
+    }
+
     function setMuted(m) {
       muted = Boolean(m);
       if (muted) {
@@ -3104,11 +3548,16 @@
       init: init,
       unlockFromGesture: unlockFromGesture,
       playTypewriterClick: playTypewriterClick,
+      playFoley: playFoley,
+      stepVinylTexture: stepVinylTexture,
       setIntroActive: setIntroActive,
+      isIntroDesired: function () { return introDesired; },
       silenceAllSpatialStems: silenceAllSpatialStems,
+      removeDropVoice: removeDropVoice,
       isRunning: function () { return Boolean(ctx && ctx.state === "running"); },
       setOnStateChange: function (fn) { onStateChangeHook = fn; },
       setOnTapeStateChange: function (fn) { onTapeStateHook = fn; },
+      setOnTapePluck: function (fn) { onTapePluckHook = fn; },
       decodeAudioBlob: decodeAudioBlob,
       registerDropAudioBuffer: registerDropAudioBuffer,
       queueRawAudioBlob: queueRawAudioBlob,
@@ -3300,8 +3749,10 @@
     dpr: Math.min(window.devicePixelRatio || 1, 2),
     projectedHitBoxes: [],
     archiveHitBoxes: [],
+    loopHitBoxes: [],
     liveRipples: [],
     playEnergy: 0,
+    tapeEnergy: 0,
     // Welcoming Area-Entry Ceremony State
     welcomeVisible: false,
     welcomeHideAt: 0,
@@ -3319,6 +3770,43 @@
     ghostClockSec: 0,
     projectedGhostLoops: []
   };
+
+  var layerAnimTokens = new WeakMap();
+
+  function isLayerOpen(el) {
+    return Boolean(el && !el.hidden && el.dataset.closing !== "1");
+  }
+
+  function openAnimatedLayer(el) {
+    if (!el) return;
+    var tok = (layerAnimTokens.get(el) || 0) + 1;
+    layerAnimTokens.set(el, tok);
+    el.dataset.closing = "";
+    el.hidden = false;
+    window.requestAnimationFrame(function () {
+      if (layerAnimTokens.get(el) === tok) {
+        el.classList.add("is-open");
+      }
+    });
+  }
+
+  function closeAnimatedLayer(el, durMs) {
+    if (!el) return;
+    var tok = (layerAnimTokens.get(el) || 0) + 1;
+    layerAnimTokens.set(el, tok);
+    el.classList.remove("is-open");
+    if (el.hidden) {
+      el.dataset.closing = "";
+      return;
+    }
+    el.dataset.closing = "1";
+    setTimeout(function () {
+      if (layerAnimTokens.get(el) === tok) {
+        el.hidden = true;
+        el.dataset.closing = "";
+      }
+    }, durMs || 280);
+  }
 
   var vhProbeEl = document.getElementById("vh-probe");
 
@@ -3651,7 +4139,7 @@
   // --- Traveler Park-Discovery Push Notification (#park-arrival-banner) ---
   function showParkArrivalNotification(opts) {
     if (!arrivalBanner) return;
-    if (fieldGuideModal && !fieldGuideModal.hidden) return;
+    if (isLayerOpen(fieldGuideModal)) return;
     state.pendingArrivalRegion = opts.region || null;
     if (arrivalEyebrow) arrivalEyebrow.textContent = opts.eyebrow || "SOUNDSCAPE NEARBY · LIVE FIELD";
     if (arrivalTitle) arrivalTitle.textContent = opts.title || "Guthrie · Mineral Wells";
@@ -3832,6 +4320,7 @@
       if (welcomeActivityBtn && (e.target === welcomeActivityBtn || welcomeActivityBtn.contains(e.target))) {
         return;
       }
+      sound.playFoley("crackle");
       hideWelcomeCard();
     });
   }
@@ -4043,6 +4532,64 @@
     triggerParkArrivalWelcome(rebuilt);
   }
 
+  function handleTapGhostLoop(glp) {
+    if (!glp) return;
+    sound.init();
+    sound.playFoley("pop");
+    sound.playChime([369.99, 440.0, 587.33], 0.72);
+    if (fpInstrument) {
+      fpInstrument.pointTowardCoord(glp.lat, glp.lon);
+      viewCam.yaw = fpInstrument.getHeading();
+      var noteCount = Array.isArray(glp.notes) ? glp.notes.length : 4;
+      fpInstrument.showCustomWhisper(
+        "WOVEN FIREFLY LOOP",
+        (glp.author || "Traveler") + "'s Tree Phrase",
+        noteCount + " granular notes floating at this GPS spot · open Echoes to manage",
+        4.2
+      );
+    }
+    if (!state.gpsLive) {
+      walker.targetLat = glp.lat;
+      walker.targetLon = glp.lon;
+      walker.pendingModulateDrop = null;
+    }
+  }
+
+  function handleRemoveUserDrop(drop) {
+    if (!drop || !state.region || !Array.isArray(state.region.drops)) return;
+    var idx = state.region.drops.indexOf(drop);
+    if (idx < 0) return;
+    state.region.drops.splice(idx, 1);
+    state.insideDropSet.delete(drop.id || drop.label);
+    sound.removeDropVoice(drop.id);
+    audioBlobStore.remove(drop.id);
+    sound.playFoley("crackle");
+    saveState();
+    syncTriadCrestUi();
+    if (fpInstrument && fpInstrument.showCustomWhisper) {
+      fpInstrument.showCustomWhisper(
+        "DROPPED PIN LIFTED",
+        drop.title || drop.label || "Dropped Frequency",
+        "Removed from " + (state.region.shortName || state.region.name) + " · your field stays clear",
+        3.6
+      );
+    }
+  }
+
+  sound.setOnTapePluck(function (barIdx, slot) {
+    state.tapeEnergy = slot === 0 ? 0.92 : 0.64;
+    if (state.entered && !state.eyesUpOpen && slot === 0) {
+      state.liveRipples.push({
+        born: performance.now(),
+        age: 0,
+        degree: (barIdx * 2 + 1) % 7,
+        bright: 0.72,
+        hue: [235, 182, 91]
+      });
+      if (state.liveRipples.length > 14) state.liveRipples.shift();
+    }
+  });
+
   var fpInstrument = window.createFirstPersonInstrument
     ? window.createFirstPersonInstrument({
         getPosition: function () {
@@ -4057,7 +4604,7 @@
           walker.lat = lat;
           walker.lon = lon;
           recordFootstep(lat, lon);
-          if (!plantSheet.hidden) syncPlantPreview();
+          if (isLayerOpen(plantSheet)) syncPlantPreview();
         },
         getWalkerName: function () {
           return state.walkerName;
@@ -4084,6 +4631,10 @@
           return {
             deckOpen: state.playDeckOpen,
             energy: state.playEnergy,
+            tapeEnergy: state.tapeEnergy,
+            atmo: state.atmoCurrent,
+            atmoMode: state.atmoMode,
+            dreamMix: state.dreamMix,
             welcomeVisible: state.welcomeVisible,
             welcomeBloom: state.welcomeBloom,
             welcomeHue: state.welcomeHue,
@@ -4134,7 +4685,7 @@
           closeAllSheets();
         },
         onCanvasInteract: function () {
-          if (!regionSheet.hidden || !echoesSheet.hidden || !plantSheet.hidden) {
+          if (isLayerOpen(regionSheet) || isLayerOpen(echoesSheet) || isLayerOpen(plantSheet)) {
             closeAllSheets();
             syncDockButtons();
           }
@@ -4144,18 +4695,24 @@
           saveState();
         },
         onPluckDrop: function () {
+          sound.playFoley("pop");
           sound.playChime([440, 554.37], 0.6);
         },
         onUnlockShowTape: function () {
-          sound.playChime([293.66, 369.99, 440, 554.37, 659.25], 1.25);
+          sound.playFoley("anchor", { freqs: [293.66, 369.99, 440, 554.37, 659.25] });
           saveState();
         },
         onOpenGrassLightField: function () {
           openEyesUpCurtain("grass");
         },
         onLeaveStone: function () {
-          sound.playChime([369.99, 554.37], 0.75);
+          sound.playFoley("anchor", { freqs: [369.99, 440, 554.37] });
           saveState();
+        },
+        onTapGhostLoop: handleTapGhostLoop,
+        onRemoveUserDrop: handleRemoveUserDrop,
+        onPlayFoley: function (kind, opts) {
+          sound.playFoley(kind, opts);
         }
       })
     : null;
@@ -4233,10 +4790,17 @@
 
   bootRegBtns.forEach(function (btn) {
     btn.addEventListener("click", function () {
-      state.bootChoice = btn.getAttribute("data-region") || "guthrie";
+      var nextChoice = btn.getAttribute("data-region") || "guthrie";
+      state.bootChoice = nextChoice;
       bootRegBtns.forEach(function (b) {
         b.setAttribute("aria-pressed", b === btn ? "true" : "false");
       });
+      if (!state.entered && nextChoice !== "my-gps") {
+        var previewReg = findRegion(nextChoice);
+        if (previewReg && previewReg !== state.region) {
+          activateRegion(previewReg, true);
+        }
+      }
       syncBootArrivalBanner();
     });
   });
@@ -4419,7 +4983,7 @@
   });
 
   function syncIntroMusicState() {
-    var guideVisible = Boolean(fieldGuideModal && !fieldGuideModal.hidden);
+    var guideVisible = isLayerOpen(fieldGuideModal);
     if (!state.entered) {
       sound.setIntroActive(true, 1.0);
     } else if (guideVisible) {
@@ -4516,24 +5080,105 @@
   if (bootAudioBtn) bootAudioBtn.addEventListener("click", handleAudioToggleButtonClick);
   if (guideAudioBtn) guideAudioBtn.addEventListener("click", handleAudioToggleButtonClick);
 
-  // --- Global Zero-Latency High-Fidelity Mechanical Typewriter Click Delegation ---
-  var lastTypewriterAt = 0;
+  // --- Global Zero-Latency Tactile Analog Foley Delegation (Pops, Crackles, Lens, Detents) ---
+  var lastFoleyAt = 0;
   var lastTouchGestureAt = 0;
-  var lastPitchDetentVal = null;
 
-  function classifyButtonStrikeKind(btnEl) {
-    if (!btnEl || !btnEl.classList) return "key";
+  function classifyControlFoley(btnEl) {
+    if (!btnEl || !btnEl.classList) return { kind: "pop", opts: {} };
+    var id = btnEl.id || "";
+
+    // Footstep crunch on Walk ↑
+    if (id === "fp-walk-btn") {
+      return { kind: "step", opts: {} };
+    }
+
+    // OLED curtain dim triggers
+    if (id === "open-eyes-up-btn" || id === "tape-grass-light-btn" || id === "show-light-field-btn") {
+      return { kind: "curtainDim", opts: {} };
+    }
+
+    // Optical lens & view mode transitions
     if (
-      btnEl.id === "park-arrival-tap" ||
+      id === "tab-horizon-btn" ||
+      id === "tab-ground-btn" ||
+      id === "mode-ar-btn" ||
+      id === "mode-device-btn" ||
+      id === "zoom-archive-btn"
+    ) {
+      var dir = (id === "tab-ground-btn" || id === "mode-device-btn" || id === "zoom-archive-btn") ? "down" : "up";
+      return { kind: "lens", opts: { dir: dir } };
+    }
+
+    // Close / dismiss controls
+    if (
+      btnEl.classList.contains("sheet-close") ||
+      btnEl.classList.contains("arrival-dismiss") ||
+      btnEl.classList.contains("guide-skip-btn") ||
+      id === "close-encounter-btn" ||
+      id === "close-play-deck-btn"
+    ) {
+      return { kind: "sheetClose", opts: {} };
+    }
+
+    // Bottom sheets & play deck open/close toggle
+    if (id === "tab-play-btn") {
+      return { kind: state.playDeckOpen ? "sheetClose" : "sheetOpen", opts: {} };
+    }
+    if (id === "tab-drop-btn") {
+      return { kind: isLayerOpen(plantSheet) ? "sheetClose" : "sheetOpen", opts: {} };
+    }
+    if (id === "tab-echoes-btn") {
+      return { kind: isLayerOpen(echoesSheet) ? "sheetClose" : "sheetOpen", opts: {} };
+    }
+    if (id === "region-picker-btn") {
+      return { kind: isLayerOpen(regionSheet) ? "sheetClose" : "sheetOpen", opts: {} };
+    }
+
+    // Paper, zine & vinyl crackle controls (Field Guide flips, 4-style Invite Cards, Paper Zine take)
+    if (
+      btnEl.classList.contains("qr-style-btn") ||
+      btnEl.classList.contains("guide-tab") ||
+      id === "guide-prev-btn" ||
+      (id === "guide-next-btn" && btnEl.textContent.indexOf("Next") !== -1) ||
+      btnEl.getAttribute("data-atmo") === "herbarium" ||
+      id === "boot-guide-btn" ||
+      id === "open-guide-btn" ||
+      id === "boot-scan-qr-btn" ||
+      id === "open-qr-from-echoes"
+    ) {
+      return { kind: "crackle", opts: {} };
+    }
+
+    // Primary stamped card actions keep the physical vintage typewriter carriage strike
+    if (
+      id === "park-arrival-tap" ||
+      id === "enter-field-btn" ||
+      id === "create-region-btn" ||
+      btnEl.type === "submit" ||
       btnEl.classList.contains("enter-btn") ||
       btnEl.classList.contains("guide-nav-primary") ||
       btnEl.classList.contains("sheet-cta-btn") ||
       btnEl.classList.contains("attune-btn") ||
       btnEl.classList.contains("welcome-activity-btn")
     ) {
-      return "return";
+      return { kind: "typewriter", opts: { strike: "return" } };
     }
-    return "key";
+
+    // Toggle switches play a warm settling popOff when turning OFF
+    if (
+      (id === "gps-mode-btn" ||
+        id === "fp-compass-btn" ||
+        id === "ar-cam-btn" ||
+        id === "play-latch-btn" ||
+        id === "play-live-tape-btn") &&
+      btnEl.getAttribute("aria-pressed") === "true"
+    ) {
+      return { kind: "popOff", opts: {} };
+    }
+
+    // Warm organic bubble/cork pop + whisper vinyl speck for pills, park rows, weather takes & chips
+    return { kind: "pop", opts: {} };
   }
 
   function handleInteractivePressGesture(e, isTouch) {
@@ -4553,12 +5198,14 @@
     if (!btn || btn.disabled || btn.getAttribute("aria-disabled") === "true") return;
 
     var nowMs = performance.now();
-    if (nowMs - lastTypewriterAt < 52) return;
-    lastTypewriterAt = nowMs;
+    if (nowMs - lastFoleyAt < 48) return;
+    lastFoleyAt = nowMs;
 
     var isAudioBtn = btn === soundToggle || btn === bootAudioBtn || btn === guideAudioBtn;
     var forceAudible = isAudioBtn && sound.isMuted();
-    sound.playTypewriterClick(classifyButtonStrikeKind(btn), forceAudible);
+    var spec = classifyControlFoley(btn);
+    if (forceAudible) spec.opts.forceAudible = true;
+    sound.playFoley(spec.kind, spec.opts);
   }
 
   window.addEventListener("touchstart", function (e) {
@@ -4598,24 +5245,26 @@
       var focusedBtn = tgt.closest("button, a.pass-link-btn, [role='tab']");
       if (focusedBtn && !focusedBtn.disabled) {
         var nowK = performance.now();
-        if (nowK - lastTypewriterAt >= 52) {
-          lastTypewriterAt = nowK;
-          sound.playTypewriterClick(classifyButtonStrikeKind(focusedBtn), false);
+        if (nowK - lastFoleyAt >= 48) {
+          lastFoleyAt = nowK;
+          var specK = classifyControlFoley(focusedBtn);
+          sound.playFoley(specK.kind, specK.opts);
         }
       }
-    } else if (fieldGuideModal && !fieldGuideModal.hidden && (e.key === "ArrowRight" || e.key === "ArrowLeft" || e.key === "Escape")) {
-      sound.playTypewriterClick("key", false);
+    } else if (isLayerOpen(fieldGuideModal) && (e.key === "ArrowRight" || e.key === "ArrowLeft" || e.key === "Escape")) {
+      sound.playFoley(e.key === "Escape" ? "sheetClose" : "crackle");
     }
   }, { capture: true });
 
-  // Tactile soft mechanical detent tick when stepping discrete Voicing notches (#param-pitch)
+  // Musical walnut/brass rotary micro-detents on ALL range sliders across the instrument
   document.addEventListener("input", function (e) {
-    if (e.target && e.target.id === "param-pitch") {
-      var v = String(e.target.value);
-      if (lastPitchDetentVal !== null && lastPitchDetentVal !== v) {
-        sound.playTypewriterClick("soft", false);
-      }
-      lastPitchDetentVal = v;
+    var tgt = e.target;
+    if (tgt && tgt.tagName === "INPUT" && tgt.type === "range") {
+      var min = Number(tgt.min || 0);
+      var max = Number(tgt.max || 100);
+      var val = Number(tgt.value || 0);
+      var norm = max > min ? (val - min) / (max - min) : 0.5;
+      sound.playFoley("tick", { norm: norm });
     }
   }, { passive: true });
 
@@ -4707,7 +5356,7 @@
     syncWeaveButtonUi();
     saveState();
 
-    sound.playWelcomeBreath([293.66, 440.0, 554.37, 659.25]);
+    sound.playFoley("anchor", { freqs: [293.66, 440.0, 554.37, 659.25] });
     triggerWelcomeCeremony({
       eyebrow: "GHOST LOOP ANCHORED AT THIS GPS SPOT",
       title: "Melody Woven Into the Trees",
@@ -4782,15 +5431,16 @@
 
   function setPlayDeckOpen(open) {
     state.playDeckOpen = Boolean(open);
-    livePlayDeck.hidden = !state.playDeckOpen;
     if (state.playDeckOpen) {
       if (fpInstrument && fpInstrument.isModulatorOpen()) {
-        fpInstrument.closeModulator();
+        fpInstrument.closeModulator(true);
       }
       closeAllSheets();
+      openAnimatedLayer(livePlayDeck);
       syncRibbonCanvasSize();
       syncWeaveButtonUi();
     } else {
+      closeAnimatedLayer(livePlayDeck, 290);
       if (state.weaveMode === "recording" && state.weaveNotes.length > 0) {
         finishGhostLoopRecording();
       } else if (state.weaveMode === "armed") {
@@ -4959,9 +5609,12 @@
         return;
       }
     }
-    if (fieldGuideModal && !fieldGuideModal.hidden) return;
-    if (qrModal && !qrModal.hidden) {
-      if (e.key === "Escape") qrModal.hidden = true;
+    if (isLayerOpen(fieldGuideModal)) return;
+    if (isLayerOpen(qrModal)) {
+      if (e.key === "Escape") {
+        sound.playFoley("sheetClose");
+        closeAnimatedLayer(qrModal, 280);
+      }
       return;
     }
     if ((e.key === "?" || (e.key === "/" && e.shiftKey)) && !e.repeat) {
@@ -5209,12 +5862,12 @@
 
   function closeAllSheets() {
     blurActiveInputSafe();
-    if (!plantSheet.hidden) {
+    if (isLayerOpen(plantSheet)) {
       stopPlantCaptureAndAudition();
     }
-    regionSheet.hidden = true;
-    plantSheet.hidden = true;
-    echoesSheet.hidden = true;
+    closeAnimatedLayer(regionSheet, 290);
+    closeAnimatedLayer(plantSheet, 290);
+    closeAnimatedLayer(echoesSheet, 290);
     regionPickerBtn.setAttribute("aria-expanded", "false");
     state.plantPreview = null;
     viewCam.targetCyRatio = 0.49;
@@ -5222,8 +5875,8 @@
   }
 
   function syncDockButtons() {
-    var dropOpen = !plantSheet.hidden;
-    var echoesOpen = !echoesSheet.hidden;
+    var dropOpen = isLayerOpen(plantSheet);
+    var echoesOpen = isLayerOpen(echoesSheet);
     var horizonActive = state.activeLens === "horizon" && !dropOpen && !echoesOpen;
     var groundActive = state.activeLens === "ground" && !dropOpen && !echoesOpen;
 
@@ -5246,7 +5899,7 @@
       setPlayDeckOpen(false);
     }
     if (fpInstrument && fpInstrument.isModulatorOpen()) {
-      fpInstrument.closeModulator();
+      fpInstrument.closeModulator(true);
     }
     state.activeLens = lensName === "ground" ? "ground" : "horizon";
     if (fpInstrument) {
@@ -5272,14 +5925,14 @@
   });
 
   tabDropBtn.addEventListener("click", function () {
-    if (!plantSheet.hidden) {
+    if (isLayerOpen(plantSheet)) {
       closeAllSheets();
       syncDockButtons();
       return;
     }
     hideWelcomeCard();
     setPlayDeckOpen(false);
-    if (fpInstrument && fpInstrument.isModulatorOpen()) fpInstrument.closeModulator();
+    if (fpInstrument && fpInstrument.isModulatorOpen()) fpInstrument.closeModulator(true);
     closeAllSheets();
     state.activeLens = "ground";
     if (fpInstrument) {
@@ -5291,14 +5944,14 @@
   });
 
   tabEchoesBtn.addEventListener("click", function () {
-    if (!echoesSheet.hidden) {
+    if (isLayerOpen(echoesSheet)) {
       closeAllSheets();
       syncDockButtons();
       return;
     }
     hideWelcomeCard();
     setPlayDeckOpen(false);
-    if (fpInstrument && fpInstrument.isModulatorOpen()) fpInstrument.closeModulator();
+    if (fpInstrument && fpInstrument.isModulatorOpen()) fpInstrument.closeModulator(true);
     closeAllSheets();
     openEchoesSheet();
     syncDockButtons();
@@ -5357,14 +6010,14 @@
   }
 
   regionPickerBtn.addEventListener("click", function () {
-    var opening = regionSheet.hidden;
+    var opening = !isLayerOpen(regionSheet);
     hideWelcomeCard();
     setPlayDeckOpen(false);
-    if (fpInstrument && fpInstrument.isModulatorOpen()) fpInstrument.closeModulator();
+    if (fpInstrument && fpInstrument.isModulatorOpen()) fpInstrument.closeModulator(true);
     closeAllSheets();
     if (opening) {
       rebuildRegionList();
-      regionSheet.hidden = false;
+      openAnimatedLayer(regionSheet);
       regionPickerBtn.setAttribute("aria-expanded", "true");
     }
     syncDockButtons();
@@ -5402,7 +6055,7 @@
     shareRegionLinkBtn.addEventListener("click", function () {
       var shareUrl = buildParkShareUrl(state.region);
       copyTextToClipboard(shareUrl, function () {
-        sound.playChime([440, 554.37, 659.25], 0.65);
+        sound.playFoley("anchor", { freqs: [440, 554.37, 659.25] });
         shareRegionLinkBtn.innerHTML = "&#10022; Park Link Copied";
         setTimeout(function () {
           shareRegionLinkBtn.innerHTML = "&#8599; Share Park Link";
@@ -5435,8 +6088,8 @@
         weatherReadout.textContent =
           m === "dusk" ? "Amber Dusk" : m === "rain" ? "Wet Slate Rain" : m === "herbarium" ? "Paper Zine" : "Nocturnal";
       }
-      if (m === "herbarium") document.documentElement.setAttribute("data-atmo", "herbarium");
-      else document.documentElement.removeAttribute("data-atmo");
+      if (m === "twilight") document.documentElement.removeAttribute("data-atmo");
+      else document.documentElement.setAttribute("data-atmo", m);
     });
   });
 
@@ -5548,7 +6201,7 @@
 
       plantMicBtn.textContent = "Opening Mic...";
       navigator.mediaDevices.getUserMedia({ audio: true, video: false }).then(function (stream) {
-        if (plantSheet.hidden || selectedPlantSource !== "mic") {
+        if (!isLayerOpen(plantSheet) || selectedPlantSource !== "mic") {
           stream.getTracks().forEach(function (t) { t.stop(); });
           return;
         }
@@ -5585,6 +6238,7 @@
             pendingMicBlob = blob;
             pendingMicBuffer = audioBuf;
             var dSec = audioBuf.duration.toFixed(1);
+            plantMicBtn.classList.add("has-audio");
             plantMicBtn.textContent = "\u25CF Re-record Take (" + dSec + "s)";
             if (plantAuditionBtn) {
               plantAuditionBtn.hidden = false;
@@ -5594,6 +6248,7 @@
               plantTitleInput.value = selectedPlantKind === "easter-egg" ? "Spoken Field Stone" : "Field Voice Loop";
             }
             syncPlantAudioBadge();
+            sound.playFoley("pop");
           }).catch(function () {
             plantMicBtn.textContent = "Decode error · tap to retry";
           });
@@ -5644,6 +6299,7 @@
         pendingFileBlob = file;
         pendingFileBuffer = audioBuf;
         pendingFileLabel = cleanBase.slice(0, 14);
+        plantFilePickBtn.classList.add("has-audio");
         plantFilePickBtn.textContent = "\u266B " + cleanBase + " (" + audioBuf.duration.toFixed(1) + "s)";
         if (plantFileAuditionBtn) {
           plantFileAuditionBtn.hidden = false;
@@ -5653,6 +6309,7 @@
           plantTitleInput.value = cleanBase.slice(0, 28);
         }
         syncPlantAudioBadge();
+        sound.playFoley("pop");
       }).catch(function () {
         plantFilePickBtn.textContent = "Unsupported audio · try MP3 / WAV / M4A";
       });
@@ -5687,7 +6344,7 @@
     viewCam.targetCyRatio = 0.24;
     syncPlantAudioBadge();
     syncPlantPreview();
-    plantSheet.hidden = false;
+    openAnimatedLayer(plantSheet);
   }
 
   closePlantSheetBtn.addEventListener("click", function () {
@@ -5778,6 +6435,7 @@
       kind: selectedPlantKind,
       stem: chosenStem,
       hasCustomAudio: Boolean(customBuf),
+      isUserDropped: true,
       noteIdx: idx,
       lat: walker.lat,
       lon: walker.lon,
@@ -5793,6 +6451,7 @@
     saveState();
     closeAllSheets();
     syncDockButtons();
+    sound.playFoley("anchor", { freqs: [293.66, 369.99, 440.0, 554.37] });
     triggerDropEntryWelcome(newDrop, 0);
   });
 
@@ -5817,10 +6476,14 @@
   }
 
   function syncLiveTapeButtonUi() {
-    if (!playLiveTapeBtn) return;
     var playing = sound.isLiveTapePlaying();
-    playLiveTapeBtn.textContent = playing ? "\u25A0 Stop Tape" : "\u25B6 Play Tape";
-    playLiveTapeBtn.setAttribute("aria-pressed", playing ? "true" : "false");
+    if (playLiveTapeBtn) {
+      playLiveTapeBtn.textContent = playing ? "\u25A0 Stop Tape" : "\u25B6 Play Tape";
+      playLiveTapeBtn.setAttribute("aria-pressed", playing ? "true" : "false");
+    }
+    if (tabEchoesBtn) {
+      tabEchoesBtn.classList.toggle("is-tape-playing", playing);
+    }
   }
   sound.setOnTapeStateChange(syncLiveTapeButtonUi);
 
@@ -5866,16 +6529,7 @@
       mainBtn.addEventListener("click", function () {
         closeAllSheets();
         syncDockButtons();
-        sound.init();
-        if (fpInstrument) {
-          fpInstrument.pointTowardCoord(glp.lat, glp.lon);
-          viewCam.yaw = fpInstrument.getHeading();
-        }
-        if (!state.gpsLive) {
-          walker.targetLat = glp.lat;
-          walker.targetLon = glp.lon;
-          walker.pendingModulateDrop = null;
-        }
+        handleTapGhostLoop(glp);
       });
       wrap.appendChild(mainBtn);
 
@@ -5891,6 +6545,7 @@
           var arr = state.region.ghostLoops || [];
           var idx = arr.indexOf(glp);
           if (idx >= 0) arr.splice(idx, 1);
+          sound.playFoley("crackle");
           saveState();
           syncWeaveButtonUi();
           renderEchoesFireflyLoops();
@@ -5973,7 +6628,7 @@
     });
 
     renderEchoesFireflyLoops();
-    echoesSheet.hidden = false;
+    openAnimatedLayer(echoesSheet);
   }
 
   closeEchoesSheetBtn.addEventListener("click", function () {
@@ -5995,13 +6650,59 @@
   // ---------------------------------------------------------------------------
   // 9A-3. Eyes-Up / Grass Light-Field OLED Curtain ("Phone gets out of the way")
   // ---------------------------------------------------------------------------
+  var lastCurtainTextAt = 0;
+
+  function updateCurtainLiveStatus(force) {
+    if (!curtainStatusLine) return;
+    var nowMs = performance.now();
+    if (!force && nowMs - lastCurtainTextAt < 480) return;
+    lastCurtainTextAt = nowMs;
+
+    var tapePlaying = sound.isLiveTapePlaying();
+    if (state.eyesUpMode === "grass") {
+      curtainStatusLine.textContent = tapePlaying
+        ? "Blanket Set tape playing · phones breathing in unison · tap anywhere to wake"
+        : "Resting face-up on the grass · tap anywhere to wake screen";
+      return;
+    }
+
+    if (tapePlaying) {
+      curtainStatusLine.textContent = "Live Set Tape playing · " + (state.region.shortName || state.region.name) + " · tap to wake";
+      return;
+    }
+
+    if (state.inPerfectSpot) {
+      curtainStatusLine.textContent = "\u2726 Standing in The Perfect Spot · full stereo mix aligned · tap to wake";
+      return;
+    }
+
+    var nearest = null;
+    var bestD = Infinity;
+    var drops = (state.region && state.region.drops) || [];
+    for (var i = 0; i < drops.length; i++) {
+      var dm = distanceMeters(walker.lat, walker.lon, drops[i].lat, drops[i].lon);
+      if (dm < bestD) {
+        bestD = dm;
+        nearest = drops[i];
+      }
+    }
+
+    if (nearest && bestD <= (nearest.outerM || 46)) {
+      curtainStatusLine.textContent = "Inside " + (nearest.title || nearest.label) + " · audio & GPS live · tap to wake";
+    } else if (nearest && bestD < 260) {
+      curtainStatusLine.textContent = (nearest.label || "Next stem") + " " + Math.round(bestD * 3.28084) + " ft away · follow your ears · tap to wake";
+    } else {
+      curtainStatusLine.textContent = "Follow your ears through the trees · tap anywhere to wake screen";
+    }
+  }
+
   function openEyesUpCurtain(mode) {
     if (!eyesUpCurtain) return;
     state.eyesUpMode = mode === "grass" ? "grass" : "walk";
     state.eyesUpOpen = true;
     hideWelcomeCard();
     closeAllSheets();
-    if (fpInstrument && fpInstrument.isModulatorOpen()) fpInstrument.closeModulator();
+    if (fpInstrument && fpInstrument.isModulatorOpen()) fpInstrument.closeModulator(true);
     syncDockButtons();
     sound.init();
     requestScreenWakeLock();
@@ -6015,18 +6716,18 @@
         ? "GRASS LIGHT FIELD · FACE-UP BLANKET MODE"
         : "EYES-UP WALK · AUDIO & GPS LIVE";
     }
-    if (curtainStatusLine) {
-      curtainStatusLine.textContent = state.eyesUpMode === "grass"
-        ? "Breathing softly with the set · tap anywhere to wake screen"
-        : "Follow your ears through the trees · tap anywhere to wake screen";
-    }
-    eyesUpCurtain.hidden = false;
+    updateCurtainLiveStatus(true);
+    openAnimatedLayer(eyesUpCurtain);
   }
 
-  function closeEyesUpCurtain() {
+  function closeEyesUpCurtain(silent) {
     if (!eyesUpCurtain) return;
+    var wasOpen = state.eyesUpOpen;
     state.eyesUpOpen = false;
-    eyesUpCurtain.hidden = true;
+    closeAnimatedLayer(eyesUpCurtain, 500);
+    if (wasOpen && !silent) {
+      sound.playFoley("curtainWake");
+    }
     scheduleViewportResync();
   }
 
@@ -6038,12 +6739,14 @@
 
   if (eyesUpCurtain) {
     eyesUpCurtain.addEventListener("click", function () {
-      closeEyesUpCurtain();
+      closeEyesUpCurtain(false);
     });
   }
 
   function renderEyesUpCurtain(tSec) {
     if (!state.eyesUpOpen || !curtainCanvas || !curtainCtx) return;
+    updateCurtainLiveStatus(false);
+
     var w = state.vw;
     var h = state.vh;
     var ctx = curtainCtx;
@@ -6068,10 +6771,10 @@
     var cx = w * 0.5;
     var cy = h * 0.44;
     var baseR = Math.min(w, h) * (isGrass ? 0.28 : 0.21);
-    var pulseR = baseR * (0.86 + breath * 0.24 + state.playEnergy * 0.14);
+    var pulseR = baseR * (0.86 + breath * 0.24 + state.playEnergy * 0.14 + state.tapeEnergy * 0.16);
 
     var halo = ctx.createRadialGradient(cx, cy, 4, cx, cy, pulseR * 1.65);
-    halo.addColorStop(0, "rgba(" + rgb + ", " + ((isGrass ? 0.22 : 0.13) * (0.55 + breath * 0.45)).toFixed(3) + ")");
+    halo.addColorStop(0, "rgba(" + rgb + ", " + ((isGrass ? 0.22 : 0.13) * (0.55 + breath * 0.45 + state.tapeEnergy * 0.22)).toFixed(3) + ")");
     halo.addColorStop(0.55, "rgba(" + rgb + ", " + ((isGrass ? 0.09 : 0.05) * (0.5 + breath * 0.5)).toFixed(3) + ")");
     halo.addColorStop(1, "rgba(2, 4, 6, 0)");
     ctx.fillStyle = halo;
@@ -6079,7 +6782,7 @@
     ctx.arc(cx, cy, pulseR * 1.65, 0, Math.PI * 2);
     ctx.fill();
 
-    ctx.strokeStyle = "rgba(" + rgb + ", " + (0.16 + breath * 0.18).toFixed(3) + ")";
+    ctx.strokeStyle = "rgba(" + rgb + ", " + (0.16 + breath * 0.18 + state.tapeEnergy * 0.16).toFixed(3) + ")";
     ctx.lineWidth = 1.1;
     ctx.beginPath();
     ctx.arc(cx, cy, pulseR, 0, Math.PI * 2);
@@ -6096,7 +6799,7 @@
   }
 
   switchPassBtn.addEventListener("click", function () {
-    closeEyesUpCurtain();
+    closeEyesUpCurtain(true);
     hideWelcomeCard();
     closeAllSheets();
     setPlayDeckOpen(false);
@@ -6222,14 +6925,14 @@
       copyQrLinkBtn.innerHTML = "&#8599; Copy Invite Link";
     }
     renderQrMatrixSvg(buildShowInviteUrl(targetReg));
-    qrModal.hidden = false;
+    openAnimatedLayer(qrModal);
   }
 
   if (copyQrLinkBtn) {
     copyQrLinkBtn.addEventListener("click", function () {
       var targetReg = state.entered ? state.region : findRegion(state.bootChoice === "my-gps" ? "guthrie" : state.bootChoice);
       copyTextToClipboard(buildShowInviteUrl(targetReg), function () {
-        sound.playChime([554.37, 659.25], 0.55);
+        sound.playFoley("anchor", { freqs: [440, 554.37, 659.25] });
         copyQrLinkBtn.innerHTML = "&#10022; Invite Link Copied";
         setTimeout(function () {
           copyQrLinkBtn.innerHTML = "&#8599; Copy Invite Link";
@@ -6240,12 +6943,15 @@
 
   bootScanQrBtn.addEventListener("click", openQrInviteModal);
   openQrFromEchoes.addEventListener("click", openQrInviteModal);
-  closeQrModalBtn.addEventListener("click", function () { qrModal.hidden = true; });
+  closeQrModalBtn.addEventListener("click", function () { closeAnimatedLayer(qrModal, 280); });
   qrModal.addEventListener("click", function (e) {
-    if (e.target === qrModal) qrModal.hidden = true;
+    if (e.target === qrModal) {
+      sound.playFoley("sheetClose");
+      closeAnimatedLayer(qrModal, 280);
+    }
   });
   qrJumpBeaconBtn.addEventListener("click", function () {
-    qrModal.hidden = true;
+    closeAnimatedLayer(qrModal, 260);
     if (!state.entered) performEnterExperience();
     closeAllSheets();
     syncDockButtons();
@@ -6400,7 +7106,18 @@
       } catch (_) {}
     }
 
-    function renderPage(nextIdx) {
+    var guideContentEl = guideCardEl ? guideCardEl.querySelector(".guide-zine-content") : null;
+
+    function triggerPageTurnAnim() {
+      [guideArtPlateEl, guideContentEl].forEach(function (el) {
+        if (!el) return;
+        el.classList.remove("is-turning");
+        void el.offsetWidth;
+        el.classList.add("is-turning");
+      });
+    }
+
+    function renderPage(nextIdx, animateTurn) {
       pageIdx = clamp(nextIdx, 0, pages.length - 1);
       var pg = pages[pageIdx];
 
@@ -6485,6 +7202,9 @@
           guideNextBtn.textContent = header.nextLabel || "Next \u2192";
         }
       }
+      if (animateTurn !== false) {
+        triggerPageTurnAnim();
+      }
     }
 
     function openGuide(startIdx) {
@@ -6495,15 +7215,15 @@
           ? (header.closeInsideLabel || "Close")
           : (header.skipLabel || "Choose Park");
       }
-      renderPage(typeof startIdx === "number" ? startIdx : 0);
-      fieldGuideModal.hidden = false;
+      renderPage(typeof startIdx === "number" ? startIdx : 0, false);
+      openAnimatedLayer(fieldGuideModal);
       syncIntroMusicState();
       scheduleViewportResync();
     }
 
     function closeGuide(enterDirectly) {
       markSeen();
-      fieldGuideModal.hidden = true;
+      closeAnimatedLayer(fieldGuideModal, 300);
       if (enterDirectly && !state.entered) {
         // Call performEnterExperience directly inside the trusted click event so iOS Motion + GPS + Web Audio unlock cleanly
         performEnterExperience();
@@ -6524,20 +7244,21 @@
 
     fieldGuideModal.addEventListener("click", function (e) {
       if (e.target === fieldGuideModal) {
+        sound.playFoley("sheetClose");
         closeGuide(false);
       }
     });
 
     if (guidePrevBtn) {
       guidePrevBtn.addEventListener("click", function () {
-        if (pageIdx > 0) renderPage(pageIdx - 1);
+        if (pageIdx > 0) renderPage(pageIdx - 1, true);
       });
     }
 
     if (guideNextBtn) {
       guideNextBtn.addEventListener("click", function () {
         if (pageIdx < pages.length - 1) {
-          renderPage(pageIdx + 1);
+          renderPage(pageIdx + 1, true);
         } else {
           closeGuide(!state.entered);
         }
@@ -6572,11 +7293,11 @@
         swipeStartY = null;
         if (Math.abs(dx) > 46 && Math.abs(dx) > Math.abs(dy) * 1.35) {
           if (dx < 0 && pageIdx < pages.length - 1) {
-            sound.playTypewriterClick("soft", false);
-            renderPage(pageIdx + 1);
+            sound.playFoley("crackle");
+            renderPage(pageIdx + 1, true);
           } else if (dx > 0 && pageIdx > 0) {
-            sound.playTypewriterClick("soft", false);
-            renderPage(pageIdx - 1);
+            sound.playFoley("crackle");
+            renderPage(pageIdx - 1, true);
           }
         }
       });
@@ -6584,16 +7305,16 @@
 
     // Keyboard navigation while Field Guide is open
     window.addEventListener("keydown", function (e) {
-      if (fieldGuideModal.hidden) return;
+      if (!isLayerOpen(fieldGuideModal)) return;
       if (e.key === "Escape") {
         e.preventDefault();
         closeGuide(false);
       } else if (e.key === "ArrowRight") {
         e.preventDefault();
-        if (pageIdx < pages.length - 1) renderPage(pageIdx + 1);
+        if (pageIdx < pages.length - 1) renderPage(pageIdx + 1, true);
       } else if (e.key === "ArrowLeft") {
         e.preventDefault();
-        if (pageIdx > 0) renderPage(pageIdx - 1);
+        if (pageIdx > 0) renderPage(pageIdx - 1, true);
       }
     });
 
@@ -6661,6 +7382,16 @@
     return null;
   }
 
+  function pickGroundLoopAt(sx, sy) {
+    for (var i = state.loopHitBoxes.length - 1; i >= 0; i--) {
+      var lb = state.loopHitBoxes[i];
+      if (Math.hypot(sx - lb.sx, sy - lb.sy) <= lb.r) {
+        return lb.loop;
+      }
+    }
+    return null;
+  }
+
   var pointers = new Map();
   var lastPinchDist = 0;
   var dragMoved = 0;
@@ -6668,18 +7399,20 @@
 
   function hasAnyGroundOverlayOpen() {
     return (
-      !regionSheet.hidden ||
-      !echoesSheet.hidden ||
-      !plantSheet.hidden ||
+      isLayerOpen(regionSheet) ||
+      isLayerOpen(echoesSheet) ||
+      isLayerOpen(plantSheet) ||
       state.playDeckOpen ||
       Boolean(fpInstrument && fpInstrument.isModulatorOpen())
     );
   }
 
   function dismissAllGroundOverlays() {
+    var hadSheet = isLayerOpen(regionSheet) || isLayerOpen(echoesSheet) || isLayerOpen(plantSheet) || state.playDeckOpen;
     closeAllSheets();
     if (state.playDeckOpen) setPlayDeckOpen(false);
-    if (fpInstrument && fpInstrument.isModulatorOpen()) fpInstrument.closeModulator();
+    if (fpInstrument && fpInstrument.isModulatorOpen()) fpInstrument.closeModulator(hadSheet);
+    if (hadSheet) sound.playFoley("sheetClose");
     syncDockButtons();
   }
 
@@ -6729,32 +7462,44 @@
     pointers.delete(e.pointerId);
     if (pointers.size < 2) lastPinchDist = 0;
     if (pointers.size === 0 && dragMoved < 11) {
+      var plantClosed = !isLayerOpen(plantSheet);
       var hitArchive = pickArchiveRegionAt(e.clientX, e.clientY);
-      if (hitArchive && plantSheet.hidden) {
+      if (hitArchive && plantClosed) {
         dismissAllGroundOverlays();
+        sound.playFoley("lens", { dir: "up" });
         viewCam.targetDistM = 86;
         activateRegion(hitArchive, true);
         triggerParkArrivalWelcome(hitArchive);
         return;
       }
       var hitDrop = pickOverworldDropAt(e.clientX, e.clientY);
+      var hitLoop = !hitDrop ? pickGroundLoopAt(e.clientX, e.clientY) : null;
       if (hadOpenOverlayOnDown) {
         hadOpenOverlayOnDown = false;
-        if (hitDrop && plantSheet.hidden) {
+        if (hitDrop && plantClosed) {
           closeAllSheets();
           syncDockButtons();
+          sound.playFoley("pop");
           focusOrApproachDrop(hitDrop);
+        } else if (hitLoop && plantClosed) {
+          closeAllSheets();
+          syncDockButtons();
+          handleTapGhostLoop(hitLoop);
         } else {
           dismissAllGroundOverlays();
         }
         return;
       }
       if (hitDrop) {
+        sound.playFoley("pop");
         focusOrApproachDrop(hitDrop);
+      } else if (hitLoop) {
+        handleTapGhostLoop(hitLoop);
       } else if (!state.gpsLive) {
         var camP = getCameraParams();
         var g = screenToGroundMeters(camP, e.clientX, e.clientY);
         if (g) {
+          sound.playFoley("step");
           var dest = offsetLatLon(walker.lat, walker.lon, g.eastM, g.northM);
           walker.targetLat = dest.lat;
           walker.targetLon = dest.lon;
@@ -6811,10 +7556,22 @@
       hideWelcomeCard();
     }
 
-    // 2. Advance Live-Play Granular Cloud, 3D Ghost Loops & Cymatic Ripples
+    // 2. Advance Live-Play Granular Cloud, 3D Ghost Loops, Atmosphere & Vinyl Texture
     var tiltNorm = fpInstrument ? fpInstrument.getTiltNorm() : 0.5;
     sound.stepGranularCloud(dt, tiltNorm);
     stepSpatialGhostLoops(now, dt);
+
+    state.atmoCurrent = lerp(state.atmoCurrent, state.atmoNum, Math.min(1, dt * 4.5));
+    state.tapeEnergy = Math.max(0, state.tapeEnergy - dt * 1.45);
+
+    var vinylBed = sound.isIntroDesired()
+      ? 0.48
+      : sound.isLiveTapePlaying()
+      ? 0.68
+      : (!state.gpsLive || state.gpsSpeedMps <= 5.2) && (state.atmoMode === "dusk" || state.atmoMode === "herbarium")
+      ? 0.34
+      : 0.0;
+    sound.stepVinylTexture(dt, vinylBed);
 
     var targetPlayEnergy = clamp(sound.getActiveNoteCount() * 0.36, 0, 1);
     state.playEnergy = lerp(state.playEnergy, targetPlayEnergy, Math.min(1, dt * 6.5));
@@ -6842,7 +7599,7 @@
         walker.lon = moved.lon;
         recordFootstep(walker.lat, walker.lon);
         if (fpInstrument) fpInstrument.notifyStride(step);
-        if (!plantSheet.hidden) syncPlantPreview();
+        if (isLayerOpen(plantSheet)) syncPlantPreview();
       } else {
         var modDrop = walker.pendingModulateDrop;
         walker.targetLat = null;
@@ -6880,7 +7637,7 @@
     }
 
     var drawerOpen = state.playDeckOpen || (fpInstrument && fpInstrument.isModulatorOpen());
-    if (plantSheet.hidden) {
+    if (!isLayerOpen(plantSheet)) {
       viewCam.targetCyRatio = drawerOpen ? 0.41 : 0.58;
     }
 
@@ -6920,7 +7677,6 @@
 
     var perfectGlow = clamp((stemOverlap - 1.05) / 1.1, 0, 1);
 
-    state.atmoCurrent = lerp(state.atmoCurrent, state.atmoNum, Math.min(1, dt * 4.5));
     var tileZoom = viewCam.distM > 180 ? 16.5 : 17.55;
     var sq = earth.renderSquare(walker.lat, walker.lon, tileZoom);
     var spanM = sq.sizePx * metersPerPixel(walker.lat, tileZoom);
@@ -6941,7 +7697,7 @@
         dreamMix: state.dreamMix,
         deviceMode: state.opticalMode === "device" ? 1.0 : 0.0,
         perfectGlow: perfectGlow,
-        playEnergy: state.playEnergy,
+        playEnergy: Math.max(state.playEnergy, state.tapeEnergy * 0.85),
         welcomeBloom: state.welcomeBloom,
         drops: dropMetrics
       });
@@ -7000,6 +7756,7 @@
     ctx.scale(state.dpr, state.dpr);
     ctx.clearRect(0, 0, vw, vh);
     state.projectedHitBoxes = [];
+    state.loopHitBoxes = [];
 
     // A. Golden Triad Constellation Threads connecting the 3 primary stems
     ctx.save();
@@ -7105,6 +7862,12 @@
           ctx.arc(ox, oy, 1.8 + pulse * 1.4, 0, Math.PI * 2);
           ctx.fill();
         }
+        state.loopHitBoxes.push({
+          loop: glp.ref || glp,
+          sx: gp.sx,
+          sy: gp.sy,
+          r: 24
+        });
       }
       ctx.restore();
     }
@@ -7139,7 +7902,7 @@
 
     // I. Regional Archive Perimeter Compass (zoomed-out Overview > 205m: places & bearings only, zero counts)
     state.archiveHitBoxes = [];
-    if (camP.distM > 205 && plantSheet.hidden) {
+    if (camP.distM > 205 && !isLayerOpen(plantSheet)) {
       drawRegionalArchiveCompass(ctx, camP, vw, vh, isZine, occupiedRects);
     }
 

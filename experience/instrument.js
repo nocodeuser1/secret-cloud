@@ -107,7 +107,7 @@
     "uniform vec2 u_earthStep;",
     "uniform float u_time;",
     "uniform float u_heading;",
-    "uniform float u_horizonY;",
+    "uniform float u_pitch;",
     "uniform float u_arMix;",
     "uniform float u_camMix;",
     "uniform float u_camMirror;",
@@ -158,50 +158,72 @@
     "}",
 
     "void main() {",
-    "  float fovTan = 0.6745;",
-    "  float xNorm = (v_uv.x - 0.5) * 2.0;",
-    "  float viewAng = atan(xNorm * fovTan);",
-    "  float worldAz = u_heading + viewAng;",
-    "  float dy = v_uv.y - u_horizonY;",
+    "  float tanHalfV = 0.64;",
+    "  float aspect = u_res.x / max(1.0, u_res.y);",
+    "  float cx = (v_uv.x - 0.5) * 2.0 * tanHalfV * aspect;",
+    "  float cy = (0.5 - v_uv.y) * 2.0 * tanHalfV;",
+    "  vec3 camRay = normalize(vec3(cx, cy, 1.0));",
+
+    "  float cp = cos(u_pitch);",
+    "  float sp = sin(u_pitch);",
+    "  vec3 pRay = vec3(",
+    "    camRay.x,",
+    "    camRay.y * cp + camRay.z * sp,",
+    "    camRay.z * cp - camRay.y * sp",
+    "  );",
+
+    "  float sh = sin(u_heading);",
+    "  float ch = cos(u_heading);",
+    "  vec3 rayDir = vec3(",
+    "    pRay.x * ch + pRay.z * sh,",
+    "    -pRay.x * sh + pRay.z * ch,",
+    "    pRay.y",
+    "  );",
+
+    "  float elev = asin(clamp(rayDir.z, -1.0, 1.0));",
+    "  float horizLen = length(rayDir.xy);",
+    "  float worldAz = horizLen > 0.0005 ? atan(rayDir.x, rayDir.y) : u_heading;",
+    "  float relViewAz = wrapA(worldAz - u_heading);",
 
     "  bool isZine = u_atmo > 2.5 && u_arMix > 0.5;",
     "  bool isRain = u_atmo > 1.5 && u_atmo <= 2.5;",
     "  bool isDusk = u_atmo > 0.5 && u_atmo <= 1.5;",
 
-    "  float skyT = clamp(-dy / max(0.08, u_horizonY), 0.0, 1.0);",
+    "  float skyT = clamp(elev / 1.15, 0.0, 1.0);",
     "  vec3 skyHor = isZine ? vec3(0.93, 0.89, 0.81) : isDusk ? vec3(0.32, 0.165, 0.112) : isRain ? vec3(0.115, 0.195, 0.235) : vec3(0.095, 0.205, 0.228);",
-    "  vec3 skyZen = isZine ? vec3(0.85, 0.81, 0.72) : isDusk ? vec3(0.075, 0.042, 0.058) : isRain ? vec3(0.026, 0.052, 0.072) : vec3(0.022, 0.045, 0.068);",
+    "  vec3 skyZen = isZine ? vec3(0.84, 0.80, 0.71) : isDusk ? vec3(0.068, 0.036, 0.055) : isRain ? vec3(0.022, 0.048, 0.068) : vec3(0.018, 0.040, 0.062);",
     "  vec3 arSky = mix(skyHor, skyZen, pow(skyT, 0.72));",
 
-    "  float aurN = fbm(vec2(worldAz * 1.8 + u_time * 0.04, dy * 4.2 - u_time * 0.07));",
-    "  float aurCurtain = smoothstep(0.46, 0.84, aurN) * smoothstep(0.0, 0.34, -dy) * (1.0 - smoothstep(0.24, 0.52, -dy));",
+    "  float aurN = fbm(vec2(worldAz * 1.9 + u_time * 0.04, elev * 3.4 - u_time * 0.07));",
+    "  float aurCurtain = smoothstep(0.45, 0.84, aurN) * smoothstep(0.02, 0.34, elev) * (1.0 - smoothstep(0.68, 1.32, elev));",
     "  vec3 aurBase = isDusk ? vec3(0.92, 0.54, 0.28) : isRain ? vec3(0.36, 0.74, 0.80) : vec3(0.24, 0.74, 0.62);",
     "  vec3 aurTint = mix(aurBase, u_guideHue, 0.45 + 0.35 * sin(worldAz * 2.0 + u_time * 0.4));",
     "  if (isZine) {",
     "    arSky = mix(arSky, vec3(0.76, 0.81, 0.75), aurCurtain * 0.36);",
     "  } else {",
-    "    arSky += aurCurtain * aurTint * (0.26 + u_playEnergy * 0.22 + u_welcomeBloom * 0.36);",
+    "    arSky += aurCurtain * aurTint * (0.28 + u_playEnergy * 0.22 + u_welcomeBloom * 0.36);",
     "  }",
 
     "  if (!isZine) {",
-    "    vec2 sc = vec2(worldAz * 19.3, dy * 38.0);",
+    "    vec2 starCoord = rayDir.xy / (1.0 + max(0.0, rayDir.z));",
+    "    vec2 sc = starCoord * 28.0;",
     "    vec2 si = floor(sc);",
     "    vec2 sf = fract(sc) - 0.5;",
-    "    float sh = hash(si * vec2(1.37, 2.91) + 0.13);",
+    "    float shH = hash(si * vec2(1.37, 2.91) + 0.13);",
     "    vec2 sJit = (vec2(hash(si + 7.13), hash(si + 19.37)) - 0.5) * 0.62;",
-    "    float sDist = length((sf - sJit) * vec2(1.0, 1.15));",
-    "    float starTw = 0.45 + 0.55 * sin(u_time * 1.8 + sh * 43.0);",
-    "    float pinpoint = smoothstep(0.095, 0.015, sDist) * step(0.915, sh) * smoothstep(0.05, 0.25, -dy);",
-    "    arSky += pinpoint * starTw * (isDusk ? vec3(1.0, 0.84, 0.62) : vec3(0.95, 0.87, 0.68)) * (isRain ? 0.32 : 0.72);",
+    "    float sDist = length(sf - sJit);",
+    "    float starTw = 0.45 + 0.55 * sin(u_time * 1.8 + shH * 43.0);",
+    "    float pinpoint = smoothstep(0.095, 0.015, sDist) * step(0.912, shH) * smoothstep(0.06, 0.28, elev);",
+    "    arSky += pinpoint * starTw * (isDusk ? vec3(1.0, 0.84, 0.62) : vec3(0.95, 0.87, 0.68)) * (isRain ? 0.32 : 0.78);",
     "  }",
 
-    "  float farTreeH = 0.025 + 0.022 * fbm(vec2(worldAz * 4.5, 1.7)) + 0.012 * sin(worldAz * 7.0);",
-    "  float nearSway = sin(u_time * 0.65 + worldAz * 3.0) * 0.004;",
-    "  float trailClear = 1.0 - 0.58 * exp(-pow(wrapA(viewAng - u_guide.x) * 2.6, 2.0));",
-    "  float midTreeH = (0.048 + 0.068 * pow(fbm(vec2(worldAz * 7.2 + nearSway, 4.3)), 1.35)) * trailClear;",
-    "  float inFarCanopy = smoothstep(-farTreeH - 0.008, -farTreeH + 0.006, dy) * (1.0 - smoothstep(0.004, 0.02, dy));",
-    "  float inMidCanopy = smoothstep(-midTreeH - 0.012, -midTreeH + 0.010, dy) * (1.0 - smoothstep(0.006, 0.028, dy));",
-    "  float leafTex = fbm(vec2(worldAz * 26.0, dy * 42.0));",
+    "  float farTreeH = 0.036 + 0.030 * fbm(vec2(worldAz * 4.5, 1.7)) + 0.014 * sin(worldAz * 7.0);",
+    "  float nearSway = sin(u_time * 0.65 + worldAz * 3.0) * 0.005;",
+    "  float trailClear = 1.0 - 0.58 * exp(-pow(wrapA(relViewAz - u_guide.x) * 2.6, 2.0));",
+    "  float midTreeH = (0.062 + 0.088 * pow(fbm(vec2(worldAz * 7.2 + nearSway, 4.3)), 1.35)) * trailClear;",
+    "  float inFarCanopy = smoothstep(farTreeH + 0.012, farTreeH - 0.008, elev) * smoothstep(-0.025, 0.004, elev);",
+    "  float inMidCanopy = smoothstep(midTreeH + 0.016, midTreeH - 0.012, elev) * smoothstep(-0.032, 0.006, elev);",
+    "  float leafTex = fbm(vec2(worldAz * 26.0, elev * 34.0));",
     "  vec3 farCanCol = isZine ? vec3(0.55, 0.66, 0.60) : isDusk ? vec3(0.11, 0.072, 0.075) : isRain ? vec3(0.044, 0.088, 0.112) : vec3(0.042, 0.085, 0.098);",
     "  vec3 canopyDark = isZine ? vec3(0.16, 0.36, 0.31) : isDusk ? vec3(0.072, 0.056, 0.052) : isRain ? vec3(0.032, 0.078, 0.096) : vec3(0.035, 0.075, 0.082);",
     "  vec3 canopyLite = isZine ? vec3(0.28, 0.52, 0.44) : isDusk ? vec3(0.26, 0.18, 0.12) : isRain ? vec3(0.088, 0.215, 0.228) : vec3(0.085, 0.195, 0.178);",
@@ -209,40 +231,21 @@
     "  arSky = mix(arSky, farCanCol, inFarCanopy * 0.85);",
     "  arSky = mix(arSky, canopyCol, inMidCanopy * 0.92);",
 
-    "  if (u_camMix > 0.01) {",
-    "    float viewAsp = max(0.2, u_res.x / max(1.0, u_res.y));",
-    "    float cAsp = max(0.2, u_camAspect);",
-    "    vec2 coverScale = viewAsp > cAsp ? vec2(1.0, cAsp / viewAsp) : vec2(viewAsp / cAsp, 1.0);",
-    "    float rawX = u_camMirror > 0.5 ? 1.0 - v_uv.x : v_uv.x;",
-    "    vec2 camUv = clamp((vec2(rawX, v_uv.y) - 0.5) * coverScale + 0.5, vec2(0.002), vec2(0.998));",
-    "    vec2 cStep = (1.5 / max(u_res, vec2(1.0))) * coverScale;",
-    "    vec3 camC = texture2D(u_camTex, camUv).rgb;",
-    "    float cE = luma(texture2D(u_camTex, clamp(camUv + vec2(cStep.x, 0.0), 0.001, 0.999)).rgb);",
-    "    float cW = luma(texture2D(u_camTex, clamp(camUv - vec2(cStep.x, 0.0), 0.001, 0.999)).rgb);",
-    "    float cS = luma(texture2D(u_camTex, clamp(camUv + vec2(0.0, cStep.y), 0.001, 0.999)).rgb);",
-    "    float cN = luma(texture2D(u_camTex, clamp(camUv - vec2(0.0, cStep.y), 0.001, 0.999)).rgb);",
-    "    float camEdge = clamp(length(vec2(cE - cW, cS - cN)) * 3.2, 0.0, 1.0);",
-    "    vec3 camGrade = pow(clamp(camC, 0.0, 1.0), vec3(1.02, 0.97, 0.95)) * vec3(0.84, 0.93, 0.94);",
-    "    camGrade += smoothstep(0.12, 0.48, camEdge) * mix(vec3(0.32, 0.80, 0.68), u_guideHue, 0.5) * 0.34;",
-    "    arSky = mix(arSky, camGrade, u_camMix);",
-    "  }",
-
-    "  float hBand = exp(-abs(dy) * 11.0);",
+    "  float hBand = exp(-abs(elev) * 9.5);",
     "  vec3 devVoid = vec3(0.016, 0.030, 0.041) + hBand * mix(vec3(0.04, 0.13, 0.13), u_guideHue * 0.16, 0.45);",
     "  vec3 col = mix(devVoid, arSky, u_arMix);",
 
-    "  float isGround = smoothstep(-0.006, 0.016, dy);",
+    "  float isGround = smoothstep(0.010, -0.014, rayDir.z);",
     "  float eyeH = 1.65 + sin(u_walkPhase) * 0.035;",
-    "  float safeDy = max(dy, 0.009);",
-    "  float zFwd = min(135.0, eyeH / (safeDy * 1.75));",
-    "  float xRight = xNorm * fovTan * zFwd;",
-    "  float groundFog = exp(-zFwd * 0.021);",
+    "  float tGround = min(150.0, eyeH / max(0.011, -rayDir.z));",
+    "  float eastM = rayDir.x * tGround;",
+    "  float northM = rayDir.y * tGround;",
+    "  float xRight = pRay.x * tGround;",
+    "  float zFwd = pRay.z * tGround;",
+    "  float rGround = length(vec2(eastM, northM));",
+    "  float groundFog = exp(-rGround * 0.020);",
 
     "  if (isGround > 0.005) {",
-    "    float sinH = sin(u_heading);",
-    "    float cosH = cos(u_heading);",
-    "    float eastM = xRight * cosH + zFwd * sinH;",
-    "    float northM = -xRight * sinH + zFwd * cosH;",
     "    vec2 eUv = vec2(0.5 + eastM / u_earthSpanM.x, 0.5 - northM / u_earthSpanM.y);",
     "    vec2 cUv = clamp(eUv, vec2(0.004), vec2(0.996));",
 
@@ -260,7 +263,7 @@
     "    float foliage = smoothstep(-0.01, 0.075, greenDom);",
     "    float sunClearing = smoothstep(0.36, 0.74, satLum) * (1.0 - foliage * 0.55);",
     "    float mistN = fbm(vec2(eastM, northM) * 0.085 + vec2(u_time * 0.14, -u_time * 0.09));",
-    "    float nearDetail = (fbm(vec2(eastM, northM) * 1.9) - 0.5) * (1.0 - smoothstep(2.0, 20.0, zFwd));",
+    "    float nearDetail = (fbm(vec2(eastM, northM) * 1.9) - 0.5) * (1.0 - smoothstep(2.0, 20.0, rGround));",
 
     "    vec3 arGround;",
     "    if (isZine) {",
@@ -272,7 +275,7 @@
     "      vec3 dLeaf = mix(vec3(0.14, 0.22, 0.17), vec3(0.48, 0.34, 0.19), clamp(foliage * 0.8 + satLum * 0.35, 0.0, 1.0));",
     "      arGround = mix(dSoil, dLeaf, foliage * 0.74);",
     "      arGround = mix(arGround, satAvg * vec3(1.06, 0.92, 0.78), 0.32 * groundFog);",
-    "      arGround += contour * vec3(0.95, 0.68, 0.34) * (0.36 + 0.26 * smoothstep(3.0, 14.0, zFwd)) * groundFog;",
+    "      arGround += contour * vec3(0.95, 0.68, 0.34) * (0.36 + 0.26 * smoothstep(3.0, 14.0, rGround)) * groundFog;",
     "      arGround += smoothstep(0.46, 0.82, mistN) * vec3(0.44, 0.24, 0.14) * 0.24 * groundFog;",
     "    } else if (isRain) {",
     "      vec3 rSoil = mix(vec3(0.025, 0.050, 0.070), vec3(0.095, 0.175, 0.225), clamp(satLum * 0.8 + 0.15 + nearDetail * 0.32, 0.0, 1.0));",
@@ -289,7 +292,7 @@
     "      arGround = mix(vec3(0.028, 0.062, 0.074), vec3(0.085, 0.225, 0.202), clamp(foliage * 0.75 + satLum * 0.35 + nearDetail * 0.38, 0.0, 1.0));",
     "      arGround = mix(arGround, satAvg * vec3(0.82, 0.96, 0.90), 0.34 * groundFog);",
     "      arGround = mix(arGround, vec3(0.18, 0.24, 0.23), sunClearing * 0.42);",
-    "      arGround += contour * mix(vec3(0.24, 0.68, 0.58), vec3(0.92, 0.72, 0.38), sunClearing + 0.25) * (0.34 + 0.26 * smoothstep(3.0, 14.0, zFwd)) * groundFog;",
+    "      arGround += contour * mix(vec3(0.24, 0.68, 0.58), vec3(0.92, 0.72, 0.38), sunClearing + 0.25) * (0.34 + 0.26 * smoothstep(3.0, 14.0, rGround)) * groundFog;",
     "      arGround += smoothstep(0.46, 0.82, mistN) * vec3(0.14, 0.34, 0.32) * 0.22 * groundFog;",
     "    }",
 
@@ -298,47 +301,152 @@
     "      arGround = mix(satAvg, arGround, clamp(u_dreamMix, 0.0, 1.0));",
     "    }",
 
+    "    // Subtle glowing sanctuary ring right beneath your feet when you tilt down",
+    "    float feetRing = exp(-abs(rGround - 1.45) * 4.5) * 0.38 + exp(-rGround * 1.1) * 0.22;",
+    "    if (isZine) {",
+    "      arGround = mix(arGround, vec3(0.72, 0.30, 0.14), feetRing * 0.42);",
+    "    } else {",
+    "      arGround += mix(vec3(0.39, 0.82, 0.70), u_guideHue, 0.45) * feetRing * 0.44;",
+    "    }",
+
     "    // Live-play granular pad & Live Tape standing-wave shimmer across the earth around your feet",
     "    if (u_playEnergy > 0.01) {",
-    "      float rFeet = length(vec2(xRight, zFwd));",
-    "      float cymPlay = smoothstep(0.45, 0.98, 0.5 + 0.5 * sin(rFeet * 1.25 - u_time * 6.2));",
-    "      float playMask = exp(-rFeet * 0.055) * u_playEnergy;",
+    "      float cymPlay = smoothstep(0.45, 0.98, 0.5 + 0.5 * sin(rGround * 1.25 - u_time * 6.2));",
+    "      float playMask = exp(-rGround * 0.055) * u_playEnergy;",
     "      vec3 waveCol = isZine ? vec3(0.18, 0.48, 0.40) : mix(vec3(0.39, 0.82, 0.70), vec3(0.92, 0.71, 0.36), cymPlay);",
     "      arGround += waveCol * cymPlay * playMask * (isZine ? 0.26 : 0.46);",
     "    }",
 
-    "    if (u_camMix > 0.01) {",
-    "      vec3 camFloor = arSky;",
-    "      vec3 arCamFloor = camFloor + contour * u_guideHue * 0.16 * groundFog + arGround * 0.16;",
-    "      arGround = mix(arGround, arCamFloor, u_camMix);",
-    "    }",
-
-    "    float reliefPhase = satLum * 22.0 + mistN * 3.8 + zFwd * 0.32;",
+    "    float reliefPhase = satLum * 22.0 + mistN * 3.8 + rGround * 0.32;",
     "    float isoLine = smoothstep(0.82, 0.99, 0.5 + 0.5 * cos(reliefPhase));",
-    "    float gridR = smoothstep(0.91, 0.995, 0.5 + 0.5 * cos(zFwd * 1.15 - u_time * 0.9));",
+    "    float gridR = smoothstep(0.91, 0.995, 0.5 + 0.5 * cos(rGround * 1.15 - u_time * 0.9));",
     "    vec3 devGround = vec3(0.015, 0.028, 0.036);",
     "    devGround += (contour * 0.62 + isoLine * 0.34 + gridR * 0.16) * mix(vec3(0.22, 0.68, 0.58), u_guideHue, 0.36) * groundFog;",
 
     "    vec3 groundMix = mix(devGround, arGround, u_arMix);",
-    "    float skyHorizonDim = isZine ? 1.0 : mix(0.72, 0.98, u_camMix);",
+    "    float skyHorizonDim = isZine ? 1.0 : 0.74;",
     "    groundMix = mix(mix(devVoid, arSky * skyHorizonDim, u_arMix), groundMix, groundFog);",
     "    col = mix(col, groundMix, isGround);",
     "  }",
 
+    "  // Thick, 100% Stylized Interactive AR Artistic Transformation over live iPhone camera",
+    "  // Zero raw camera pass-through: extracts real-world structure, edges & light to paint a living world",
+    "  if (u_camMix > 0.01 && u_arMix > 0.05) {",
+    "    float viewAsp = max(0.2, u_res.x / max(1.0, u_res.y));",
+    "    float cAsp = max(0.2, u_camAspect);",
+    "    vec2 coverScale = viewAsp > cAsp ? vec2(1.0, cAsp / viewAsp) : vec2(viewAsp / cAsp, 1.0);",
+    "    float rawX = u_camMirror > 0.5 ? 1.0 - v_uv.x : v_uv.x;",
+    "    vec2 baseCamUv = (vec2(rawX, v_uv.y) - 0.5) * coverScale + 0.5;",
+
+    "    vec2 flowSeed = baseCamUv * 4.6 + vec2(u_heading * 0.45 + u_time * 0.09, u_pitch * 0.55 - u_time * 0.06);",
+    "    vec2 brushWarp = vec2(fbm(flowSeed) - 0.5, fbm(flowSeed + vec2(5.2, 1.3)) - 0.5);",
+    "    float warpScale = (0.0062 + u_playEnergy * 0.010 + u_welcomeBloom * 0.011) * (0.68 + 0.32 * u_dreamMix);",
+    "    vec2 camUv = clamp(baseCamUv + brushWarp * warpScale, vec2(0.004), vec2(0.996));",
+    "    vec2 cStep = (2.4 / max(u_res, vec2(1.0))) * coverScale;",
+
+    "    vec3 cC  = texture2D(u_camTex, camUv).rgb;",
+    "    vec3 cN  = texture2D(u_camTex, clamp(camUv + vec2(0.0, -cStep.y), 0.002, 0.998)).rgb;",
+    "    vec3 cS  = texture2D(u_camTex, clamp(camUv + vec2(0.0,  cStep.y), 0.002, 0.998)).rgb;",
+    "    vec3 cE  = texture2D(u_camTex, clamp(camUv + vec2( cStep.x, 0.0), 0.002, 0.998)).rgb;",
+    "    vec3 cW  = texture2D(u_camTex, clamp(camUv + vec2(-cStep.x, 0.0), 0.002, 0.998)).rgb;",
+    "    vec3 cNE = texture2D(u_camTex, clamp(camUv + vec2( cStep.x, -cStep.y), 0.002, 0.998)).rgb;",
+    "    vec3 cSW = texture2D(u_camTex, clamp(camUv + vec2(-cStep.x,  cStep.y), 0.002, 0.998)).rgb;",
+    "    vec3 cNW = texture2D(u_camTex, clamp(camUv + vec2(-cStep.x, -cStep.y), 0.002, 0.998)).rgb;",
+    "    vec3 cSE = texture2D(u_camTex, clamp(camUv + vec2( cStep.x,  cStep.y), 0.002, 0.998)).rgb;",
+
+    "    vec3 paintAvg = (cC * 2.0 + cN + cS + cE + cW + (cNE + cNW + cSE + cSW) * 0.5) / 8.0;",
+    "    float lumC = luma(paintAvg);",
+    "    float gx = (luma(cNE) + 2.0 * luma(cE) + luma(cSE)) - (luma(cNW) + 2.0 * luma(cW) + luma(cSW));",
+    "    float gy = (luma(cSW) + 2.0 * luma(cS) + luma(cSE)) - (luma(cNW) + 2.0 * luma(cN) + luma(cNE));",
+    "    float edgeMag = clamp(length(vec2(gx, gy)) * 2.45, 0.0, 1.0);",
+    "    float edgeLine = smoothstep(0.10, 0.42, edgeMag);",
+    "    float fineEdge = smoothstep(0.05, 0.24, edgeMag);",
+    "    float edgeAng = (abs(gx) + abs(gy)) > 0.0005 ? atan(gy, gx) : 0.0;",
+
+    "    float camGreen = smoothstep(0.015, 0.14, paintAvg.g - max(paintAvg.r * 0.92, paintAvg.b * 0.90));",
+    "    float camWarm = smoothstep(0.02, 0.18, paintAvg.r - paintAvg.b);",
+
+    "    vec2 canvasPx = v_uv * u_res * 0.36;",
+    "    float csA = cos(edgeAng + 1.5708);",
+    "    float snA = sin(edgeAng + 1.5708);",
+    "    vec2 strokeUv = vec2(canvasPx.x * csA - canvasPx.y * snA, canvasPx.x * snA + canvasPx.y * csA);",
+    "    float impastoTex = fbm(strokeUv * vec2(0.045, 0.22) + vec2(u_time * 0.12, 0.0));",
+    "    float linenGrain = (hash(floor(v_uv * u_res * 0.55) + floor(u_time * 6.0) * 0.03) - 0.5) * 0.085;",
+    "    float hatchWave = 0.5 + 0.5 * sin(strokeUv.y * 0.85 + impastoTex * 4.5);",
+    "    float shadowHatch = smoothstep(0.56, 0.12, lumC) * smoothstep(0.34, 0.82, hatchWave);",
+
+    "    float ditherLum = clamp(lumC + (impastoTex - 0.5) * 0.17 + linenGrain, 0.0, 1.0);",
+    "    float bandLum = mix(ditherLum, floor(ditherLum * 5.0 + 0.5) / 5.0, 0.64);",
+    "    float isoContour = smoothstep(0.74, 0.98, 0.5 + 0.5 * sin(lumC * 24.0 - u_time * (2.2 + u_playEnergy * 3.8) + impastoTex * 3.8));",
+
+    "    vec3 artCam;",
+    "    if (isZine) {",
+    "      vec3 paperCol = vec3(0.94, 0.89, 0.80);",
+    "      vec3 forestInk = vec3(0.11, 0.32, 0.27);",
+    "      vec3 terraInk = vec3(0.74, 0.30, 0.14);",
+    "      vec3 deepInk = vec3(0.08, 0.12, 0.11);",
+    "      artCam = mix(deepInk, forestInk, smoothstep(0.10, 0.44, bandLum));",
+    "      artCam = mix(artCam, paperCol, smoothstep(0.40, 0.84, bandLum));",
+    "      artCam = mix(artCam, vec3(0.20, 0.48, 0.39), camGreen * 0.56 * (1.0 - edgeLine));",
+    "      artCam = mix(artCam, deepInk, shadowHatch * 0.48);",
+    "      artCam = mix(artCam, terraInk, clamp(edgeLine * 0.90 + isoContour * (0.15 + u_playEnergy * 0.28), 0.0, 0.94));",
+    "    } else if (isDusk) {",
+    "      vec3 dShadow = vec3(0.06, 0.032, 0.052);",
+    "      vec3 dMid = vec3(0.35, 0.148, 0.116);",
+    "      vec3 dGlow = vec3(0.95, 0.64, 0.31);",
+    "      vec3 dLeaf = vec3(0.26, 0.34, 0.21);",
+    "      artCam = mix(dShadow, dMid, smoothstep(0.08, 0.52, bandLum));",
+    "      artCam = mix(artCam, dGlow, smoothstep(0.48, 0.92, bandLum));",
+    "      artCam = mix(artCam, dLeaf, camGreen * 0.48 * smoothstep(0.15, 0.72, lumC));",
+    "      artCam *= (0.85 + 0.28 * impastoTex - shadowHatch * 0.24);",
+    "      vec3 rimCol = mix(vec3(1.0, 0.78, 0.42), u_guideHue, 0.45);",
+    "      artCam += rimCol * (edgeLine * (0.76 + u_playEnergy * 0.48) + fineEdge * 0.24);",
+    "      artCam += mix(vec3(0.95, 0.54, 0.26), u_guideHue, 0.5) * isoContour * (0.18 + u_playEnergy * 0.38) * (0.4 + 0.6 * fineEdge);",
+    "    } else if (isRain) {",
+    "      vec3 rShadow = vec3(0.022, 0.048, 0.072);",
+    "      vec3 rMid = vec3(0.095, 0.22, 0.27);",
+    "      vec3 rHigh = vec3(0.62, 0.86, 0.90);",
+    "      float dripWave = 0.55 + 0.45 * sin(v_uv.y * 44.0 - u_time * 8.5 + impastoTex * 6.0);",
+    "      artCam = mix(rShadow, rMid, smoothstep(0.08, 0.54, bandLum));",
+    "      artCam = mix(artCam, rHigh, smoothstep(0.52, 0.94, bandLum));",
+    "      artCam = mix(artCam, vec3(0.12, 0.34, 0.32), camGreen * 0.46);",
+    "      artCam *= (0.85 + 0.28 * impastoTex - shadowHatch * 0.22);",
+    "      vec3 rainRim = mix(vec3(0.52, 0.92, 0.96), u_guideHue, 0.42);",
+    "      artCam += rainRim * edgeLine * (0.62 + 0.46 * dripWave + u_playEnergy * 0.40);",
+    "      artCam += rainRim * isoContour * (0.16 + u_playEnergy * 0.36);",
+    "    } else {",
+    "      vec3 tShadow = vec3(0.022, 0.048, 0.068);",
+    "      vec3 tMid = vec3(0.078, 0.260, 0.248);",
+    "      vec3 tHigh = vec3(0.92, 0.77, 0.48);",
+    "      artCam = mix(tShadow, tMid, smoothstep(0.08, 0.54, bandLum));",
+    "      artCam = mix(artCam, tHigh, smoothstep(0.50, 0.93, bandLum));",
+    "      artCam = mix(artCam, vec3(0.14, 0.44, 0.35), camGreen * 0.54);",
+    "      artCam = mix(artCam, vec3(0.58, 0.36, 0.22), camWarm * 0.26 * (1.0 - bandLum * 0.5));",
+    "      artCam *= (0.84 + 0.30 * impastoTex - shadowHatch * 0.24);",
+    "      vec3 bioEdge = mix(vec3(0.39, 0.88, 0.74), u_guideHue, 0.52);",
+    "      artCam += bioEdge * (edgeLine * (0.80 + u_playEnergy * 0.50) + fineEdge * 0.24);",
+    "      artCam += mix(vec3(0.95, 0.76, 0.40), bioEdge, 0.5) * isoContour * (0.18 + u_playEnergy * 0.40) * (0.42 + 0.58 * fineEdge);",
+    "    }",
+
+    "    float audioShimmer = 0.5 + 0.5 * sin(v_uv.x * 14.0 + v_uv.y * 9.0 - u_time * 3.4);",
+    "    artCam += u_guideHue * (edgeLine * 0.36 + 0.08) * (u_playEnergy * 0.65 + u_welcomeBloom * 0.55) * audioShimmer;",
+    "    artCam = clamp(artCam + linenGrain * 0.5, 0.0, 1.35);",
+    "    col = mix(col, artCam, u_camMix * u_arMix);",
+    "  }",
+
     "  float wayMix = 1.0 - u_encounterMix * 0.65;",
     "  if (isGround > 0.01 && u_guide.y > 1.2) {",
-    "    float rG = length(vec2(xRight, zFwd));",
-    "    if (rG < u_guide.y + 4.0) {",
-    "      float aG = atan(xRight, max(0.05, zFwd));",
-    "      float reach = clamp(rG / max(3.5, min(34.0, u_guide.y * 0.88)), 0.0, 1.0);",
-    "      float meander = sin(rG * 0.34 - u_time * 2.1) * 0.042 * (1.0 - reach * 0.5);",
+    "    if (rGround < u_guide.y + 4.0) {",
+    "      float aG = length(vec2(xRight, zFwd)) > 0.001 ? atan(xRight, zFwd) : 0.0;",
+    "      float reach = clamp(rGround / max(3.5, min(34.0, u_guide.y * 0.88)), 0.0, 1.0);",
+    "      float meander = sin(rGround * 0.34 - u_time * 2.1) * 0.042 * (1.0 - reach * 0.5);",
     "      float targetAng = u_guide.x * pow(reach, 0.78) + meander;",
-    "      float dLateralM = abs(wrapA(aG - targetAng)) * rG;",
+    "      float dLateralM = abs(wrapA(aG - targetAng)) * rGround;",
     "      float ribbonCore = exp(-dLateralM * 2.35);",
     "      float ribbonHalo = exp(-dLateralM * 0.62);",
-    "      float pulseWave = 0.55 + 0.45 * sin(rG * 0.92 - u_time * 4.8);",
-    "      float endFade = 1.0 - smoothstep(u_guide.y * 0.85, u_guide.y + 3.5, rG);",
-    "      float nearFade = smoothstep(0.65, 2.2, rG);",
+    "      float pulseWave = 0.55 + 0.45 * sin(rGround * 0.92 - u_time * 4.8);",
+    "      float endFade = 1.0 - smoothstep(u_guide.y * 0.85, u_guide.y + 3.5, rGround);",
+    "      float nearFade = smoothstep(0.55, 2.0, rGround);",
     "      float riverMask = endFade * nearFade * groundFog * (0.72 + 0.28 * u_guide.z) * wayMix;",
     "      vec3 riverCol = isZine ? vec3(0.72, 0.30, 0.14) : mix(u_guideHue, vec3(1.0, 0.96, 0.86), ribbonCore * (0.55 + 0.45 * pulseWave));",
     "      if (isZine) {",
@@ -349,6 +457,9 @@
     "    }",
     "  }",
 
+    "  vec2 rHoriz = vec2(pRay.x, pRay.z);",
+    "  float rHoriz2 = max(0.0001, dot(rHoriz, rHoriz));",
+
     "  for (int i = 0; i < 6; i++) {",
     "    vec4 dr = u_drops[i];",
     "    vec3 dHue = u_dropHues[i];",
@@ -356,12 +467,11 @@
     "      float relA = dr.x;",
     "      float distM = max(1.5, dr.y);",
     "      float gain = dr.z;",
-    "      float inFront = smoothstep(-1.55, -0.95, -abs(relA));",
+    "      vec2 dropH = vec2(sin(relA), cos(relA)) * distM;",
 
-    "      if (isGround > 0.02 && inFront > 0.01) {",
-    "        vec2 dropGround = vec2(sin(relA), cos(relA)) * distM;",
-    "        float dToDrop = length(vec2(xRight, zFwd) - dropGround);",
-    "        float ringEnv = (1.0 - smoothstep(0.0, min(32.0, dr.w * 0.65), dToDrop)) * groundFog;",
+    "      if (isGround > 0.02) {",
+    "        float dToDrop = length(vec2(xRight, zFwd) - dropH);",
+    "        float ringEnv = (1.0 - smoothstep(0.0, min(34.0, dr.w * 0.65), dToDrop)) * groundFog;",
     "        float cymatic = smoothstep(0.52, 0.98, 0.5 + 0.5 * sin(dToDrop * 1.45 - u_time * 3.6));",
     "        float corePool = exp(-dToDrop * 0.34);",
     "        if (isZine) {",
@@ -371,30 +481,31 @@
     "        }",
     "      }",
 
-    "      float angDiff = wrapA(viewAng - relA);",
-    "      float groundAnchorDy = (eyeH / max(2.2, distM * max(0.25, cos(relA)))) * 0.57;",
-    "      float plumeBaseY = u_horizonY + min(0.36, groundAnchorDy);",
-    "      float plumeHeight = clamp(5.8 / pow(distM, 0.68), 0.16, 0.62);",
-    "      float halfWidthAng = clamp(2.35 / pow(distM, 0.78), 0.022, 0.24);",
-
-    "      float vFrac = (plumeBaseY - v_uv.y) / max(0.05, plumeHeight);",
-    "      if (vFrac > -0.18 && vFrac < 1.25 && abs(angDiff) < halfWidthAng * 3.6 && cos(relA) > 0.05) {",
-    "        float curl = fbm(vec2(angDiff / halfWidthAng * 1.4, vFrac * 3.4 + u_time * 0.58 + float(i) * 2.1)) - 0.5;",
-    "        float swayedAng = angDiff + curl * halfWidthAng * (0.28 + 0.75 * clamp(vFrac, 0.0, 1.0));",
-    "        float xGauss = exp(-pow(swayedAng / halfWidthAng, 2.0) * 1.65);",
-    "        float xWide = exp(-pow(angDiff / (halfWidthAng * 2.2), 2.0));",
-    "        float yEnv = smoothstep(-0.14, 0.06, vFrac) * (1.0 - smoothstep(0.28, 1.18, vFrac));",
-    "        float striation = 0.68 + 0.32 * sin(vFrac * 18.0 - u_time * 4.2 + curl * 6.0);",
-    "        float distAtten = clamp(1.18 - distM / 210.0, 0.26, 1.0) * (1.0 - u_encounterMix * 0.55);",
-    "        if (isZine) {",
-    "          vec3 inkPlume = mix(vec3(0.16, 0.44, 0.37), vec3(0.72, 0.30, 0.14), xGauss * 0.58);",
-    "          col = mix(col, inkPlume, clamp((xGauss * 0.68 + xWide * 0.22) * yEnv * striation * distAtten, 0.0, 0.82));",
-    "        } else {",
-    "          vec3 plumeCore = mix(dHue, vec3(1.0, 0.96, 0.88), xGauss * 0.62);",
-    "          col += plumeCore * xGauss * yEnv * striation * distAtten * 0.78;",
-    "          col += dHue * xWide * yEnv * distAtten * 0.26;",
-    "          float devBeam = (1.0 - u_arMix) * xWide * exp(-abs(dy) * 3.6) * distAtten;",
-    "          col += dHue * devBeam * 0.32;",
+    "      float tH = dot(dropH, rHoriz) / rHoriz2;",
+    "      if (tH > 0.6) {",
+    "        float perpM = length(rHoriz * tH - dropH);",
+    "        float hitY = eyeH + pRay.y * tH;",
+    "        float colHeight = clamp(12.5 + distM * 0.14, 12.0, 28.0);",
+    "        float colRad = clamp(1.25 + distM * 0.044, 1.25, 5.4);",
+    "        float vFrac = hitY / colHeight;",
+    "        if (vFrac > -0.10 && vFrac < 1.22 && perpM < colRad * 4.2) {",
+    "          float curl = fbm(vec2((perpM / colRad) * 1.35, vFrac * 3.6 + u_time * 0.56 + float(i) * 2.1)) - 0.5;",
+    "          float swayedPerp = abs(perpM + curl * colRad * (0.28 + 0.72 * clamp(vFrac, 0.0, 1.0)));",
+    "          float xGauss = exp(-pow(swayedPerp / colRad, 2.0) * 1.60);",
+    "          float xWide = exp(-pow(perpM / (colRad * 2.3), 2.0));",
+    "          float yEnv = smoothstep(-0.08, 0.06, vFrac) * (1.0 - smoothstep(0.28, 1.18, vFrac));",
+    "          float striation = 0.68 + 0.32 * sin(vFrac * 18.0 - u_time * 4.2 + curl * 6.0);",
+    "          float distAtten = clamp(1.18 - distM / 210.0, 0.26, 1.0) * (1.0 - u_encounterMix * 0.55);",
+    "          if (isZine) {",
+    "            vec3 inkPlume = mix(vec3(0.16, 0.44, 0.37), vec3(0.72, 0.30, 0.14), xGauss * 0.58);",
+    "            col = mix(col, inkPlume, clamp((xGauss * 0.68 + xWide * 0.22) * yEnv * striation * distAtten, 0.0, 0.82));",
+    "          } else {",
+    "            vec3 plumeCore = mix(dHue, vec3(1.0, 0.96, 0.88), xGauss * 0.62);",
+    "            col += plumeCore * xGauss * yEnv * striation * distAtten * 0.78;",
+    "            col += dHue * xWide * yEnv * distAtten * 0.26;",
+    "            float devBeam = (1.0 - u_arMix) * xWide * exp(-abs(elev) * 3.4) * distAtten;",
+    "            col += dHue * devBeam * 0.32;",
+    "          }",
     "        }",
     "      }",
 
@@ -495,7 +606,7 @@
       earthStep: gl.getUniformLocation(prog, "u_earthStep"),
       time: gl.getUniformLocation(prog, "u_time"),
       heading: gl.getUniformLocation(prog, "u_heading"),
-      horizonY: gl.getUniformLocation(prog, "u_horizonY"),
+      pitch: gl.getUniformLocation(prog, "u_pitch"),
       arMix: gl.getUniformLocation(prog, "u_arMix"),
       camMix: gl.getUniformLocation(prog, "u_camMix"),
       camMirror: gl.getUniformLocation(prog, "u_camMirror"),
@@ -566,7 +677,7 @@
       gl.uniform2f(locs.earthStep, 1 / eW, 1 / eH);
       gl.uniform1f(locs.time, params.time);
       gl.uniform1f(locs.heading, params.heading);
-      gl.uniform1f(locs.horizonY, params.horizonY);
+      gl.uniform1f(locs.pitch, params.pitch || 0.0);
       gl.uniform1f(locs.arMix, params.arMix);
       gl.uniform1f(locs.camMix, params.camMix);
       gl.uniform1f(locs.camMirror, params.camMirror ? 1.0 : 0.0);
@@ -693,8 +804,13 @@
       heading: (224 * Math.PI) / 180,
       manualHeadingOffset: 0,
       lastRawSensorRad: null,
+      hasSensorSample: false,
+      hasCompassAlign: false,
+      compassNorthOffset: 0,
+      targetSensorHeading: (224 * Math.PI) / 180,
+      targetSensorPitch: 0.0,
       vHeading: 0,
-      pitch: 0.01,
+      pitch: 0.0,
       vPitch: 0,
       tiltNorm: 0.5,
       walkingHeld: false,
@@ -1149,13 +1265,23 @@
     }
 
     arCamBtn.addEventListener("click", function () {
-      if (fp.camActive) stopCamera();
-      else startCamera(fp.camFacing);
+      if (fp.camActive) {
+        stopCamera();
+      } else {
+        if (fp.lens === "ground" && bridge.onRequestHorizonForAr) {
+          bridge.onRequestHorizonForAr();
+        }
+        startCamera(fp.camFacing);
+      }
     });
 
     arFlipBtn.addEventListener("click", function () {
       startCamera(fp.camFacing === "environment" ? "user" : "environment");
     });
+
+    var DEG2RAD = Math.PI / 180;
+    var MIN_PITCH_RAD = -1.26; // ~72 deg down toward your feet
+    var MAX_PITCH_RAD = 1.18;  // ~68 deg up into canopy & stars
 
     function getScreenAngleDeg() {
       if (window.screen && window.screen.orientation && typeof window.screen.orientation.angle === "number") {
@@ -1172,25 +1298,95 @@
       if (isAbsoluteEvent) fp.hasAbsoluteMotion = true;
       else if (fp.hasAbsoluteMotion && typeof e.webkitCompassHeading !== "number") return;
 
+      var hasEuler =
+        typeof e.alpha === "number" && !isNaN(e.alpha) &&
+        typeof e.beta === "number" && !isNaN(e.beta) &&
+        typeof e.gamma === "number" && !isNaN(e.gamma);
+
       var screenDeg = getScreenAngleDeg();
-      var headingDeg = null;
-      if (typeof e.webkitCompassHeading === "number" && !isNaN(e.webkitCompassHeading)) {
-        headingDeg = (e.webkitCompassHeading + screenDeg + 360) % 360;
+      var gyroHeading = null;
+      var rawPitch = null;
+      var fU = 0;
+
+      if (hasEuler) {
+        // Exact W3C Z-X'-Y'' rotation matrix -> 3D world ENU back-camera ray & screen-top ray
+        // Eliminates gimbal lock across full 360° turns AND full straight-down to zenith tilt!
+        var a = e.alpha * DEG2RAD;
+        var b = e.beta * DEG2RAD;
+        var g = e.gamma * DEG2RAD;
+        var ca = Math.cos(a), sa = Math.sin(a);
+        var cb = Math.cos(b), sb = Math.sin(b);
+        var cg = Math.cos(g), sg = Math.sin(g);
+
+        // Device -Z (back camera forward look vector) in world East-North-Up
+        var fE = -ca * sg - sa * sb * cg;
+        var fN = -sa * sg + ca * sb * cg;
+        fU = -cb * cg;
+
+        // Screen-top unit vector in device XY rotated into world East-North
+        var sRad = -screenDeg * DEG2RAD;
+        var tx = Math.sin(sRad);
+        var ty = Math.cos(sRad);
+        var x1 = tx * cg;
+        var y1 = ty * cb + tx * sb * sg;
+        var tE = ca * x1 - sa * y1;
+        var tN = sa * x1 + ca * y1;
+
+        // Singularity-free horizontal heading (never flips 180° even looking straight down or straight up!)
+        var hE = fE - fU * tE;
+        var hN = fN - fU * tN;
+        if (Math.hypot(hE, hN) > 0.05) {
+          gyroHeading = Math.atan2(hE, hN);
+        }
+
+        // True elevation angle: negative when tilting phone DOWN toward ground, positive when tilting UP toward sky!
+        rawPitch = Math.asin(clamp(fU, -1, 1));
       } else if (typeof e.alpha === "number" && !isNaN(e.alpha)) {
-        headingDeg = (360 - e.alpha + screenDeg + 360) % 360;
+        gyroHeading = (((360 - e.alpha + screenDeg) % 360 + 360) % 360) * DEG2RAD;
       }
 
-      if (headingDeg !== null) {
-        var rawRad = (headingDeg * Math.PI) / 180;
+      // Fuse iOS magnetic North compass smoothly into the jitter-free gyro frame (only when upright & valid)
+      if (
+        typeof e.webkitCompassHeading === "number" &&
+        !isNaN(e.webkitCompassHeading) &&
+        (typeof e.webkitCompassAccuracy !== "number" || e.webkitCompassAccuracy >= 0)
+      ) {
+        var compassRad = (((e.webkitCompassHeading + screenDeg) % 360 + 360) % 360) * DEG2RAD;
+        if (gyroHeading !== null) {
+          if (Math.abs(fU) < 0.72) {
+            var desiredNorth = wrapAngle(compassRad - gyroHeading);
+            if (!fp.hasCompassAlign) {
+              fp.compassNorthOffset = desiredNorth;
+              fp.hasCompassAlign = true;
+            } else {
+              fp.compassNorthOffset = wrapAngle(fp.compassNorthOffset + wrapAngle(desiredNorth - fp.compassNorthOffset) * 0.025);
+            }
+          }
+        } else {
+          gyroHeading = compassRad;
+          fp.compassNorthOffset = 0;
+        }
+      }
+
+      if (gyroHeading !== null) {
+        var rawRad = wrapAngle(gyroHeading + fp.compassNorthOffset);
         fp.lastRawSensorRad = rawRad;
-        var targetRad = wrapAngle(rawRad + fp.manualHeadingOffset);
-        fp.heading = wrapAngle(fp.heading + wrapAngle(targetRad - fp.heading) * 0.24);
+        fp.targetSensorHeading = wrapAngle(rawRad + fp.manualHeadingOffset);
+        fp.hasSensorSample = true;
       }
 
-      if (typeof e.beta === "number" && !isNaN(e.beta)) {
-        fp.pitch = lerp(fp.pitch, clamp((e.beta - 74) * -0.010, -0.28, 0.28), 0.18);
-        // Normalize phone tilt (35 deg flat-ish in hand -> 95 deg held high) into 0..1 synth shimmer
-        fp.tiltNorm = lerp(fp.tiltNorm, clamp((e.beta - 30) / 62, 0, 1), 0.16);
+      if (rawPitch !== null) {
+        // 1:1 optical alignment when AR camera is active; gentle ~7° natural hand-hold offset otherwise
+        var ergoOffset = fp.camActive ? 0.0 : 0.12;
+        fp.targetSensorPitch = clamp(rawPitch + ergoOffset, MIN_PITCH_RAD, MAX_PITCH_RAD);
+        fp.hasSensorSample = true;
+        fp.tiltNorm = lerp(fp.tiltNorm, clamp((rawPitch + 0.95) / 1.85, 0, 1), 0.18);
+      } else if (typeof e.beta === "number" && !isNaN(e.beta)) {
+        // Fallback when gamma is unavailable: beta 90° = level, <90° = looking down (negative), >90° = looking up (positive)
+        var fbPitch = clamp((e.beta - 84) * DEG2RAD, MIN_PITCH_RAD, MAX_PITCH_RAD);
+        fp.targetSensorPitch = fbPitch;
+        fp.hasSensorSample = true;
+        fp.tiltNorm = lerp(fp.tiltNorm, clamp((e.beta - 25) / 110, 0, 1), 0.18);
       }
     }
 
@@ -1210,6 +1406,8 @@
 
     function attachMotionListeners() {
       fp.hasAbsoluteMotion = false;
+      fp.hasCompassAlign = false;
+      fp.hasSensorSample = false;
       window.addEventListener("deviceorientationabsolute", onDeviceOrientationAbsolute, true);
       window.addEventListener("deviceorientation", onDeviceOrientationStandard, true);
       setMotionUi(true);
@@ -1218,6 +1416,7 @@
     function detachMotionListeners() {
       window.removeEventListener("deviceorientationabsolute", onDeviceOrientationAbsolute, true);
       window.removeEventListener("deviceorientation", onDeviceOrientationStandard, true);
+      fp.hasSensorSample = false;
       setMotionUi(false);
     }
 
@@ -1268,6 +1467,7 @@
         var bearing = Math.atan2(dE, dN);
         if (fp.motionActive && fp.lastRawSensorRad !== null) {
           fp.manualHeadingOffset = wrapAngle(bearing - fp.lastRawSensorRad);
+          fp.targetSensorHeading = bearing;
         }
         fp.heading = bearing;
       }
@@ -1279,10 +1479,11 @@
       pointTowardCoord(drop.lat, drop.lon);
     }
 
-    function enterInstrument(aimDrop, allDrops) {
+    function enterInstrument(aimDrop, allDrops, initialLens) {
       fp.dropsRef = allDrops || [];
+      var targetLens = initialLens === "horizon" ? "horizon" : "ground";
       if (fp.active) {
-        setLens("horizon");
+        setLens(targetLens);
         if (aimDrop) {
           pointTowardDrop(aimDrop);
           showDropWhisper(aimDrop, 4.2);
@@ -1291,12 +1492,12 @@
       }
 
       fp.active = true;
-      fp.lens = "horizon";
+      fp.lens = targetLens;
       document.body.classList.remove("lens-ground");
       fp.phaseStart = performance.now();
       fp.vHeading = 0;
       fp.vPitch = 0;
-      fp.pitch = 0.02;
+      fp.pitch = 0.0;
 
       if (aimDrop) {
         pointTowardDrop(aimDrop);
@@ -1317,7 +1518,6 @@
         document.body.classList.remove("is-diving");
         fpLayer.classList.add("is-locked");
         fpLayer.style.opacity = "";
-        fpLayer.hidden = false;
         deviceWin.style.left = "0px";
         deviceWin.style.top = "0px";
         deviceWin.style.borderRadius = "0px";
@@ -1325,6 +1525,12 @@
         if (deviceBezel) {
           deviceBezel.classList.add("is-ready");
           deviceBezel.hidden = false;
+        }
+        if (fp.lens === "ground") {
+          document.body.classList.add("lens-ground");
+          fpLayer.hidden = true;
+        } else {
+          fpLayer.hidden = false;
         }
         resize();
         if (bridge.onInstrumentLocked) bridge.onInstrumentLocked();
@@ -1473,13 +1679,15 @@
         return;
       }
 
-      fp.vHeading = -dx * 0.0048;
+      fp.vHeading = -dx * 0.0052;
       if (fp.motionActive && fp.lastRawSensorRad !== null) {
         fp.manualHeadingOffset = wrapAngle(fp.manualHeadingOffset + fp.vHeading);
+        fp.targetSensorHeading = wrapAngle(fp.lastRawSensorRad + fp.manualHeadingOffset);
       }
       fp.heading = wrapAngle(fp.heading + fp.vHeading);
-      fp.vPitch = dy * 0.0022;
-      fp.pitch = clamp(fp.pitch + fp.vPitch, -0.30, 0.30);
+      // Dragging finger DOWN pulls sky down into view (looking UP); dragging UP pulls ground into view (looking DOWN)
+      fp.vPitch = dy * 0.0038;
+      fp.pitch = clamp(fp.pitch + fp.vPitch, MIN_PITCH_RAD, MAX_PITCH_RAD);
     });
 
     function releasePointer(e) {
@@ -1655,7 +1863,6 @@
           fp.lockedAt = now;
           fpLayer.style.opacity = "";
           fpLayer.classList.add("is-locked");
-          fpLayer.hidden = fp.lens === "ground";
           if (deviceBezel) deviceBezel.classList.add("is-ready");
           deviceWin.style.left = "0px";
           deviceWin.style.top = "0px";
@@ -1665,6 +1872,12 @@
           deviceWin.style.transform = "none";
           syncCanvases(vw, vh);
 
+          if (fp.lens === "ground") {
+            setLens("ground");
+          } else {
+            fpLayer.hidden = false;
+          }
+
           if (bridge.onInstrumentLocked) bridge.onInstrumentLocked();
         }
       } else if (fp.phase === "locked") {
@@ -1673,13 +1886,26 @@
           var turnStep = turnKey * 1.65 * dt;
           if (fp.motionActive && fp.lastRawSensorRad !== null) {
             fp.manualHeadingOffset = wrapAngle(fp.manualHeadingOffset + turnStep);
+            fp.targetSensorHeading = wrapAngle(fp.lastRawSensorRad + fp.manualHeadingOffset);
           }
           fp.heading = wrapAngle(fp.heading + turnStep);
-        } else if (dragId === null && (!fp.motionActive || fp.lastRawSensorRad === null)) {
+        } else if (fp.motionActive && fp.hasSensorSample && dragId === null) {
+          // Frame-rate-independent adaptive damping for butter-smooth 60/120Hz phone motion
+          var hErr = wrapAngle(fp.targetSensorHeading - fp.heading);
+          var pErr = fp.targetSensorPitch - fp.pitch;
+          var hRate = Math.abs(hErr) > 0.14 ? 15.0 : 9.2;
+          var pRate = Math.abs(pErr) > 0.12 ? 14.0 : 8.6;
+          fp.heading = wrapAngle(fp.heading + hErr * (1 - Math.exp(-hRate * dt)));
+          fp.pitch = clamp(fp.pitch + pErr * (1 - Math.exp(-pRate * dt)), MIN_PITCH_RAD, MAX_PITCH_RAD);
+          fp.vHeading *= 0.80;
+          fp.vPitch *= 0.80;
+        } else if (dragId === null) {
+          var dampH = Math.exp(-7.5 * dt);
+          var dampP = Math.exp(-8.5 * dt);
           fp.heading = wrapAngle(fp.heading + fp.vHeading);
-          fp.vHeading *= 0.88;
-          fp.pitch = clamp(fp.pitch + fp.vPitch, -0.30, 0.30);
-          fp.vPitch *= 0.86;
+          fp.vHeading *= dampH;
+          fp.pitch = clamp(fp.pitch + fp.vPitch, MIN_PITCH_RAD, MAX_PITCH_RAD);
+          fp.vPitch *= dampP;
         }
 
         var walkDir = (fp.walkingHeld || fp.keys.w || fp.keys.arrowup ? 1 : 0) - (fp.keys.s || fp.keys.arrowdown ? 0.78 : 0);
@@ -1732,7 +1958,13 @@
       headingText.textContent = (deg < 10 ? "00" : deg < 100 ? "0" : "") + deg + "° " + cardinalFromDeg(deg);
 
       // Update live proximity telemetry strip (driven by experience/guide-content.js hints)
-      if (metrics.guide) {
+      var gpsAcquiringNow = bridge.isGpsAcquiring ? Boolean(bridge.isGpsAcquiring()) : false;
+      if (gpsAcquiringNow) {
+        if (proximityStrip) proximityStrip.classList.remove("is-inside");
+        targetNameEl.textContent = "LOCATING GPS";
+        targetDistEl.textContent = "LOCKING";
+        targetWarmthEl.textContent = "Finding your exact spot · holding steady until GPS locks";
+      } else if (metrics.guide) {
         var g = metrics.guide;
         fp.tunedDrop = g.ref;
         var guideHints = (window.SECRET_CLOUD_GUIDE && window.SECRET_CLOUD_GUIDE.hints) || {};
@@ -1802,8 +2034,9 @@
 
       var winW = Math.max(1, deviceCanvas.width / fp.dpr);
       var winH = Math.max(1, deviceCanvas.height / fp.dpr);
-      var bobNorm = (Math.sin(fp.walkCycle) * 2.4) / Math.max(240, winH);
-      var horizonNorm = clamp(lerp(0.36, 0.41, fp.arMixCurrent) + fp.pitch * 0.44 + bobNorm, 0.16, 0.62);
+      var bobRad = Math.sin(fp.walkCycle) * 0.008;
+      var activePitch = clamp(fp.pitch + bobRad, MIN_PITCH_RAD, MAX_PITCH_RAD);
+      var horizonNorm = 0.5 + Math.tan(activePitch) / (2 * 0.64);
 
       if (glRenderer) {
         glRenderer.render({
@@ -1813,7 +2046,7 @@
           video: arVideo,
           time: tSec,
           heading: fp.heading,
-          horizonY: horizonNorm,
+          pitch: activePitch,
           arMix: fp.arMixCurrent,
           camMix: fp.camMixCurrent,
           camMirror: fp.camFacing === "user",
@@ -1828,7 +2061,7 @@
         });
       }
 
-      renderInstrumentHud(devCtx, winW, winH, fp.dpr, tSec, horizonNorm, metrics, earthSurface, playVis);
+      renderInstrumentHud(devCtx, winW, winH, fp.dpr, tSec, horizonNorm, activePitch, metrics, earthSurface, playVis);
       return true;
     }
 
@@ -2035,13 +2268,30 @@
     // -------------------------------------------------------------------------
     // 2D Vector HUD, Welcome Threshold Spores, Ghost-Loop Fireflies & Modulator
     // -------------------------------------------------------------------------
-    function renderInstrumentHud(ctx, w, h, dpr, tSec, horizonNorm, metrics, earthSurface, playVis) {
+    function projectFirstPerson(relAngle, distM, upM, w, h, activePitch) {
+      var tanHalfV = 0.64;
+      var focalY = h / (2 * tanHalfV);
+      var pX = Math.sin(relAngle) * distM;
+      var pZ = Math.cos(relAngle) * distM;
+      var pY = upM - 1.65;
+      var cp = Math.cos(activePitch);
+      var sp = Math.sin(activePitch);
+      var camY = pY * cp - pZ * sp;
+      var camZ = pZ * cp + pY * sp;
+      if (camZ <= 0.35) return null;
+      return {
+        sx: w * 0.5 + (pX / camZ) * focalY,
+        sy: h * 0.5 - (camY / camZ) * focalY,
+        camZ: camZ
+      };
+    }
+
+    function renderInstrumentHud(ctx, w, h, dpr, tSec, horizonNorm, activePitch, metrics, earthSurface, playVis) {
       ctx.save();
       ctx.scale(dpr, dpr);
       ctx.clearRect(0, 0, w, h);
 
       var horizonY = h * horizonNorm;
-      var focal = (w * 0.5) / 0.6745;
       var isCompact = w < 300 || h < 250;
       var playDeckOpen = Boolean(playVis && playVis.deckOpen);
       var welcomeOpen = Boolean(playVis && playVis.welcomeVisible);
@@ -2066,7 +2316,7 @@
 
       // GPS-anchored woven Ghost-Loop Sound Fireflies hovering in the trees!
       if (!isCompact && playVis && playVis.ghostLoops && playVis.ghostLoops.length) {
-        drawHorizonGhostLoops(ctx, w, h, horizonY, focal, tSec, playVis.ghostLoops, bottomClearPx, !welcomeOpen);
+        drawHorizonGhostLoops(ctx, w, h, activePitch, tSec, playVis.ghostLoops, bottomClearPx, !welcomeOpen);
       }
 
       if (fp.subMode === "encounter" && fp.encounterDrop) {
@@ -2078,22 +2328,27 @@
         var guide = metrics.guide;
         for (var i = 0; i < drops.length; i++) {
           var d = drops[i];
-          var zCam = d.distM * Math.cos(d.relAngle);
-          if (zCam <= 1.0) continue;
-          var sx = w * 0.5 + ((d.distM * Math.sin(d.relAngle)) / zCam) * focal;
-          var groundY = clamp(horizonY + (1.65 / Math.max(2.2, zCam)) * focal * 0.55, horizonY + 4, h - bottomClearPx - 14);
-          var plumeH = clamp(5.8 / Math.pow(Math.max(2, d.distM), 0.68), 0.16, 0.52) * h;
-          var topY = groundY - plumeH;
-          if (sx >= -80 && sx <= w + 80) {
-            lastProjectedDrops.push({ ref: d.ref, inFront: true, sx: sx, groundY: groundY, topY: topY });
+          var colH = clamp(12.5 + d.distM * 0.14, 12.0, 28.0);
+          var pBase = projectFirstPerson(d.relAngle, d.distM, 0.2, w, h, activePitch);
+          var pTop = projectFirstPerson(d.relAngle, d.distM, colH * 0.62, w, h, activePitch);
+          var pMid = projectFirstPerson(d.relAngle, d.distM, colH * 0.30, w, h, activePitch);
+          var anchor = pMid || pBase || pTop;
+          if (!anchor) continue;
+          var sx = anchor.sx;
+          var groundY = pBase ? pBase.sy : anchor.sy + 60;
+          var topY = pTop ? pTop.sy : anchor.sy - 60;
+          if (sx >= -80 && sx <= w + 80 && Math.max(groundY, topY) > -40 && Math.min(groundY, topY) < h + 60) {
+            var clampedGround = clamp(groundY, 56, h - bottomClearPx + 24);
+            var clampedTop = clamp(topY, 64, Math.max(76, clampedGround - 24));
+            lastProjectedDrops.push({ ref: d.ref, inFront: true, sx: sx, groundY: clampedGround, topY: clampedTop });
             if (!isCompact && fp.phase === "locked") {
-              drawBeaconReticleAndCallout(ctx, w, h, sx, groundY, topY, tSec, d, guide && guide.ref === d.ref, bottomClearPx, !welcomeOpen);
+              drawBeaconReticleAndCallout(ctx, w, h, sx, clampedGround, clampedTop, tSec, d, guide && guide.ref === d.ref, bottomClearPx, !welcomeOpen);
             }
           }
         }
 
         if (!isCompact && !welcomeOpen && !playDeckOpen && guide && guide.distM <= 220 && Math.abs(guide.relAngle) > 0.44 && guide.distM > (guide.ref.innerM || 14)) {
-          drawOffAxisDiviningArc(ctx, w, h, horizonY, guide);
+          drawOffAxisDiviningArc(ctx, w, h, clamp(horizonY, h * 0.28, h * 0.48), guide);
         }
 
         // Keep the open sky clear when Play deck is raised on mobile screens
@@ -2106,7 +2361,7 @@
               : lerp(clamp(Math.min(w, h) * 0.19, 64, 98), clamp(Math.min(w, h) * 0.138, 50, 72), fp.arMixCurrent);
           var astrolabeY = isCompact
             ? h * 0.64
-            : clamp(h - bottomClearPx - astrolabeR - 8, horizonY + astrolabeR * 0.45, h - astrolabeR - bottomClearPx);
+            : h - bottomClearPx - astrolabeR - 8;
           drawCymaticAstrolabe(ctx, w * 0.5, astrolabeY, astrolabeR, tSec, drops, guide, earthSurface, isDevice, isCompact);
         }
       }
@@ -2182,14 +2437,15 @@
       ctx.restore();
     }
 
-    function drawHorizonGhostLoops(ctx, w, h, horizonY, focal, tSec, ghostLoops, bottomClearPx, showLabels) {
+    function drawHorizonGhostLoops(ctx, w, h, activePitch, tSec, ghostLoops, bottomClearPx, showLabels) {
       for (var i = 0; i < ghostLoops.length; i++) {
         var glp = ghostLoops[i];
+        if (glp.distM > 140) continue;
         var rel = wrapAngle(glp.bearing - fp.heading);
-        var zCam = Math.max(2.0, glp.distM) * Math.cos(rel);
-        if (zCam <= 0.8 || Math.abs(rel) > 1.25 || glp.distM > 140) continue;
-        var sx = w * 0.5 + ((Math.max(2.0, glp.distM) * Math.sin(rel)) / zCam) * focal;
-        var cy = clamp(horizonY + (0.45 / Math.max(2.0, zCam)) * focal, horizonY - 24, h - bottomClearPx - 48);
+        var pt = projectFirstPerson(rel, Math.max(2.0, glp.distM), 2.1, w, h, activePitch);
+        if (!pt || pt.sx < -48 || pt.sx > w + 48 || pt.sy < 54 || pt.sy > h - bottomClearPx - 24) continue;
+        var sx = pt.sx;
+        var cy = pt.sy;
         var orbScale = clamp(18 / Math.pow(Math.max(2.5, glp.distM), 0.55), 4, 18);
         var pulse = glp.pulse || 0;
 
@@ -2238,7 +2494,7 @@
     function drawLivePlayHorizonWaves(ctx, w, h, horizonY, ripples, tSec) {
       ctx.save();
       ctx.globalCompositeOperation = "lighter";
-      var baseY = clamp(horizonY + (h - horizonY) * 0.34, horizonY + 42, h * 0.62);
+      var baseY = clamp(horizonY + 84, h * 0.36, h * 0.62);
       for (var i = 0; i < ripples.length; i++) {
         var rp = ripples[i];
         var age = clamp(rp.age, 0, 1);
@@ -2669,11 +2925,14 @@
       getLens: function () { return fp.lens; },
       setLens: setLens,
       getHeading: function () { return fp.heading; },
+      getPitch: function () { return fp.pitch; },
       setHeading: function (rad) {
+        var wrapped = wrapAngle(rad);
         if (fp.motionActive && fp.lastRawSensorRad !== null) {
-          fp.manualHeadingOffset = wrapAngle(rad - fp.lastRawSensorRad);
+          fp.manualHeadingOffset = wrapAngle(wrapped - fp.lastRawSensorRad);
+          fp.targetSensorHeading = wrapped;
         }
-        fp.heading = wrapAngle(rad);
+        fp.heading = wrapped;
       },
       getTiltNorm: function () { return fp.tiltNorm; },
       getOpticalMode: function () { return fp.mode; },

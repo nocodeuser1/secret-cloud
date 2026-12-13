@@ -3711,20 +3711,24 @@
     footprints: []
   };
 
+  var GROUND_FOLLOW_DIST_M = 96; // ~315 ft angled 3D drone-follow view turning with phone camera
+  var GROUND_TOP_DIST_M = 288;   // ~945 ft top-down overhead view
+
   var viewCam = {
-    distM: 86,
-    targetDistM: 86,
+    distM: GROUND_FOLLOW_DIST_M,
+    targetDistM: GROUND_FOLLOW_DIST_M,
+    zoomRate: 4.8,
     yaw: (224 * Math.PI) / 180,
     vYaw: 0,
-    cyRatio: 0.49,
-    targetCyRatio: 0.49
+    cyRatio: 0.57,
+    targetCyRatio: 0.57
   };
 
   var state = {
     entered: false,
     walkerName: (persisted.walkerName && persisted.walkerName !== "Listener") ? persisted.walkerName : "Traveler",
     bootChoice: bootDeepLinkRegionId || (isMobile ? "my-gps" : "guthrie"),
-    activeLens: "horizon",
+    activeLens: "ground",
     playDeckOpen: false,
     playLatch: false,
     eyesUpOpen: false,
@@ -3732,6 +3736,11 @@
     region: initialReg,
     pendingArrivalRegion: null,
     gpsLive: false,
+    gpsAcquiring: false,
+    gpsLockTimer: null,
+    gpsBestFix: null,
+    gpsLockedAt: 0,
+    gpsInitialAcc: Infinity,
     gpsAnchoredRealFix: false,
     gpsWatchId: null,
     gpsSpeedMps: 0,
@@ -3880,7 +3889,9 @@
   function getCameraParams() {
     var focal = Math.min(state.vw, state.vh) * 0.96;
     var cy0 = state.vh * viewCam.cyRatio;
-    var pitch = lerp(0.62, 1.30, clamp((viewCam.distM - 125) / 185, 0, 1));
+    var zoomT = clamp((viewCam.distM - GROUND_FOLLOW_DIST_M) / (GROUND_TOP_DIST_M - GROUND_FOLLOW_DIST_M), 0, 1);
+    var smoothT = zoomT * zoomT * (3 - 2 * zoomT);
+    var pitch = lerp(0.64, 1.44, smoothT);
     return {
       cx: state.vw * 0.5,
       cy0: cy0,
@@ -3923,7 +3934,7 @@
     var Dz = camP.distM * sinP;
     var Dy = camP.distM * cosP;
     var tRay = Dz / denom;
-    if (tRay > 340) return null;
+    if (tRay > 520) return null;
     var rightM = tRay * nx;
     var fwdM = -Dy + tRay * (ny * sinP + cosP);
     var cosY = Math.cos(camP.yaw);
@@ -3974,6 +3985,12 @@
   var soundIconOn = document.getElementById("sound-icon-on");
   var soundIconOff = document.getElementById("sound-icon-off");
   var desktopKeyHint = document.getElementById("desktop-key-hint");
+
+  // Floating Ground Expand / Top-Down Control
+  var groundExpandBtn = document.getElementById("ground-expand-btn");
+  var groundExpandLabel = document.getElementById("ground-expand-label");
+  var expandIcoOut = groundExpandBtn ? groundExpandBtn.querySelector(".expand-ico-out") : null;
+  var expandIcoIn = groundExpandBtn ? groundExpandBtn.querySelector(".expand-ico-in") : null;
 
   // Welcoming Area-Entry Ceremony DOM
   var welcomeCard = document.getElementById("area-welcome-card");
@@ -4615,6 +4632,12 @@
         isDrivingFast: function () {
           return state.gpsLive && state.gpsSpeedMps > 5.2;
         },
+        isGpsAcquiring: function () {
+          return Boolean(state.gpsAcquiring);
+        },
+        onRequestHorizonForAr: function () {
+          switchPrimaryLens("horizon");
+        },
         canReanchorHere: function (nearestDistM) {
           return state.region && state.region.id === "my-gps" && nearestDistM > 160;
         },
@@ -4859,47 +4882,166 @@
     }
   }
 
+  function clearGpsLockTimer() {
+    if (state.gpsLockTimer !== null) {
+      clearTimeout(state.gpsLockTimer);
+      state.gpsLockTimer = null;
+    }
+  }
+
   function setGpsLive(on, anchorWhereIStand) {
+    clearGpsLockTimer();
     if (!on) {
       state.gpsLive = false;
+      state.gpsAcquiring = false;
+      state.gpsBestFix = null;
+      state.gpsInitialAcc = Infinity;
       state.gpsSpeedMps = 0;
       if (state.gpsWatchId !== null && navigator.geolocation) {
         navigator.geolocation.clearWatch(state.gpsWatchId);
         state.gpsWatchId = null;
       }
+      gpsModeBtn.classList.remove("is-acquiring");
       gpsModeBtn.setAttribute("aria-pressed", "false");
       gpsModeLabel.textContent = "GPS";
       syncStepButtonVisibility();
       return;
     }
 
-    state.gpsLive = true;
-    gpsModeBtn.setAttribute("aria-pressed", "true");
-    gpsModeLabel.textContent = "GPS On";
-    syncStepButtonVisibility();
-
     if (!navigator.geolocation) {
       gpsModeLabel.textContent = "Sim Walk";
+      gpsModeBtn.classList.remove("is-acquiring");
       gpsModeBtn.setAttribute("aria-pressed", "false");
       state.gpsLive = false;
+      state.gpsAcquiring = false;
       syncStepButtonVisibility();
       return;
     }
 
     if (state.gpsWatchId !== null) {
       navigator.geolocation.clearWatch(state.gpsWatchId);
+      state.gpsWatchId = null;
     }
 
-    var firstFixHandled = false;
+    // Hold completely steady (zero roaming) until one clean GPS fix is locked!
+    walker.targetLat = null;
+    walker.targetLon = null;
+    walker.pendingModulateDrop = null;
+
+    state.gpsLive = true;
+    state.gpsAcquiring = true;
+    state.gpsBestFix = null;
+    state.gpsInitialAcc = Infinity;
+    state.gpsSpeedMps = 0;
+    state.lastGpsFixLat = null;
+    state.lastGpsFixLon = null;
+    state.lastGpsFixAt = 0;
+
+    gpsModeBtn.setAttribute("aria-pressed", "true");
+    gpsModeBtn.classList.add("is-acquiring");
+    gpsModeLabel.textContent = "Locating...";
+    syncStepButtonVisibility();
+
+    function commitInitialGpsLock(fix) {
+      if (!fix || !state.gpsLive) return;
+      clearGpsLockTimer();
+      state.gpsAcquiring = false;
+      state.gpsLockedAt = performance.now();
+      state.gpsInitialAcc = fix.acc;
+      state.gpsBestFix = null;
+      gpsModeBtn.classList.remove("is-acquiring");
+      gpsModeBtn.setAttribute("aria-pressed", "true");
+      gpsModeLabel.textContent = "GPS Live";
+      syncStepButtonVisibility();
+
+      // Snap cleanly to one single spot (never roam/glide across the map on initial lock!)
+      walker.lat = fix.lat;
+      walker.lon = fix.lon;
+      walker.targetLat = null;
+      walker.targetLon = null;
+      walker.pendingModulateDrop = null;
+      walker.footprints = [];
+      state.lastGpsFixLat = fix.lat;
+      state.lastGpsFixLon = fix.lon;
+      state.lastGpsFixAt = performance.now();
+
+      checkNearbyParksGeofence(fix.lat, fix.lon);
+      if (anchorWhereIStand) {
+        ensureWhereIStandRegion(fix.lat, fix.lon, true);
+        walker.lat = fix.lat;
+        walker.lon = fix.lon;
+        walker.targetLat = null;
+        walker.targetLon = null;
+        sound.playFoley("anchor");
+      }
+    }
+
+    // Safety ceiling: if only coarse fixes arrive, commit best available after 5.5s
+    state.gpsLockTimer = setTimeout(function () {
+      state.gpsLockTimer = null;
+      if (state.gpsAcquiring && state.gpsBestFix) {
+        commitInitialGpsLock(state.gpsBestFix);
+      }
+    }, 5500);
+
     state.gpsWatchId = navigator.geolocation.watchPosition(
       function (pos) {
-        state.gpsLive = true;
-        gpsModeBtn.setAttribute("aria-pressed", "true");
-        gpsModeLabel.textContent = "GPS Live";
-        syncStepButtonVisibility();
+        if (!state.gpsLive) return;
         var lat = pos.coords.latitude;
         var lon = pos.coords.longitude;
+        var acc = (typeof pos.coords.accuracy === "number" && !isNaN(pos.coords.accuracy) && pos.coords.accuracy > 0)
+          ? pos.coords.accuracy
+          : 35;
         var nowTs = performance.now();
+
+        // Phase 1: Clean single-spot GPS acquisition (zero roaming!)
+        if (state.gpsAcquiring) {
+          if (!state.gpsBestFix || acc <= state.gpsBestFix.acc) {
+            state.gpsBestFix = { lat: lat, lon: lon, acc: acc, ts: nowTs };
+          }
+          if (acc <= 28) {
+            commitInitialGpsLock(state.gpsBestFix);
+          } else {
+            // Wait briefly (2.1s) after first coarse fix in case a tight satellite lock follows immediately
+            clearGpsLockTimer();
+            state.gpsLockTimer = setTimeout(function () {
+              state.gpsLockTimer = null;
+              if (state.gpsAcquiring && state.gpsBestFix) {
+                commitInitialGpsLock(state.gpsBestFix);
+              }
+            }, 2100);
+          }
+          return;
+        }
+
+        // Phase 2: Post-lock refined snap if initial lock was coarse (>42m) and a tight fix (<20m) lands within 7s
+        if (
+          state.gpsInitialAcc > 42 &&
+          acc <= 20 &&
+          nowTs - state.gpsLockedAt < 7000 &&
+          state.gpsSpeedMps < 2.2
+        ) {
+          state.gpsInitialAcc = acc;
+          walker.lat = lat;
+          walker.lon = lon;
+          walker.targetLat = null;
+          walker.targetLon = null;
+          walker.footprints = [];
+          state.lastGpsFixLat = lat;
+          state.lastGpsFixLon = lon;
+          state.lastGpsFixAt = nowTs;
+          if (anchorWhereIStand) {
+            ensureWhereIStandRegion(lat, lon, true);
+            walker.lat = lat;
+            walker.lon = lon;
+          }
+          return;
+        }
+
+        // Reject noisy indoor/cell-bounce spikes once locked
+        if (acc > 55) {
+          return;
+        }
 
         // Estimate movement speed (m/s) from hardware GPS speed or fix delta so driving is peaceful
         var instSpeed = (typeof pos.coords.speed === "number" && !isNaN(pos.coords.speed) && pos.coords.speed >= 0)
@@ -4931,41 +5073,59 @@
         }
 
         checkNearbyParksGeofence(lat, lon);
-        if (!firstFixHandled && anchorWhereIStand) {
-          firstFixHandled = true;
-          ensureWhereIStandRegion(lat, lon, true);
+
+        // Accuracy-aware stationary deadband: prevents GPS drift from roaming while standing still!
+        var dMove = distanceMeters(walker.lat, walker.lon, lat, lon);
+        var deadbandM = clamp(Math.max(3.5, acc * 0.42), 3.5, 14.0);
+
+        if (dMove < deadbandM) {
+          // Standing still inside noise floor: keep exact position rock-steady
+          walker.targetLat = null;
+          walker.targetLon = null;
+          state.gpsSpeedMps *= 0.55;
+        } else if (dMove > 140) {
+          // Large jump (e.g. emerged from tunnel / changed location): place cleanly in one spot instead of roaming
+          walker.lat = lat;
+          walker.lon = lon;
+          walker.targetLat = null;
+          walker.targetLon = null;
         } else {
-          walker.targetLat = lat;
-          walker.targetLon = lon;
-          // If the listener drove > 240m away on 'Where I Stand' and has now come to a stop, offer a 1-tap arrival banner!
-          if (state.gpsSpeedMps > 5.2) {
-            state.wasDrivingSession = true;
-          } else if (
-            state.wasDrivingSession &&
-            state.gpsSpeedMps < 1.35 &&
-            state.entered &&
-            state.region &&
-            state.region.id === "my-gps" &&
-            distanceMeters(lat, lon, state.region.originLat, state.region.originLon) > 240
-          ) {
-            state.wasDrivingSession = false;
-            showParkArrivalNotification({
-              region: "reanchor-here",
-              eyebrow: "NEW GROUND REACHED · LIVE GPS",
-              title: "Soundscape Where You Stopped",
-              sub: "Tap here to anchor & walk this area"
-            });
-          }
+          // Real human walking: smooth EMA target eliminates jitter while staying responsive
+          walker.targetLat = lerp(walker.lat, lat, 0.72);
+          walker.targetLon = lerp(walker.lon, lon, 0.72);
+        }
+
+        // If the listener drove > 240m away on 'Where I Stand' and has now come to a stop, offer a 1-tap arrival banner!
+        if (state.gpsSpeedMps > 5.2) {
+          state.wasDrivingSession = true;
+        } else if (
+          state.wasDrivingSession &&
+          state.gpsSpeedMps < 1.35 &&
+          state.entered &&
+          state.region &&
+          state.region.id === "my-gps" &&
+          distanceMeters(lat, lon, state.region.originLat, state.region.originLon) > 240
+        ) {
+          state.wasDrivingSession = false;
+          showParkArrivalNotification({
+            region: "reanchor-here",
+            eyebrow: "NEW GROUND REACHED · LIVE GPS",
+            title: "Soundscape Where You Stopped",
+            sub: "Tap here to anchor & walk this area"
+          });
         }
       },
       function () {
+        clearGpsLockTimer();
         state.gpsLive = false;
+        state.gpsAcquiring = false;
         state.gpsSpeedMps = 0;
+        gpsModeBtn.classList.remove("is-acquiring");
         gpsModeBtn.setAttribute("aria-pressed", "false");
         gpsModeLabel.textContent = "GPS";
         syncStepButtonVisibility();
       },
-      { enableHighAccuracy: true, maximumAge: 1500, timeout: 10000 }
+      { enableHighAccuracy: true, maximumAge: 0, timeout: 12000 }
     );
   }
 
@@ -5035,11 +5195,15 @@
       activateRegion(findRegion(state.bootChoice), true);
     }
 
-    state.activeLens = "horizon";
+    // Make the angled 3D Ground follow view the common default home lens
+    state.activeLens = "ground";
+    viewCam.distM = GROUND_FOLLOW_DIST_M;
+    viewCam.targetDistM = GROUND_FOLLOW_DIST_M;
+    viewCam.zoomRate = 4.8;
     syncDockButtons();
     if (fpInstrument) {
       var initialAim = pickInitialTargetDrop(state.region);
-      fpInstrument.enterInstrument(initialAim, state.region.drops);
+      fpInstrument.enterInstrument(initialAim, state.region.drops, "ground");
       viewCam.yaw = fpInstrument.getHeading();
     }
   }
@@ -5051,7 +5215,6 @@
     if (state.gpsLive) {
       setGpsLive(false, false);
     } else {
-      ensureWhereIStandRegion(walker.lat, walker.lon, false);
       setGpsLive(true, true);
     }
   });
@@ -5102,11 +5265,17 @@
     if (
       id === "tab-horizon-btn" ||
       id === "tab-ground-btn" ||
+      id === "ground-expand-btn" ||
       id === "mode-ar-btn" ||
       id === "mode-device-btn" ||
       id === "zoom-archive-btn"
     ) {
-      var dir = (id === "tab-ground-btn" || id === "mode-device-btn" || id === "zoom-archive-btn") ? "down" : "up";
+      var dir;
+      if (id === "ground-expand-btn") {
+        dir = viewCam.targetDistM >= 185 ? "down" : "up";
+      } else {
+        dir = (id === "tab-ground-btn" || id === "mode-device-btn" || id === "zoom-archive-btn") ? "down" : "up";
+      }
       return { kind: "lens", opts: { dir: dir } };
     }
 
@@ -5893,7 +6062,48 @@
     });
   }
 
+  function syncGroundExpandUi() {
+    if (!groundExpandBtn) return;
+    var isExpanded = viewCam.targetDistM >= 185 || viewCam.distM >= 195;
+    groundExpandBtn.classList.toggle("is-expanded", isExpanded);
+    groundExpandBtn.setAttribute("aria-pressed", isExpanded ? "true" : "false");
+    groundExpandBtn.title = isExpanded
+      ? "Smoothly zoom back down to angled ground view"
+      : "Smoothly zoom out to top-down overhead view";
+    if (groundExpandLabel) {
+      groundExpandLabel.textContent = isExpanded ? "Ground \u2193" : "Expand";
+    }
+    if (expandIcoOut) expandIcoOut.hidden = isExpanded;
+    if (expandIcoIn) expandIcoIn.hidden = !isExpanded;
+  }
+
+  function zoomGroundToFollow() {
+    viewCam.targetDistM = GROUND_FOLLOW_DIST_M;
+    viewCam.zoomRate = 2.15;
+    syncGroundExpandUi();
+  }
+
+  function zoomGroundToTopView() {
+    viewCam.targetDistM = GROUND_TOP_DIST_M;
+    viewCam.zoomRate = 1.85;
+    syncGroundExpandUi();
+  }
+
+  if (groundExpandBtn) {
+    groundExpandBtn.addEventListener("click", function () {
+      if (state.activeLens !== "ground") {
+        switchPrimaryLens("ground");
+      }
+      if (viewCam.targetDistM >= 185) {
+        zoomGroundToFollow();
+      } else {
+        zoomGroundToTopView();
+      }
+    });
+  }
+
   function switchPrimaryLens(lensName) {
+    var wasGround = state.activeLens === "ground";
     closeAllSheets();
     if (state.playDeckOpen) {
       setPlayDeckOpen(false);
@@ -5908,7 +6118,11 @@
         viewCam.yaw = fpInstrument.getHeading();
       }
     }
+    if (state.activeLens === "ground" && (!wasGround || viewCam.targetDistM > 140 || viewCam.distM > 140)) {
+      zoomGroundToFollow();
+    }
     syncDockButtons();
+    syncGroundExpandUi();
   }
 
   tabHorizonBtn.addEventListener("click", function () {
@@ -5916,6 +6130,12 @@
   });
 
   tabGroundBtn.addEventListener("click", function () {
+    var overlaysOpen = hasAnyGroundOverlayOpen();
+    if (state.activeLens === "ground" && !overlaysOpen) {
+      // Tapping Ground again while zoomed out smoothly brings the camera back down to angled follow height
+      zoomGroundToFollow();
+      return;
+    }
     switchPrimaryLens("ground");
   });
 
@@ -6644,7 +6864,7 @@
 
   zoomArchiveBtn.addEventListener("click", function () {
     switchPrimaryLens("ground");
-    viewCam.targetDistM = 275;
+    zoomGroundToTopView();
   });
 
   // ---------------------------------------------------------------------------
@@ -7445,13 +7665,17 @@
       var nextYaw = wrapAngle(viewCam.yaw + viewCam.vYaw);
       viewCam.yaw = nextYaw;
       if (fpInstrument) fpInstrument.setHeading(nextYaw);
+      viewCam.zoomRate = 6.5;
       viewCam.targetDistM = clamp(viewCam.targetDistM + dy * 0.22, 34, 340);
+      syncGroundExpandUi();
     } else if (pointers.size === 2) {
       var pts = Array.from(pointers.values());
       var dist = Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y);
       if (lastPinchDist > 10 && dist > 10) {
         var scale = lastPinchDist / dist;
+        viewCam.zoomRate = 6.5;
         viewCam.targetDistM = clamp(viewCam.targetDistM * scale, 34, 340);
+        syncGroundExpandUi();
       }
       lastPinchDist = dist;
     }
@@ -7466,8 +7690,8 @@
       var hitArchive = pickArchiveRegionAt(e.clientX, e.clientY);
       if (hitArchive && plantClosed) {
         dismissAllGroundOverlays();
-        sound.playFoley("lens", { dir: "up" });
-        viewCam.targetDistM = 86;
+        sound.playFoley("lens", { dir: "down" });
+        zoomGroundToFollow();
         activateRegion(hitArchive, true);
         triggerParkArrivalWelcome(hitArchive);
         return;
@@ -7517,7 +7741,9 @@
   stage.addEventListener("wheel", function (e) {
     if (!state.entered || state.activeLens !== "ground") return;
     e.preventDefault();
+    viewCam.zoomRate = 6.5;
     viewCam.targetDistM = clamp(viewCam.targetDistM + e.deltaY * 0.14, 34, 340);
+    syncGroundExpandUi();
   }, { passive: false });
 
   // ---------------------------------------------------------------------------
@@ -7526,6 +7752,7 @@
   handleResize();
   syncTriadCrestUi();
   syncWeaveButtonUi();
+  syncGroundExpandUi();
   var lastFrame = performance.now();
 
   function evaluateDropGainDb(distM, innerM, outerM) {
@@ -7617,6 +7844,8 @@
       fpInstrument.update(now, dt, drops);
     }
 
+    document.body.classList.toggle("has-drawer-open", hasAnyGroundOverlayOpen());
+
     if (state.eyesUpOpen) {
       renderEyesUpCurtain(tSec);
       window.requestAnimationFrame(frame);
@@ -7628,21 +7857,24 @@
       return;
     }
 
-    // 5. Sync 3D Ground Camera Heading 1:1 with Instrument Heading
+    // 5. Sync 3D Ground Camera Heading 1:1 with Instrument Heading & Smooth Altitude Glide
     if (!state.entered) {
       viewCam.yaw = wrapAngle(viewCam.yaw + 0.055 * dt);
     } else if (fpInstrument && pointers.size === 0) {
       var targetYaw = fpInstrument.getHeading();
-      viewCam.yaw = wrapAngle(viewCam.yaw + wrapAngle(targetYaw - viewCam.yaw) * Math.min(1, dt * 12));
+      viewCam.yaw = wrapAngle(viewCam.yaw + wrapAngle(targetYaw - viewCam.yaw) * (1 - Math.exp(-10.5 * dt)));
     }
 
     var drawerOpen = state.playDeckOpen || (fpInstrument && fpInstrument.isModulatorOpen());
+    var zoomFrac = clamp((viewCam.distM - GROUND_FOLLOW_DIST_M) / (GROUND_TOP_DIST_M - GROUND_FOLLOW_DIST_M), 0, 1);
+    var smoothFrac = zoomFrac * zoomFrac * (3 - 2 * zoomFrac);
     if (!isLayerOpen(plantSheet)) {
-      viewCam.targetCyRatio = drawerOpen ? 0.41 : 0.58;
+      viewCam.targetCyRatio = drawerOpen ? 0.41 : lerp(0.57, 0.48, smoothFrac);
     }
 
-    viewCam.distM = lerp(viewCam.distM, viewCam.targetDistM, Math.min(1, dt * 6.5));
-    viewCam.cyRatio = lerp(viewCam.cyRatio, viewCam.targetCyRatio, Math.min(1, dt * 6.0));
+    viewCam.distM = lerp(viewCam.distM, viewCam.targetDistM, 1 - Math.exp(-viewCam.zoomRate * dt));
+    viewCam.cyRatio = lerp(viewCam.cyRatio, viewCam.targetCyRatio, 1 - Math.exp(-5.5 * dt));
+    syncGroundExpandUi();
 
     // 6. Evaluate 3D Ground Drop Topology
     var cosLat = Math.cos((walker.lat * Math.PI) / 180);

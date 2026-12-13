@@ -1869,6 +1869,135 @@ body.lens-ground .fp-layer * {
   color: rgba(239, 233, 220, 0.48);
 }
 
+/* 5B-2. Floating Ground View Expand / Top-Down Control & GPS Lock Pulse */
+.ground-view-bar {
+  position: relative;
+  width: 100%;
+  height: 0;
+  margin-top: -0.4rem;
+  overflow: visible;
+  pointer-events: none;
+  z-index: 3;
+}
+
+.ground-expand-btn {
+  position: absolute;
+  right: 2px;
+  bottom: 9px;
+  pointer-events: none;
+  opacity: 0;
+  visibility: hidden;
+  transform: translateY(7px) scale(0.94);
+  height: 32px;
+  padding: 0 0.72rem 0 0.58rem;
+  border-radius: 999px;
+  border: 1px solid rgba(235, 182, 91, 0.44);
+  background: rgba(6, 12, 16, 0.84);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  color: #f4efe4;
+  font-family: var(--font-mono);
+  font-size: 0.56rem;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.36rem;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.36);
+  cursor: pointer;
+  transition:
+    opacity 0.28s cubic-bezier(0.22, 1, 0.36, 1),
+    transform 0.28s cubic-bezier(0.22, 1, 0.36, 1),
+    visibility 0.28s linear,
+    border-color 0.22s ease,
+    background 0.22s ease,
+    color 0.22s ease,
+    box-shadow 0.22s ease;
+}
+
+body.lens-ground:not(.has-drawer-open) .ground-expand-btn {
+  opacity: 1;
+  visibility: visible;
+  transform: translateY(0) scale(1);
+  pointer-events: auto;
+}
+
+.ground-expand-btn svg {
+  width: 13px;
+  height: 13px;
+  color: #ebb65b;
+  flex: 0 0 auto;
+}
+
+.ground-expand-btn.is-expanded,
+.ground-expand-btn[aria-pressed="true"] {
+  border-color: rgba(100, 203, 176, 0.78);
+  background: radial-gradient(120% 180% at 50% 0%, rgba(100, 203, 176, 0.28), rgba(6, 14, 18, 0.9));
+  color: #d8faf0;
+  box-shadow: 0 0 18px rgba(100, 203, 176, 0.24), 0 6px 18px rgba(0, 0, 0, 0.38);
+}
+
+.ground-expand-btn.is-expanded svg,
+.ground-expand-btn[aria-pressed="true"] svg {
+  color: #7ee3c7;
+}
+
+:root[data-atmo="dusk"] .ground-expand-btn {
+  border-color: rgba(242, 162, 84, 0.52);
+  background: rgba(18, 10, 12, 0.86);
+}
+
+:root[data-atmo="rain"] .ground-expand-btn {
+  border-color: rgba(124, 212, 224, 0.46);
+  background: rgba(6, 14, 20, 0.86);
+}
+
+:root[data-atmo="herbarium"] .ground-expand-btn {
+  border-color: rgba(35, 107, 89, 0.52);
+  background: rgba(244, 238, 224, 0.92);
+  color: #192622;
+  box-shadow: 0 6px 18px rgba(24, 22, 18, 0.16);
+}
+
+:root[data-atmo="herbarium"] .ground-expand-btn svg {
+  color: #236b59;
+}
+
+:root[data-atmo="herbarium"] .ground-expand-btn.is-expanded,
+:root[data-atmo="herbarium"] .ground-expand-btn[aria-pressed="true"] {
+  border-color: rgba(176, 68, 34, 0.68);
+  background: rgba(244, 234, 214, 0.96);
+  color: #8f3216;
+}
+
+:root[data-atmo="herbarium"] .ground-expand-btn.is-expanded svg,
+:root[data-atmo="herbarium"] .ground-expand-btn[aria-pressed="true"] svg {
+  color: #b04422;
+}
+
+@keyframes gpsAcqPulse {
+  0%, 100% {
+    opacity: 0.45;
+    transform: scale(0.85);
+    box-shadow: 0 0 0 rgba(235, 182, 91, 0);
+  }
+  50% {
+    opacity: 1;
+    transform: scale(1.22);
+    box-shadow: 0 0 10px rgba(235, 182, 91, 0.88);
+  }
+}
+
+.micro-pill.is-acquiring {
+  border-color: rgba(235, 182, 91, 0.72);
+  color: #f8e4b8;
+}
+
+.micro-pill.is-acquiring .sensor-pip {
+  background: #ebb65b !important;
+  animation: gpsAcqPulse 1.15s ease-in-out infinite;
+}
+
 /* 5C. Telemetry Strip & 5-Tab Musician Dock */
 .telemetry-cradle {
   display: flex;

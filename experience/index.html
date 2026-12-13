@@ -18,7 +18,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&family=Fraunces:ital,opsz,wght,SOFT,WONK@0,9..144,300..700,0..100,0..1;1,9..144,300..700,0..100,0..1&family=Newsreader:ital,opsz,wght@0,6..72,400..500;1,6..72,400..500&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="experience.css?v=2026101g">
+  <link rel="stylesheet" href="experience.css?v=2026101h">
 </head>
 <body class="is-threshold">
   <div id="vh-probe" class="vh-probe" aria-hidden="true"></div>
@@ -372,6 +372,19 @@
         </div>
       </div>
 
+      <!-- Floating Ground Altitude Control (Expand to Top-Down View / Tap Ground to Return) -->
+      <div id="ground-view-bar" class="ground-view-bar">
+        <button type="button" id="ground-expand-btn" class="ground-expand-btn" aria-pressed="false" title="Smoothly zoom out to top-down overhead view">
+          <svg class="expand-ico-out" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7"/>
+          </svg>
+          <svg class="expand-ico-in" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" hidden>
+            <path d="M4 14h6v6M20 10h-6V4M14 10l7-7M10 14l-7 7"/>
+          </svg>
+          <span id="ground-expand-label">Expand</span>
+        </button>
+      </div>
+
       <!-- Live Real-World Telemetry Strip (2-Line Clear Guidance, Zero Truncation) -->
       <div id="telemetry-cradle" class="telemetry-cradle">
         <div id="proximity-strip" class="proximity-strip" aria-live="polite">
@@ -393,22 +406,22 @@
 
       <!-- 5-Mode Musician's Real-World Field Dock -->
       <nav id="lens-dock" class="lens-dock" aria-label="Musician field views">
-        <button type="button" id="tab-horizon-btn" class="lens-tab is-active" aria-pressed="true">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true">
-            <circle cx="12" cy="12" r="8.5"/>
-            <circle cx="12" cy="12" r="3"/>
-            <path d="M12 3.5V6M12 18v2.5M3.5 12H6M18 12h2.5"/>
-          </svg>
-          <span>Horizon</span>
-        </button>
-
-        <button type="button" id="tab-ground-btn" class="lens-tab" aria-pressed="false">
+        <button type="button" id="tab-ground-btn" class="lens-tab is-active" aria-pressed="true">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true">
             <ellipse cx="12" cy="14" rx="9" ry="5.5"/>
             <ellipse cx="12" cy="14" rx="4.2" ry="2.5" stroke-dasharray="2 2"/>
             <path d="M12 4v10"/>
           </svg>
           <span>Ground</span>
+        </button>
+
+        <button type="button" id="tab-horizon-btn" class="lens-tab" aria-pressed="false">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true">
+            <circle cx="12" cy="12" r="8.5"/>
+            <circle cx="12" cy="12" r="3"/>
+            <path d="M12 3.5V6M12 18v2.5M3.5 12H6M18 12h2.5"/>
+          </svg>
+          <span>Horizon</span>
         </button>
 
         <button type="button" id="tab-play-btn" class="lens-tab lens-tab-play" aria-pressed="false" title="Play live ethereal granular pad in key with the soundscape">
@@ -709,8 +722,8 @@
     </div>
   </div>
 
-  <script src="guide-content.js?v=2026101g"></script>
-  <script src="instrument.js?v=2026101g"></script>
-  <script src="experience.js?v=2026101g"></script>
+  <script src="guide-content.js?v=2026101h"></script>
+  <script src="instrument.js?v=2026101h"></script>
+  <script src="experience.js?v=2026101h"></script>
 </body>
 </html>

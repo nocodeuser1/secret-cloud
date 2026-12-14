@@ -6,19 +6,17 @@
   <meta name="robots" content="noindex, nofollow">
   <title>The Secret Cloud · Musician's Real-World Field Instrument</title>
   <meta name="description" content="Explore real-world spatial soundscapes with native mobile GPS and motion orientation, chime in live on an ethereal granular pad, shape stems where you stand, and plant drops.">
-  <meta name="theme-color" content="#070b0e">
+  <meta name="theme-color" content="#1c2039">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <meta name="apple-mobile-web-app-title" content="Secret Cloud">
-  <link rel="manifest" href="manifest.webmanifest">
-  <link rel="apple-touch-icon" href="assets/icon-192.png">
-  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23ebb65b' stroke-width='1.8'%3E%3Ccircle cx='12' cy='12' r='9'/%3E%3Ccircle cx='12' cy='12' r='5'/%3E%3Ccircle cx='12' cy='12' r='1.8' fill='%23ebb65b'/%3E%3C/svg%3E">
-  <link rel="preload" as="image" href="assets/wrist-artifact.webp" type="image/webp">
-  <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&family=Fraunces:ital,opsz,wght,SOFT,WONK@0,9..144,300..700,0..100,0..1;1,9..144,300..700,0..100,0..1&family=Newsreader:ital,opsz,wght@0,6..72,400..500;1,6..72,400..500&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="experience.css?v=2026101j">
+  <link rel="manifest" href="manifest.webmanifest?v=20261213i">
+  <link rel="apple-touch-icon" href="assets/icon-192.png?v=20261213i">
+  <link rel="icon" href="assets/cloud.svg?v=20261213i" type="image/svg+xml">
+  <link rel="preload" as="image" href="assets/lake-portrait.webp" media="(max-aspect-ratio: 4/5)">
+  <link rel="preload" as="image" href="assets/lake.webp" media="(aspect-ratio > 4/5)">
+  <link rel="stylesheet" href="experience.css?v=20261213i">
 </head>
 <body class="is-threshold">
   <div id="vh-probe" class="vh-probe" aria-hidden="true"></div>
@@ -42,7 +40,7 @@
         <span class="arrival-beacon-core"></span>
       </span>
       <span class="arrival-copy">
-        <span id="arrival-eyebrow" class="arrival-eyebrow">SOUNDSCAPE NEARBY · LIVE FIELD</span>
+        <span id="arrival-eyebrow" class="arrival-eyebrow">SOUNDSCAPE NEARBY</span>
         <span id="arrival-title" class="arrival-title">Guthrie · Mineral Wells</span>
         <span id="arrival-sub" class="arrival-sub">Tap to tune in &amp; walk the trees</span>
       </span>
@@ -57,70 +55,67 @@
   <section id="threshold" class="threshold" aria-labelledby="threshold-heading">
     <div class="pass-card">
       <div class="pass-card-header">
-        <span class="pass-stamp">THE SECRET CLOUD</span>
-        <div class="pass-head-right">
-          <span id="boot-sensor-mode" class="pass-freq">LIVE GPS · COMPASS</span>
-          <button type="button" id="boot-audio-btn" class="intro-audio-btn" aria-pressed="true" aria-label="Toggle intro synth and mechanical clicks" title="Toggle sound">
-            <span class="eq-bars" aria-hidden="true"><i></i><i></i><i></i></span>
-            <span id="boot-audio-label" class="intro-audio-label">Tap · Sound</span>
-          </button>
-        </div>
+        <span class="listening-tip">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 16v-4a9 9 0 1 1 18 0v4M3 14q0-2 4-2v9q-4 0-4-2ZM21 14q0-2-4-2v9q4 0 4-2Z"/></svg>
+          Best with headphones
+        </span>
+        <button type="button" id="boot-audio-btn" class="intro-audio-btn" aria-pressed="true" aria-label="Toggle intro sound">
+          <span class="eq-bars" aria-hidden="true"><i></i><i></i><i></i></span>
+          <span id="boot-audio-label" class="intro-audio-label">Play sound</span>
+        </button>
       </div>
 
-      <div class="pass-emblem" aria-hidden="true">
-        <svg viewBox="0 0 88 52" fill="none">
-          <circle cx="44" cy="28" r="21" stroke="currentColor" stroke-opacity="0.28" stroke-dasharray="2 3"/>
-          <circle cx="44" cy="28" r="14" stroke="currentColor" stroke-opacity="0.52"/>
-          <path d="M27 33 C22 33 19 29.5 19 25.5 C19 22 21.8 19.2 25.4 19 C26.6 13.4 31.6 9.5 37.6 9.5 C40.5 9.5 43.2 10.5 45.2 12.2 C47.3 9.8 50.5 8.4 54 8.4 C60.4 8.4 65.5 13.3 65.8 19.5 C68.8 20.4 71 23.1 71 26.4 C71 30.2 67.9 33 64 33 Z" stroke="currentColor" stroke-width="1.35"/>
-          <circle cx="44" cy="26" r="2.6" fill="#ebb65b"/>
-        </svg>
+      <div class="pass-sky">
+        <img class="pass-emblem" src="assets/cloud.svg?v=20261213i" width="120" height="110" alt="">
+        <h1 id="threshold-heading" class="threshold-title">The <em>Secret</em> Cloud</h1>
+        <p class="threshold-poem">Walk through music. Leave a sound behind.</p>
       </div>
 
-      <h1 id="threshold-heading" class="threshold-title">A sound hidden <em>in real ground</em></h1>
-      <p id="threshold-poem" class="threshold-poem">Walk with headphones in the real world, or preview a featured park from anywhere. Turn to hear stems pan through the trees and chime in live.</p>
-
-      <div class="pass-form">
+      <form class="pass-form" id="listening-pass">
         <div class="pass-field">
-          <label class="pass-label" for="login-handle">
-            <span>Name or Email</span>
-            <span class="role-chip">No password needed</span>
-          </label>
+          <label class="pass-label" for="login-handle">Name or email <span>No password needed</span></label>
           <div class="handle-row">
-            <input id="login-handle" class="pass-input" type="text" maxlength="48" value="" placeholder="Type Kellen, Israel, or email" autocomplete="off" spellcheck="false">
+            <input id="login-handle" class="pass-input" type="text" maxlength="48" placeholder="Your name or email" autocomplete="off" spellcheck="false" enterkeyhint="go">
             <button type="button" id="preset-israel" class="preset-chip" title="Sign in as Israel">Israel</button>
             <button type="button" id="preset-kellen" class="preset-chip" title="Sign in as Kellen">Kellen</button>
           </div>
         </div>
-
         <div class="pass-field">
-          <span class="pass-label"><span>Choose Listening Ground</span></span>
-          <div class="region-boot-grid" role="group" aria-label="Listening ground">
+          <div class="pass-label">Start listening <span id="boot-sensor-mode">GPS · Compass</span></div>
+          <div class="region-boot-grid" role="group" aria-label="Start listening">
             <button type="button" id="boot-reg-gps" class="boot-reg-btn" data-region="my-gps" aria-pressed="true">
-              <span class="boot-reg-name">Where I Stand</span>
-              <span class="boot-reg-meta">Live GPS Here</span>
+              <svg viewBox="0 0 28 24" aria-hidden="true"><path d="M14 21C12 18 6 13 6 9a8 8 0 1 1 16 0c0 4-6 9-8 12Z"/><circle cx="14" cy="9" r="2.5"/><path d="M8 18C-5 23 33 24 20 18"/></svg>
+              <span class="boot-reg-name">Where I stand</span>
+              <span class="boot-reg-meta">Live GPS</span>
             </button>
             <button type="button" id="boot-reg-guthrie" class="boot-reg-btn" data-region="guthrie" aria-pressed="false">
+              <svg viewBox="0 0 28 24" aria-hidden="true"><path d="m11 2-6 9h3l-5 7h16l-5-7h3ZM11 18v4m7-12 3-4 4 7h-2l4 6h-6v3M2 22h24"/></svg>
               <span class="boot-reg-name">Guthrie Park</span>
               <span class="boot-reg-meta">Mineral Wells</span>
             </button>
             <button type="button" id="boot-reg-river" class="boot-reg-btn" data-region="river" aria-pressed="false">
+              <svg viewBox="0 0 28 24" aria-hidden="true"><path d="M2 13h24M8 13a6 6 0 0 1 12 0M14 1v2M4 5l2 2m18-2-2 2M3 17q3 2 7 0t8 0 7 0M6 22q2 1 5-1t7 0q2 1 4 0"/></svg>
               <span class="boot-reg-name">Riverbend</span>
               <span class="boot-reg-meta">Dusk Woods</span>
             </button>
           </div>
         </div>
 
-        <button type="button" id="enter-field-btn" class="enter-btn">
-          <span class="enter-ping" aria-hidden="true"></span>
-          <span id="enter-btn-label">Tune In &amp; Raise Instrument</span>
+        <button type="submit" id="enter-field-btn" class="enter-btn">
+          <span>Tune in</span>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12h19m-7-7 7 7-7 7"/></svg>
         </button>
-
         <div class="pass-footer-links">
-          <button type="button" id="boot-guide-btn" class="pass-link-btn pass-link-accent">&#10022; Field Guide</button>
-          <button type="button" id="boot-scan-qr-btn" class="pass-link-btn">&#9635; QR Card</button>
-          <a class="pass-link-btn" href="../">&#8592; Project Notes</a>
+          <button type="button" id="boot-guide-btn" class="pass-link-btn">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 5q6-2 10 1 4-3 10-1v15q-5-2-10 1-5-3-10-1ZM12 6v15"/></svg>Field Guide
+          </button>
+          <button type="button" id="boot-scan-qr-btn" class="pass-link-btn">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 3h7v7H3Zm11 0h7v7h-7ZM3 14h7v7H3Zm11 0h3v3h4v4m-7-3v3h2m5-7v1"/></svg>QR Card
+          </button>
+          <a class="pass-link-btn" href="../">Project Notes <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 19 19 5M6 5h13v13"/></svg></a>
         </div>
-      </div>
+      </form>
+      <div class="pass-lights" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i></div>
     </div>
   </section>
 
@@ -271,7 +266,7 @@
         <span class="welcome-depth-track"><span id="welcome-depth-fill" class="welcome-depth-fill"></span></span>
         <span class="depth-tag">SANCTUARY</span>
       </div>
-      <button type="button" id="welcome-activity-btn" class="welcome-activity-btn">&#9834; Chime In &amp; Weave Loop</button>
+      <button type="button" id="welcome-activity-btn" class="welcome-activity-btn">&#9834; Play along</button>
     </div>
 
     <!-- Gossamer Poetic Field Whisper -->
@@ -286,7 +281,7 @@
 
       <!-- ==================================================================
            3A. LIVE-PLAY ETHEREAL GRANULAR PAD & HARMONIC RIBBON (#live-play-deck)
-           Chime in live with the soundscape or weave a Ghost Loop in the trees!
+           Play live or record a tape loop here.
            ================================================================== -->
       <div id="live-play-deck" class="live-play-deck" hidden>
         <div class="play-deck-top">
@@ -299,7 +294,7 @@
             <div class="play-util-btns">
               <button type="button" id="play-oct-btn" class="mini-synth-btn" title="Shift octave">Oct 0</button>
               <button type="button" id="play-latch-btn" class="mini-synth-btn" aria-pressed="false" title="Hold & sustain drone while walking">Hold</button>
-              <button type="button" id="play-weave-btn" class="mini-synth-btn weave-btn" aria-pressed="false" title="Weave a 7.5-second granular phrase anchored to this GPS spot">&#9679; Weave</button>
+              <button type="button" id="play-weave-btn" class="mini-synth-btn weave-btn" aria-pressed="false" title="Record a 7.5-second tape loop here">&#9679; Weave</button>
               <button type="button" id="close-play-deck-btn" class="sheet-close play-close-btn" aria-label="Close playable pad" title="Close playable pad">&#10005;</button>
             </div>
           </div>
@@ -325,7 +320,7 @@
         </div>
 
         <!-- Inline coaching whisper (content driven by experience/guide-content.js) -->
-        <p id="play-ribbon-hint" class="play-ribbon-hint">Touch or glide to chime in (always in key) · Slide higher for shimmer · Tap &#9679; Weave to leave a loop</p>
+        <p id="play-ribbon-hint" class="play-ribbon-hint">Glide up for shimmer. Tap Weave to cut a tape loop.</p>
 
         <!-- Multi-Touch Polyphonic Cymatic Harmonic Ribbon (X = Scale Degree, Y = Filter & Shimmer) -->
         <div class="ribbon-wrap">
@@ -393,7 +388,7 @@
         <div id="enc-pane-stones" class="enc-pane" hidden>
           <div id="stones-log" class="stones-log" role="list"></div>
           <form id="leave-stone-form" class="stone-form">
-            <input id="stone-input" class="sheet-input" type="text" maxlength="110" placeholder="Leave a note in the ground...">
+            <input id="stone-input" aria-label="Field note" class="sheet-input" type="text" maxlength="110" placeholder="Leave a note in the ground...">
             <button type="submit" class="sheet-cta-btn">Save Note</button>
           </form>
         </div>
@@ -428,7 +423,7 @@
             <button type="button" id="fp-walk-btn" class="stride-pill" title="Tap to walk 25 ft forward, or hold to walk continuously">Walk &#8593;</button>
           </div>
         </div>
-        <p id="desktop-key-hint" class="desktop-key-hint" hidden>Arrows / WASD to walk · Drag to look · Keys 1-7 or Play tab to chime in · E for Eyes-Up · ? for Guide</p>
+        <p id="desktop-key-hint" class="desktop-key-hint" hidden>WASD / arrows to walk · Drag to look · 1-7 to play · E for Eyes-Up</p>
       </div>
 
       <!-- 5-Mode Musician's Real-World Field Dock -->
@@ -486,8 +481,8 @@
     <div class="sheet-handle" aria-hidden="true"></div>
     <div class="sheet-head">
       <div>
-        <p class="sheet-eyebrow">LISTENING CLOUDS &amp; REGIONS</p>
-        <h2 class="sheet-title">Switch or Seed a Place</h2>
+        <p class="sheet-eyebrow">LISTENING GROUND</p>
+        <h2 class="sheet-title">Parks &amp; atmosphere</h2>
       </div>
       <button type="button" id="close-region-sheet" class="sheet-close" aria-label="Close regions">&#10005;</button>
     </div>
@@ -496,22 +491,22 @@
 
     <div class="sheet-section">
       <div class="region-utility-grid">
-        <button type="button" id="simulate-park-arrival-btn" class="action-pill">&#10022; Preview Arrival Alert</button>
+        <button type="button" id="simulate-park-arrival-btn" class="action-pill">&#10022; Preview arrival</button>
         <button type="button" id="share-region-link-btn" class="action-pill action-pill-accent">&#8599; Share Park Link</button>
       </div>
     </div>
 
     <div class="sheet-section">
-      <p class="sheet-subhead">Create New Region Cloud Where You Stand</p>
+      <p class="sheet-subhead">Start a soundscape here</p>
       <div class="inline-create-row">
-        <input id="new-region-name" class="sheet-input" type="text" maxlength="32" placeholder="e.g. Creekside Trail · Nov Drop">
+        <input id="new-region-name" aria-label="New park name" class="sheet-input" type="text" maxlength="32" placeholder="e.g. Creekside Trail">
         <button type="button" id="create-region-btn" class="sheet-cta-btn">+ Seed Cloud</button>
       </div>
     </div>
 
     <div class="sheet-section">
       <div class="sheet-row-between">
-        <span class="sheet-subhead">Time &amp; Weather Take</span>
+        <span class="sheet-subhead">Atmosphere</span>
         <span id="weather-readout" class="mono-tag">Nocturnal</span>
       </div>
       <div class="pill-row" role="group" aria-label="Atmosphere take">
@@ -531,8 +526,8 @@
 
     <div class="sheet-section">
       <div class="sheet-row-between">
-        <span class="sheet-subhead">Map Identifiers (Artsy Overlay)</span>
-        <span class="mono-tag">Separate Toggles</span>
+        <span class="sheet-subhead">Map labels</span>
+
       </div>
       <div class="map-label-toggles" role="group" aria-label="Map identifier toggles">
         <button type="button" id="toggle-places-btn" class="action-pill map-label-toggle" aria-pressed="false" title="Show artsy downtown buildings, businesses &amp; park names">
@@ -566,7 +561,7 @@
         <span class="step-num">1</span><span>Sound</span>
       </button>
       <button type="button" class="drop-step-pill" data-drop-step="2" role="tab" aria-selected="false">
-        <span class="step-num">2</span><span>Shape &amp; Ring</span>
+        <span class="step-num">2</span><span>Shape</span>
       </button>
       <button type="button" class="drop-step-pill" data-drop-step="3" role="tab" aria-selected="false">
         <span class="step-num">3</span><span>Place</span>
@@ -628,7 +623,7 @@
 
       <div class="drop-step-nav">
         <button type="button" id="plant-next-step2-btn" class="enter-btn full-width-btn">
-          <span>Next · Shape Sound &amp; Ring &#8594;</span>
+          <span>Shape &amp; ring &#8594;</span>
         </button>
       </div>
     </div>
@@ -672,7 +667,7 @@
       <div class="drop-step-nav drop-step-nav-split">
         <button type="button" id="plant-back-step1-btn" class="action-pill">&#8592; Sound</button>
         <button type="button" id="plant-next-step3-btn" class="enter-btn">
-          <span>Next · Place &#8594;</span>
+          <span>Place &#8594;</span>
         </button>
       </div>
     </div>
@@ -705,14 +700,14 @@
         </div>
         <div>
           <label class="sheet-subhead" for="plant-note-input">Field Note</label>
-          <input id="plant-note-input" class="sheet-input" type="text" maxlength="90" value="Step off the path where the low chord opens.">
+          <input id="plant-note-input" class="sheet-input" type="text" maxlength="90" value="Listen just off the path.">
         </div>
       </div>
 
       <div class="drop-step-nav drop-step-nav-split">
         <button type="button" id="plant-back-step2-btn" class="action-pill">&#8592; Shape</button>
         <button type="button" id="confirm-plant-btn" class="enter-btn">
-          <span>&#10022; Anchor Drop Here</span>
+          <span>Anchor here</span>
         </button>
       </div>
     </div>
@@ -725,7 +720,7 @@
     <div class="sheet-handle" aria-hidden="true"></div>
     <div class="sheet-head">
       <div>
-        <p class="sheet-eyebrow">ECHOES · <span id="echoes-walker-name">TRAVELER</span> · THIS PLACE ONLY</p>
+        <p class="sheet-eyebrow">ECHOES · <span id="echoes-walker-name">TRAVELER</span></p>
         <h2 id="echoes-region-heading" class="sheet-title">Frequencies Around You</h2>
       </div>
       <button type="button" id="close-echoes-sheet" class="sheet-close" aria-label="Close echoes">&#10005;</button>
@@ -745,9 +740,9 @@
 
     <div id="nearby-signal-list" class="nearby-list" role="list"></div>
 
-    <!-- Woven Firefly Loops Strip (shown ONLY when loops exist in this park) -->
+    <!-- Tape loops in this park -->
     <div id="echoes-loops-section" class="sheet-section" hidden>
-      <span class="sheet-subhead">Woven Firefly Loops in These Trees</span>
+      <span class="sheet-subhead">Tape loops</span>
       <div id="echoes-loops-list" class="loops-chip-list" role="list"></div>
     </div>
 
@@ -767,7 +762,7 @@
     <div class="sheet-handle" aria-hidden="true"></div>
     <div class="sheet-head">
       <div>
-        <p class="sheet-eyebrow">MULTIPLAYER · SIGNED IN AS <span id="friends-self-name">ISRAEL</span></p>
+        <p class="sheet-eyebrow">SIGNED IN AS <span id="friends-self-name">ISRAEL</span></p>
         <h2 class="sheet-title">Friends &amp; Invites</h2>
       </div>
       <div class="friends-head-actions">
@@ -796,7 +791,7 @@
 
     <!-- Add Friend by Name or Email -->
     <form id="add-friend-form" class="inline-create-row friends-add-form">
-      <input id="add-friend-input" class="sheet-input" type="text" maxlength="48" placeholder="Add friend by name or email...">
+      <input id="add-friend-input" aria-label="Friend name or email" class="sheet-input" type="text" maxlength="48" placeholder="Add friend by name or email...">
       <button type="submit" class="sheet-cta-btn">+ Add</button>
     </form>
 
@@ -847,7 +842,7 @@
   <div id="qr-modal" class="qr-modal" role="dialog" aria-modal="true" aria-labelledby="qr-modal-title" hidden>
     <div id="qr-card-surface" class="qr-black-card" data-card-style="black">
       <button type="button" id="close-qr-modal" class="sheet-close qr-close" aria-label="Close invite card">&#10005;</button>
-      <p id="qr-stamp-text" class="qr-stamp">PLAIN BLACK CARD · INVITE ONLY</p>
+      <p id="qr-stamp-text" class="qr-stamp">SECRET SHOW · INVITE ONLY</p>
 
       <div id="qr-style-tabs" class="qr-style-tabs" role="group" aria-label="Invite card artifact style">
         <button type="button" class="qr-style-btn" data-qr-style="black" aria-pressed="true">Black Card</button>
@@ -856,7 +851,7 @@
         <button type="button" class="qr-style-btn" data-qr-style="note" aria-pressed="false">Hand Note</button>
       </div>
 
-      <div id="qr-matrix-host" class="qr-matrix" aria-hidden="true"></div>
+      <div id="qr-matrix-host" class="qr-matrix"></div>
 
       <h3 id="qr-modal-title" class="qr-title">Dusk Blanket Set · Woods Radius</h3>
       <p id="qr-modal-copy" class="qr-copy">Pinned to a pole or slipped into a book. Walk physically inside the show radius during the window to unlock the live set recording.</p>
@@ -878,16 +873,17 @@
     <article id="guide-card" class="guide-zine-card">
       <header class="guide-zine-head">
         <div class="guide-head-meta">
-          <span id="guide-stamp" class="pass-stamp">SECRET CLOUD · GUIDE</span>
+          <img width="36" height="33" src="assets/cloud.svg?v=20261213i" alt="">
+          <span id="guide-stamp" class="pass-stamp">Field Guide</span>
           <span id="guide-edition" class="guide-edition">FIELD ZINE</span>
         </div>
         <div class="guide-head-actions">
           <button type="button" id="guide-audio-btn" class="intro-audio-btn" aria-pressed="true" aria-label="Toggle intro synth and mechanical clicks" title="Toggle sound">
             <span class="eq-bars" aria-hidden="true"><i></i><i></i><i></i></span>
-            <span id="guide-audio-label" class="intro-audio-label">Tap · Sound</span>
+            <span id="guide-audio-label" class="intro-audio-label">Play sound</span>
           </button>
           <button type="button" id="close-guide-btn" class="guide-skip-btn" aria-label="Close Field Guide">
-            <span id="guide-skip-label">Choose Park</span> &#10005;
+            <span id="guide-skip-label">Close</span> &#10005;
           </button>
         </div>
       </header>
@@ -924,10 +920,11 @@
     </div>
   </div>
 
-  <script src="guide-content.js?v=2026101j"></script>
-  <script src="multiplayer.js?v=2026101j"></script>
-  <script src="map-labels.js?v=2026101j"></script>
-  <script src="instrument.js?v=2026101j"></script>
-  <script src="experience.js?v=2026101j"></script>
+  <script src="qrcode.js?v=20261213i"></script>
+  <script src="guide-content.js?v=20261213i"></script>
+  <script src="multiplayer.js?v=20261213i"></script>
+  <script src="map-labels.js?v=20261213i"></script>
+  <script src="instrument.js?v=20261213i"></script>
+  <script src="experience.js?v=20261213i"></script>
 </body>
 </html>

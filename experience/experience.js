@@ -11,7 +11,7 @@
          1. 3-Petal Harmonic Triad Gathering -> assemble the stems with your
             feet into The Perfect Spot to unveil the hidden Quiet Stone
          2. Live-Play D Maj9 Ethereal Granular Ribbon + 6-second GPS-Anchored
-            Ghost-Loop Weaver ("Weave") leaving 3D Sound Fireflies in the trees
+            Tape loop recording ("Weave") and spatial playback
      - Native Mobile GPS + Motion ON by default (AR Cam optional); Desktop
        Arrow keys / WASD + Mouse + Keys 1-7 default
    ========================================================================== */
@@ -313,7 +313,7 @@
   }
 
   // ---------------------------------------------------------------------------
-  // 1. Park Soundscape Regions & Pre-Seeded Woven Ghost Loops
+  // 1. Park Soundscape Regions & Pre-Seeded Tape Loops
   // ---------------------------------------------------------------------------
   function makeSeededGhostLoop(lat, lon, author) {
     var spot = offsetLatLon(lat, lon, -9, -22);
@@ -786,8 +786,8 @@
     "  bool isRain = u_atmo > 1.5 && u_atmo <= 2.5;",
     "  bool isDusk = u_atmo > 0.5 && u_atmo <= 1.5;",
 
-    "  vec3 skyTop = isZine ? vec3(0.89, 0.85, 0.77) : isDusk ? vec3(0.09, 0.05, 0.06) : isRain ? vec3(0.03, 0.06, 0.08) : vec3(0.02, 0.04, 0.06);",
-    "  vec3 skyHor = isZine ? vec3(0.94, 0.91, 0.84) : isDusk ? vec3(0.28, 0.16, 0.11) : isRain ? vec3(0.11, 0.18, 0.22) : vec3(0.08, 0.18, 0.20);",
+    "  vec3 skyTop = isZine ? vec3(0.89, 0.85, 0.77) : isDusk ? vec3(0.09, 0.05, 0.06) : isRain ? vec3(0.03, 0.06, 0.08) : vec3(0.085, 0.084, 0.18);",
+    "  vec3 skyHor = isZine ? vec3(0.94, 0.91, 0.84) : isDusk ? vec3(0.28, 0.16, 0.11) : isRain ? vec3(0.11, 0.18, 0.22) : vec3(0.18, 0.165, 0.31);",
     "  if (u_deviceMode > 0.5) {",
     "    skyTop = vec3(0.012, 0.022, 0.030);",
     "    skyHor = vec3(0.025, 0.065, 0.070);",
@@ -839,7 +839,7 @@
     "  vec2 flow = vec2(fbm(vec2(eastM, northM) * 0.025 + u_time * 0.03) - 0.5,",
     "                   fbm(vec2(eastM, northM) * 0.025 - u_time * 0.025 + 4.1) - 0.5);",
     "  vec2 baseUv = vec2(0.5 + eastM / u_spanM, 0.5 - northM / u_spanM);",
-    "  vec2 warpUv = clamp(baseUv + (flow * 2.2 + waveSum * 1.4) * u_texStep * u_dreamMix, vec2(0.003), vec2(0.997));",
+    "  vec2 warpUv = clamp(baseUv + (flow * 1.6 + waveSum * 0.95) * u_texStep * u_dreamMix, vec2(0.003), vec2(0.997));",
 
     "  vec3 satRaw = texture2D(u_earth, clamp(baseUv, vec2(0.003), vec2(0.997))).rgb;",
     "  vec3 c0 = texture2D(u_earth, warpUv).rgb;",
@@ -885,12 +885,12 @@
     "    groundCol += rainRing * vec3(0.55, 0.88, 0.92) * 0.48;",
     "    groundCol += max(0.0, waveSum) * vec3(0.38, 0.82, 0.78) * 0.2;",
     "  } else {",
-    "    vec3 twBase = mix(vec3(0.030, 0.054, 0.070), vec3(0.11, 0.17, 0.19), smoothstep(0.05, 0.66, lum) + nearGrain);",
-    "    vec3 twCanopy = mix(vec3(0.07, 0.22, 0.20), vec3(0.28, 0.68, 0.58), clamp(lum * 0.9 + 0.2, 0.0, 1.0));",
+    "    vec3 twBase = mix(vec3(0.064, 0.067, 0.16), vec3(0.28, 0.26, 0.40), smoothstep(0.05, 0.66, lum) + nearGrain);",
+    "    vec3 twCanopy = mix(vec3(0.07, 0.11, 0.22), vec3(0.36, 0.55, 0.59), clamp(lum * 0.9 + 0.2, 0.0, 1.0));",
     "    groundCol = mix(twBase, twCanopy, foliage * (0.64 + 0.36 * wake));",
-    "    groundCol = mix(groundCol, vec3(0.18, 0.23, 0.25), sunPath * 0.48);",
-    "    groundCol = mix(groundCol, satBrush * vec3(1.04, 1.06, 0.96), wake * 0.45);",
-    "    groundCol += contour * mix(vec3(0.20, 0.42, 0.42), vec3(0.92, 0.72, 0.36), clamp(wake + sunPath * 0.4, 0.0, 1.0)) * 0.46;",
+    "    groundCol = mix(groundCol, vec3(0.66, 0.39, 0.39), sunPath * 0.42);",
+    "    groundCol = mix(groundCol, satBrush * vec3(0.90, 0.88, 1.12), 0.2 + wake * 0.18);",
+    "    groundCol += contour * mix(vec3(0.28, 0.29, 0.46), vec3(0.98, 0.52, 0.37), clamp(wake + sunPath * 0.4, 0.0, 1.0)) * 0.46;",
     "    groundCol += max(0.0, waveSum) * mix(vec3(0.38, 0.80, 0.68), vec3(0.92, 0.72, 0.36), 0.5) * 0.20;",
     "  }",
 
@@ -905,6 +905,7 @@
 
     "  float effMix = u_deviceMode > 0.5 ? 1.0 : u_dreamMix;",
     "  vec3 dreamy = mix(skyCol, mix(satRaw, groundCol, effMix), clamp(horizonFog, 0.0, 1.0));",
+    "  dreamy += (hash(floor(gl_FragCoord.xy)) - 0.5) * 0.052 * effMix;",
     "  gl_FragColor = vec4(clamp(dreamy, 0.0, 1.0), 1.0);",
     "}"
   ].join("\n");
@@ -1026,7 +1027,7 @@
   }
 
   // ---------------------------------------------------------------------------
-  // 4. Gradual-Swell Spatial Audio + Granular Pad + Spatial Ghost-Loop Playback
+  // 4. Gradual-Swell Spatial Audio + Granular Pad + Spatial Tape Loop Playback
   // ---------------------------------------------------------------------------
   function createSoundscape() {
     var ctx = null;
@@ -2600,11 +2601,11 @@
       Array.from(activeNotes.keys()).forEach(stopLiveNote);
     }
 
-    // Spatialized playback for 3D GPS-anchored Ghost-Loop Sound Fireflies in the trees!
+    // Spatial playback for location-based tape loops
     function playSpatialGhostNote(degreeIdx, yNorm, preset, gainScale, panVal) {
       if (!started || !ctx || muted || gainScale < 0.02) return;
       var deg = RIBBON_DEGREES[clamp(degreeIdx, 0, RIBBON_DEGREES.length - 1)];
-      var freq = deg.freq * 2; // Shimmering upper register so ghost loops float above bass pads
+      var freq = deg.freq * 2; // Shimmering upper register so tape loops float above bass pads
       var now = ctx.currentTime;
       var dur = preset === "glass" ? 1.15 : 0.78;
 
@@ -3983,7 +3984,6 @@
     gpsBestFix: null,
     gpsLockedAt: 0,
     gpsInitialAcc: Infinity,
-    gpsAnchoredRealFix: false,
     gpsWatchId: null,
     gpsSpeedMps: 0,
     lastGpsFixLat: null,
@@ -4014,7 +4014,7 @@
     insideDropSet: new Set(),
     lastDropWelcomeAt: new Map(),
     inPerfectSpot: false,
-    // 6-Second GPS-Anchored Ghost-Loop Weaver State
+    // 7.5-second tape loop recording state
     weaveMode: "idle", // "idle" | "armed" | "recording"
     weaveStartAt: 0,
     weaveNotes: [],
@@ -4034,6 +4034,19 @@
     layerAnimTokens.set(el, tok);
     el.dataset.closing = "";
     el.hidden = false;
+    if (el.classList.contains("bottom-sheet")) {
+      // A sheet always looks onto terrain, including when opened from Horizon.
+      if (state.activeLens !== "ground") {
+        state.activeLens = "ground";
+        if (fpInstrument) {
+          fpInstrument.setLens("ground");
+          viewCam.yaw = fpInstrument.getHeading();
+        }
+        syncDockButtons();
+      }
+      hideWelcomeCard();
+      el.scrollTop = 0;
+    }
     window.requestAnimationFrame(function () {
       if (layerAnimTokens.get(el) === tok) {
         el.classList.add("is-open");
@@ -4051,6 +4064,9 @@
       return;
     }
     el.dataset.closing = "1";
+    if (el === qrModal || el === eyesUpCurtain || el === invitePopupModal) {
+      setTimeout(maybeShowPendingInvitePopup, durMs || 280);
+    }
     setTimeout(function () {
       if (layerAnimTokens.get(el) === tok) {
         el.hidden = true;
@@ -4098,12 +4114,17 @@
     state.dpr = Math.min(window.devicePixelRatio || 1, 2);
     document.documentElement.style.setProperty("--app-vw", state.vw + "px");
     document.documentElement.style.setProperty("--app-vh", state.vh + "px");
-    if (overworldGl) overworldGl.resize(state.vw, state.vh, state.dpr);
-    uiCanvas.width = Math.max(1, Math.round(state.vw * state.dpr));
-    uiCanvas.height = Math.max(1, Math.round(state.vh * state.dpr));
-    if (typeof curtainCanvas !== "undefined" && curtainCanvas) {
-      curtainCanvas.width = Math.max(1, Math.round(state.vw * state.dpr));
-      curtainCanvas.height = Math.max(1, Math.round(state.vh * state.dpr));
+    // Reassigning an unchanged canvas size clears the live rings during sheet transitions.
+    var pixelWidth = Math.round(state.vw * state.dpr);
+    var pixelHeight = Math.round(state.vh * state.dpr);
+    if (uiCanvas.width !== pixelWidth || uiCanvas.height !== pixelHeight) {
+      if (overworldGl) overworldGl.resize(state.vw, state.vh, state.dpr);
+      uiCanvas.width = pixelWidth;
+      uiCanvas.height = pixelHeight;
+    }
+    if (curtainCanvas && (curtainCanvas.width !== pixelWidth || curtainCanvas.height !== pixelHeight)) {
+      curtainCanvas.width = pixelWidth;
+      curtainCanvas.height = pixelHeight;
     }
     syncRibbonCanvasSize();
   }
@@ -4205,7 +4226,7 @@
   var presetIsraelBtn = document.getElementById("preset-israel");
   var presetKellenBtn = document.getElementById("preset-kellen");
   var bootRegBtns = Array.prototype.slice.call(document.querySelectorAll(".boot-reg-btn"));
-  var enterBtn = document.getElementById("enter-field-btn");
+  var listeningPass = document.getElementById("listening-pass");
   var bootGuideBtn = document.getElementById("boot-guide-btn");
   var bootScanQrBtn = document.getElementById("boot-scan-qr-btn");
 
@@ -4249,7 +4270,7 @@
   var tabDropBtn = document.getElementById("tab-drop-btn");
   var tabEchoesBtn = document.getElementById("tab-echoes-btn");
 
-  // Live-Play Granular Pad Deck & Ghost-Loop Weaver DOM
+  // Live-Play Granular Pad Deck & Tape Loop Recorder DOM
   var livePlayDeck = document.getElementById("live-play-deck");
   var closePlayDeckBtn = document.getElementById("close-play-deck-btn");
   var playScaleLabel = document.getElementById("play-scale-label");
@@ -4321,7 +4342,7 @@
   var plantInnerVal = document.getElementById("plant-inner-val");
   var confirmPlantBtn = document.getElementById("confirm-plant-btn");
 
-  // Echoes Sheet DOM (including Unlocked Live Tape Deck, Firefly Loops & Eyes-Up)
+  // Echoes Sheet DOM (including Unlocked Live Tape Deck, Tape Loops & Eyes-Up)
   var echoesSheet = document.getElementById("echoes-sheet");
   var closeEchoesSheetBtn = document.getElementById("close-echoes-sheet");
   var echoesWalkerName = document.getElementById("echoes-walker-name");
@@ -4378,7 +4399,13 @@
   var friendsTogglePlacesBtn = document.getElementById("friends-toggle-places-btn");
   var friendsToggleRoadsBtn = document.getElementById("friends-toggle-roads-btn");
 
-  var mapLabels = window.createSecretCloudMapLabels ? window.createSecretCloudMapLabels() : null;
+  function useParkAtlas() {
+    var region = state.region;
+    return !state.gpsLive && (region.id === "guthrie" || region.id === "river" || region.id === "overlook") &&
+      distanceMeters(walker.lat, walker.lon, region.originLat, region.originLon) < 180;
+  }
+
+  var mapLabels = window.createSecretCloudMapLabels ? window.createSecretCloudMapLabels(useParkAtlas) : null;
   var multiplayer = null;
   var activePopupInvite = null;
   var activeAlertFriendKey = null;
@@ -4429,7 +4456,8 @@
   function syncResponsiveModeHints() {
     var mobileSized = isMobile || window.innerWidth <= 820;
     if (bootSensorModeEl) {
-      bootSensorModeEl.textContent = mobileSized ? "LIVE GPS · COMPASS" : "KEYS · MOUSE";
+      var mobileHint = state.bootChoice === "my-gps" ? "GPS + compass" : "Tap Walk to explore";
+      bootSensorModeEl.textContent = mobileSized ? mobileHint : "Arrows or WASD";
     }
     if (desktopKeyHint) {
       desktopKeyHint.hidden = mobileSized;
@@ -4462,15 +4490,17 @@
   }
 
   // --- Traveler Park-Discovery Push Notification (#park-arrival-banner) ---
+  var arrivalFrame = 0;
   function showParkArrivalNotification(opts) {
     if (!arrivalBanner) return;
-    if (isLayerOpen(fieldGuideModal)) return;
+    if (isLayerOpen(fieldGuideModal) || isLayerOpen(invitePopupModal)) return;
     state.pendingArrivalRegion = opts.region || null;
     if (arrivalEyebrow) arrivalEyebrow.textContent = opts.eyebrow || "SOUNDSCAPE NEARBY · LIVE FIELD";
     if (arrivalTitle) arrivalTitle.textContent = opts.title || "Guthrie · Mineral Wells";
     if (arrivalSub) arrivalSub.textContent = opts.sub || "Tap to tune in & walk the trees";
     arrivalBanner.hidden = false;
-    window.requestAnimationFrame(function () {
+    window.cancelAnimationFrame(arrivalFrame);
+    arrivalFrame = window.requestAnimationFrame(function () {
       arrivalBanner.classList.add("is-shown");
     });
     gentleHaptic([14, 45, 20]);
@@ -4478,6 +4508,7 @@
 
   function hideParkArrivalNotification() {
     if (!arrivalBanner) return;
+    window.cancelAnimationFrame(arrivalFrame);
     arrivalBanner.classList.remove("is-shown");
     setTimeout(function () {
       if (!arrivalBanner.classList.contains("is-shown")) {
@@ -4531,9 +4562,9 @@
       var nextPark = candidates.length ? candidates[Math.floor(Math.random() * candidates.length)] : regions[0];
       showParkArrivalNotification({
         region: nextPark,
-        eyebrow: "PARK ARRIVAL · SOUNDSCAPE DETECTED",
+        eyebrow: "PARK NEARBY",
         title: nextPark.name,
-        sub: "Tap here to enter this park's soundscape (" + nextPark.drops.length + " spatial stems)"
+        sub: nextPark.drops.length + " sounds to explore"
       });
     });
   }
@@ -4546,7 +4577,7 @@
   }
 
   function triggerWelcomeCeremony(opts) {
-    if (!welcomeCard) return;
+    if (!welcomeCard || isLayerOpen(invitePopupModal) || isLayerOpen(friendArrivalAlert)) return;
     state.welcomeVisible = true;
     state.welcomeHideAt = performance.now() + (opts.durationMs || 5600);
     state.welcomeBloom = 1.0;
@@ -4558,7 +4589,7 @@
     if (welcomeTitle) welcomeTitle.textContent = opts.title;
     if (welcomeLine) welcomeLine.textContent = opts.line;
     if (welcomeDepthFill) welcomeDepthFill.style.width = Math.round(clamp(opts.depthPct || 22, 12, 100)) + "%";
-    if (welcomeActivityBtn) welcomeActivityBtn.innerHTML = opts.actionLabel || "&#9834; Chime In &amp; Weave Loop";
+    if (welcomeActivityBtn) welcomeActivityBtn.innerHTML = opts.actionLabel || "Play along";
 
     welcomeCard.classList.add("is-visible");
     if (deviceBezelEl) deviceBezelEl.classList.add("is-welcoming");
@@ -4568,13 +4599,13 @@
   function triggerParkArrivalWelcome(reg) {
     sound.playWelcomeBreath([146.83, 220.0, 293.66, 369.99]);
     triggerWelcomeCeremony({
-      eyebrow: "WELCOME TO THE SOUNDSCAPE · GRADUAL SWELL",
+      eyebrow: "ENTERING THE PARK",
       title: reg.name,
-      line: "Walk toward the glowing stems in the trees. Volume rises gently as you step inside each area.",
+      line: "Move toward a ring to hear it swell.",
       depthPct: 26,
       hue: [100, 203, 176],
       actionKind: "triad",
-      actionLabel: "&#10022; Point to First Stem",
+      actionLabel: "Find a stem",
       durationMs: 5800
     });
   }
@@ -4588,39 +4619,39 @@
       sound.playWelcomeBreath([293.66, 440.0, 554.37]);
       triggerWelcomeCeremony({
         drop: drop,
-        eyebrow: "QUIET STONE SANCTUARY · WIDE MUSIC HUSHING",
+        eyebrow: "QUIET STONE",
         title: drop.title,
         line: drop.line || "The surrounding stems hush here so a quiet word in the ground can speak.",
         depthPct: depthPct,
         hue: drop.hue || [232, 126, 88],
         actionKind: "stones",
-        actionLabel: "&#9672; Read &amp; Leave Stone",
+        actionLabel: "Notes",
         durationMs: 6200
       });
     } else if (drop.kind === "show") {
       sound.playWelcomeBreath([293.66, 369.99, 554.37]);
       triggerWelcomeCeremony({
         drop: drop,
-        eyebrow: "SECRET SHOW RADIUS · YOU STEPPED INSIDE",
+        eyebrow: "SECRET SHOW",
         title: drop.title,
-        line: "You are standing inside the show invite circle. Unlock tonight's live set tape for your Echoes.",
+        line: "Save tonight’s set to Echoes.",
         depthPct: depthPct,
         hue: drop.hue || [226, 88, 62],
         actionKind: "show",
-        actionLabel: "&#10022; Unlock Live Set Tape",
+        actionLabel: "Save tape",
         durationMs: 6000
       });
     } else {
       sound.playWelcomeBreath([146.83, 220.0, 369.99]);
       triggerWelcomeCeremony({
         drop: drop,
-        eyebrow: "ENTERING SOUND AREA · GRADUAL SWELL",
+        eyebrow: "NOW PLAYING",
         title: drop.title,
-        line: "The stem opens gradually as your GPS walks deeper. Follow your ears or weave a melody here.",
+        line: "Walk closer to bring this part up in the mix.",
         depthPct: depthPct,
         hue: drop.hue || [100, 203, 176],
         actionKind: "weave",
-        actionLabel: "&#9834; Chime In &amp; Weave Loop",
+        actionLabel: "Play along",
         durationMs: 5400
       });
     }
@@ -4631,11 +4662,11 @@
     triggerWelcomeCeremony({
       eyebrow: "\u2726 THE PERFECT SPOT · STEREO CONVERGENCE \u2726",
       title: "The Full Mix Lines Up Here",
-      line: "All spatial stems are balanced around you like standing inside a record. A Quiet Stone off the path has unveiled.",
+      line: "Listen for a Quiet Stone just off the path.",
       depthPct: 100,
       hue: [235, 182, 91],
       actionKind: "weave",
-      actionLabel: "&#9834; Weave Into Full Mix",
+      actionLabel: "Weave",
       durationMs: 6500
     });
   }
@@ -4709,6 +4740,7 @@
           : litCount > 0
             ? litCount + "/3 Stems"
             : "Walk 3 Stems";
+      triadCrestBtn.setAttribute("aria-label", triadLabelEl.textContent + ". Find the next stem");
     }
   }
 
@@ -4836,14 +4868,7 @@
     sound.init();
     var targetLat = walker.targetLat !== null ? walker.targetLat : walker.lat;
     var targetLon = walker.targetLon !== null ? walker.targetLon : walker.lon;
-    var rebuilt = buildAroundCenterRegion("my-gps", "Where I Stand", "Live GPS + Motion Soundscape", targetLat, targetLon);
-    var foundIdx = -1;
-    for (var i = 0; i < regions.length; i++) {
-      if (regions[i].id === "my-gps") foundIdx = i;
-    }
-    if (foundIdx >= 0) regions[foundIdx] = rebuilt;
-    else regions.splice(1, 0, rebuilt);
-    state.gpsAnchoredRealFix = true;
+    var rebuilt = rebuildGpsRegion(targetLat, targetLon, true);
     activateRegion(rebuilt, true);
     walker.lat = targetLat;
     walker.lon = targetLon;
@@ -4867,9 +4892,9 @@
       viewCam.yaw = fpInstrument.getHeading();
       var noteCount = Array.isArray(glp.notes) ? glp.notes.length : 4;
       fpInstrument.showCustomWhisper(
-        "WOVEN FIREFLY LOOP",
-        (glp.author || "Traveler") + "'s Tree Phrase",
-        noteCount + " granular notes floating at this GPS spot · open Echoes to manage",
+        "TAPE LOOP",
+        (glp.author || "Traveler") + "'s take",
+        noteCount + " notes recorded here · manage in Echoes",
         4.2
       );
     }
@@ -5126,22 +5151,25 @@
   // ---------------------------------------------------------------------------
   // 7. Native Mobile GPS + Motion Activation & Geofence Park Sense
   // ---------------------------------------------------------------------------
-  presetIsraelBtn.addEventListener("click", function () {
-    loginHandleInput.value = "Israel";
-    presetIsraelBtn.classList.add("is-selected");
-    presetKellenBtn.classList.remove("is-selected");
+  function syncPassName() {
+    [presetIsraelBtn, presetKellenBtn].forEach(function (btn) {
+      btn.setAttribute("aria-pressed", String(loginHandleInput.value.trim().toLowerCase() === btn.textContent.toLowerCase()));
+    });
+  }
+  [presetIsraelBtn, presetKellenBtn].forEach(function (btn) {
+    btn.addEventListener("click", function () {
+      loginHandleInput.value = btn.textContent;
+      syncPassName();
+    });
   });
-
-  presetKellenBtn.addEventListener("click", function () {
-    loginHandleInput.value = "Kellen";
-    presetKellenBtn.classList.add("is-selected");
-    presetIsraelBtn.classList.remove("is-selected");
-  });
+  loginHandleInput.addEventListener("input", syncPassName);
+  syncPassName();
 
   bootRegBtns.forEach(function (btn) {
     btn.addEventListener("click", function () {
       var nextChoice = btn.getAttribute("data-region") || "guthrie";
       state.bootChoice = nextChoice;
+      syncResponsiveModeHints();
       bootRegBtns.forEach(function (b) {
         b.setAttribute("aria-pressed", b === btn ? "true" : "false");
       });
@@ -5155,6 +5183,26 @@
     });
   });
 
+  function rebuildGpsRegion(lat, lon, isRealFix) {
+    var subtitle = isRealFix ? "Live GPS + Motion Soundscape" : "Local Walkable Soundscape";
+    var next = buildAroundCenterRegion("my-gps", "Where I Stand", subtitle, lat, lon);
+    next.gpsAnchored = isRealFix;
+    var index = regions.findIndex(function (region) { return region.id === "my-gps"; });
+    if (index < 0) {
+      regions.splice(1, 0, next);
+    } else {
+      // Re-center the backing tracks without discarding the listener's tape loops.
+      var previous = regions[index];
+      var takes = previous.ghostLoops.filter(function (loop) { return loop.isUserWoven; });
+      next.ghostLoops = next.ghostLoops.concat(takes).slice(-6);
+      next.drops = next.drops.concat(previous.drops.filter(function (drop) {
+        return drop.isUserDropped && distanceMeters(lat, lon, drop.lat, drop.lon) <= 180;
+      }));
+      regions[index] = next;
+    }
+    return next;
+  }
+
   function ensureWhereIStandRegion(lat, lon, isRealFix) {
     if (isRealFix && distanceMeters(lat, lon, GUTHRIE_LAT, GUTHRIE_LON) < 800) {
       var guthrie = findRegion("guthrie");
@@ -5164,21 +5212,10 @@
       return guthrie;
     }
 
-    var existing = null;
-    for (var i = 0; i < regions.length; i++) {
-      if (regions[i].id === "my-gps") existing = regions[i];
+    var existing = regions.find(function (region) { return region.id === "my-gps"; });
+    if (!existing || (isRealFix && (!existing.gpsAnchored || distanceMeters(existing.originLat, existing.originLon, lat, lon) > 180))) {
+      existing = rebuildGpsRegion(lat, lon, isRealFix);
     }
-    var sub = isRealFix ? "Live GPS + Motion Soundscape" : "Local Walkable Soundscape";
-    if (!existing) {
-      existing = buildAroundCenterRegion("my-gps", "Where I Stand", sub, lat, lon);
-      regions.splice(1, 0, existing);
-    } else if (isRealFix && (!state.gpsAnchoredRealFix || distanceMeters(existing.originLat, existing.originLon, lat, lon) > 180)) {
-      var rebuilt = buildAroundCenterRegion("my-gps", "Where I Stand", sub, lat, lon);
-      var idx = regions.indexOf(existing);
-      regions[idx] = rebuilt;
-      existing = rebuilt;
-    }
-    if (isRealFix) state.gpsAnchoredRealFix = true;
     activateRegion(existing, true);
     return existing;
   }
@@ -5196,7 +5233,7 @@
           region: r,
           eyebrow: "SOUNDSCAPE NEARBY · " + Math.round(distM * 3.28084) + " FT",
           title: r.name,
-          sub: "Tap here to enter this park's soundscape"
+          sub: r.drops.length + " sounds to explore"
         });
         break;
       }
@@ -5266,7 +5303,7 @@
 
     gpsModeBtn.setAttribute("aria-pressed", "true");
     gpsModeBtn.classList.add("is-acquiring");
-    gpsModeLabel.textContent = "Locating...";
+    gpsModeLabel.textContent = "Locating";
     syncStepButtonVisibility();
 
     function commitInitialGpsLock(fix) {
@@ -5483,12 +5520,13 @@
   function syncAllSoundButtons() {
     var isMuted = sound.isMuted();
     var pressedStr = isMuted ? "false" : "true";
-    var pillLabel = isMuted ? "Muted" : sound.isRunning() ? "Sound" : "Tap · Sound";
+    var pillLabel = isMuted ? "Muted" : sound.isRunning() ? "Sound on" : "Play sound";
     if (soundToggle) soundToggle.setAttribute("aria-pressed", pressedStr);
     if (soundIconOn) soundIconOn.hidden = isMuted;
     if (soundIconOff) soundIconOff.hidden = !isMuted;
     if (bootAudioBtn) bootAudioBtn.setAttribute("aria-pressed", pressedStr);
     if (guideAudioBtn) guideAudioBtn.setAttribute("aria-pressed", pressedStr);
+    if (plantAuditionBar && !plantAuditionBar.hidden) syncPlantAuditionBarUi();
     if (bootAudioLabel) bootAudioLabel.textContent = pillLabel;
     if (guideAudioLabel) guideAudioLabel.textContent = pillLabel;
   }
@@ -5535,11 +5573,7 @@
     viewCam.targetDistM = GROUND_FOLLOW_DIST_M;
     viewCam.zoomRate = 4.8;
     syncDockButtons();
-    if (fpInstrument) {
-      var initialAim = pickInitialTargetDrop(state.region);
-      fpInstrument.enterInstrument(initialAim, state.region.drops, "ground");
-      viewCam.yaw = fpInstrument.getHeading();
-    }
+    // Reduced-motion entry locks synchronously. Load invitations before that callback.
     if (multiplayer) {
       multiplayer.setIdentity(rawLogin || state.walkerName, {
         lat: walker.lat,
@@ -5550,9 +5584,17 @@
       });
       syncFriendsPillUi();
     }
+    if (fpInstrument) {
+      var initialAim = pickInitialTargetDrop(state.region);
+      fpInstrument.enterInstrument(initialAim, state.region.drops, "ground");
+      viewCam.yaw = fpInstrument.getHeading();
+    }
   }
 
-  enterBtn.addEventListener("click", performEnterExperience);
+  listeningPass.addEventListener("submit", function (event) {
+    event.preventDefault();
+    if (!state.entered) performEnterExperience();
+  });
 
   gpsModeBtn.addEventListener("click", function () {
     sound.init();
@@ -5792,7 +5834,7 @@
   }, { passive: true });
 
   // ---------------------------------------------------------------------------
-  // 8. Live-Play Ethereal Granular Pad & 6-Second GPS Ghost-Loop Weaver
+  // 8. Live-Play Ethereal Granular Pad & 7.5-Second GPS Tape Loop Recorder
   // ---------------------------------------------------------------------------
   var activePointers = new Map();
   var latchedDegrees = new Map();
@@ -5817,13 +5859,13 @@
     var isRec = state.weaveMode === "recording" || state.weaveMode === "armed";
     playRibbonHint.classList.toggle("is-recording", isRec);
     if (state.weaveMode === "recording") {
-      playRibbonHint.textContent = hints.ribbonRecording || "Weaving your melody into these trees... tap \u25CF Weaving to lock loop early";
+      playRibbonHint.textContent = hints.ribbonRecording || "Recording. Tap Stop to finish early.";
     } else if (state.weaveMode === "armed") {
-      playRibbonHint.textContent = hints.ribbonArmed || "Touch any note plate to begin a 7.5s phrase anchored to this exact GPS spot...";
+      playRibbonHint.textContent = hints.ribbonArmed || "Play a note to start your 7.5-second loop.";
     } else if (state.playLatch) {
       playRibbonHint.textContent = hints.ribbonHold || "Hold is active · tap plates to latch or release a hands-free chord drone while walking";
     } else {
-      playRibbonHint.textContent = hints.ribbonIdle || "Touch or glide to chime in (always in key) · Slide higher for shimmer · Tap \u25CF Weave to leave a loop here";
+      playRibbonHint.textContent = hints.ribbonIdle || "Glide up for shimmer. Tap Weave to cut a tape loop.";
     }
   }
 
@@ -5838,7 +5880,7 @@
     } else if (state.weaveMode === "recording") {
       playWeaveBtn.setAttribute("aria-pressed", "true");
       playWeaveBtn.classList.remove("has-loop");
-      playWeaveBtn.textContent = "\u25CF Weaving";
+      playWeaveBtn.textContent = "\u25A0 Stop";
     } else {
       playWeaveBtn.setAttribute("aria-pressed", "false");
       playWeaveBtn.classList.toggle("has-loop", userLoops > 0);
@@ -5881,9 +5923,9 @@
 
     sound.playFoley("anchor", { freqs: [293.66, 440.0, 554.37, 659.25] });
     triggerWelcomeCeremony({
-      eyebrow: "GHOST LOOP ANCHORED AT THIS GPS SPOT",
-      title: "Melody Woven Into the Trees",
-      line: "Your granular phrase now floats here as glowing fireflies. Walk around it or weave another nearby.",
+      eyebrow: "TAPE LOOP",
+      title: "Take saved here",
+      line: "Walk away to fade it out. Find it again in Echoes.",
       depthPct: 92,
       hue: [100, 203, 176],
       actionKind: "triad",
@@ -5955,6 +5997,7 @@
   function setPlayDeckOpen(open) {
     state.playDeckOpen = Boolean(open);
     if (state.playDeckOpen) {
+      hideWelcomeCard();
       if (fpInstrument && fpInstrument.isModulatorOpen()) {
         fpInstrument.closeModulator(true);
       }
@@ -6132,7 +6175,7 @@
         return;
       }
     }
-    if (isLayerOpen(fieldGuideModal)) return;
+    if (isLayerOpen(fieldGuideModal) || isLayerOpen(invitePopupModal)) return;
     if (isLayerOpen(qrModal)) {
       if (e.key === "Escape") {
         sound.playFoley("sheetClose");
@@ -6209,6 +6252,8 @@
     ctx.clearRect(0, 0, w, h);
 
     var colW = w / 7;
+    var density = Number(playGrainSlider.value) / 100;
+    var hall = Number(playSpaceSlider.value) / 100;
 
     for (var r = 1; r <= 3; r++) {
       var gy = (r / 4) * h;
@@ -6227,6 +6272,19 @@
       var st = isDegreeActive(i);
       var rgb = deg.hue[0] + ", " + deg.hue[1] + ", " + deg.hue[2];
 
+      // The idle strings reflect grain density and reverb spread before the first note.
+      var halo = ctx.createRadialGradient(cx, h / 2, 0, cx, h / 2, colW * (0.38 + hall));
+      halo.addColorStop(0, "rgba(" + rgb + ",0.26)");
+      halo.addColorStop(1, "rgba(" + rgb + ",0)");
+      ctx.fillStyle = halo;
+      ctx.fillRect(x0 + 1, 0, colW - 2, h);
+      ctx.fillStyle = "rgba(" + rgb + ",0.85)";
+      for (var g = 0; g < Math.round(18 * density); g++) {
+        var phase = i * 43 + g * 13.7;
+        var gx = cx + Math.sin(phase + tSec * 0.6) * colW * 0.32;
+        var grainY = 22 + (h - 52) * (0.5 + 0.49 * Math.cos(phase * 2 + tSec * 0.46));
+        ctx.fillRect(gx, grainY, 1.4, 1.4);
+      }
       if (st.active) {
         var touchY = clamp((1 - st.yNorm) * h, 10, h - 10);
         var grd = ctx.createRadialGradient(cx, touchY, 3, cx, touchY, Math.max(colW, h * 0.85));
@@ -6246,7 +6304,7 @@
         ctx.stroke();
       }
 
-      var amp = st.active ? (3.5 + st.yNorm * 6.5) : 0.6;
+      var amp = st.active ? (3.5 + st.yNorm * 6.5) : 1.8;
       var freqVis = 2 + i * 0.65;
       ctx.strokeStyle = st.active
         ? "rgba(255, 244, 212, 0.92)"
@@ -6256,7 +6314,7 @@
       for (var sy = 10; sy <= h - 24; sy += 5) {
         var normY = (sy - 10) / Math.max(1, h - 34);
         var env = Math.sin(normY * Math.PI);
-        var sway = Math.sin(tSec * 16 * (1 + i * 0.14) + normY * freqVis) * amp * env;
+        var sway = Math.sin(tSec * (st.active ? 16 : 2) * (1 + i * 0.14) + normY * freqVis) * amp * env;
         if (sy === 10) ctx.moveTo(cx + sway, sy);
         else ctx.lineTo(cx + sway, sy);
       }
@@ -6272,7 +6330,7 @@
       }
 
       ctx.textAlign = "center";
-      ctx.font = "500 10.5px 'DM Mono', monospace";
+      ctx.font = "500 12px 'DM Mono', monospace";
       ctx.fillStyle = st.active ? "#fff5da" : "rgba(239, 233, 220, 0.82)";
       ctx.fillText(deg.note, cx, h - 9);
 
@@ -6299,7 +6357,7 @@
     ctx.restore();
   }
 
-  // Step all 3D GPS-anchored Ghost-Loop Fireflies in the active park
+  // Advance tape loops in the active park
   function stepSpatialGhostLoops(now, dt) {
     if (!state.entered) return;
     if (state.weaveMode === "recording") {
@@ -6448,6 +6506,7 @@
 
   if (groundExpandBtn) {
     groundExpandBtn.addEventListener("click", function () {
+      hideWelcomeCard();
       if (state.activeLens !== "ground") {
         switchPrimaryLens("ground");
       }
@@ -6460,6 +6519,7 @@
   }
 
   function switchPrimaryLens(lensName) {
+    hideWelcomeCard();
     var wasGround = state.activeLens === "ground";
     closeAllSheets();
     if (state.playDeckOpen) {
@@ -6489,6 +6549,7 @@
   tabGroundBtn.addEventListener("click", function () {
     var overlaysOpen = hasAnyGroundOverlayOpen();
     if (state.activeLens === "ground" && !overlaysOpen) {
+      hideWelcomeCard();
       // Tapping Ground again while zoomed out smoothly brings the camera back down to angled follow height
       zoomGroundToFollow();
       return;
@@ -6734,7 +6795,8 @@
       plantAuditionBar.classList.toggle("is-paused", !isPlay);
     }
     if (plantAuditionLabel) {
-      plantAuditionLabel.textContent = (isPlay ? "Listening · " : "Paused · ") + getPlantSoundDisplayName();
+      var status = sound.isMuted() ? "Muted" : isPlay ? "Listening" : "Paused";
+      plantAuditionLabel.textContent = status + " · " + getPlantSoundDisplayName();
     }
     if (plantLiveToggleBtn) {
       plantLiveToggleBtn.textContent = isPlay ? "\u25A0 Pause" : "\u25B6 Hear";
@@ -6805,6 +6867,7 @@
       plantStep = 1;
     }
 
+    plantSheet.dataset.step = String(plantStep);
     if (plantStepHeading) {
       plantStepHeading.textContent = PLANT_STEP_TITLES[plantStep] || "Choose a Sound";
     }
@@ -6828,15 +6891,15 @@
 
     if (plantStep1Hint) {
       if (selectedPlantSource === "synth") {
-        plantStep1Hint.textContent = "Tap any voice to hear it live, then shape its tone and ground ring.";
+        plantStep1Hint.textContent = "Tap a voice to hear it here.";
       } else if (selectedPlantSource === "mic") {
         plantStep1Hint.textContent = ready
-          ? "Take captured & playing live. Advance to sculpt warmth, space, and ring reach."
-          : "Record a short voice or instrument take first so you can hear what each slider shapes.";
+          ? "Your take is ready."
+          : "Record a short take to start shaping it.";
       } else {
         plantStep1Hint.textContent = ready
-          ? "Audio loop loaded & playing live. Advance to sculpt warmth, space, and ring reach."
-          : "Pick an MP3, WAV, or M4A loop first so you can hear what each slider shapes.";
+          ? "Your loop is ready."
+          : "Choose a loop to start shaping it.";
       }
     }
 
@@ -6849,6 +6912,7 @@
     var target = clamp(Number(nextStep) || 1, 1, 3);
     if (target > 1 && !hasPlantAudioReady()) return;
     plantStep = target;
+    plantSheet.scrollTop = 0;
     if (plantStep === 2 && !sound.isDropStudioPlaying() && hasPlantAudioReady()) {
       startCurrentPlantStudioAudio();
     }
@@ -7093,6 +7157,7 @@
 
   function syncPlantPreview() {
     var outerM = Number(plantOuterSlider.value);
+    plantInnerSlider.max = Math.min(35, outerM - 3);
     var innerM = Math.min(outerM - 3, Number(plantInnerSlider.value));
     var warmthVal = plantWarmthSlider ? Number(plantWarmthSlider.value) : 72;
     var spaceVal = plantSpaceSlider ? Number(plantSpaceSlider.value) : 48;
@@ -7140,6 +7205,7 @@
       kindBtns.forEach(function (b) {
         b.setAttribute("aria-pressed", b === btn ? "true" : "false");
       });
+      plantInnerSlider.max = 35;
       if (selectedPlantKind === "easter-egg") {
         plantOuterSlider.value = "20";
         plantInnerSlider.value = "6";
@@ -7174,7 +7240,7 @@
     stopPlantCaptureAndAudition();
     sound.init();
     var outerM = Number(plantOuterSlider.value);
-    var innerM = Math.min(outerM - 3, Number(plantInnerSlider.value));
+    var innerM = Number(plantInnerSlider.value);
     var warmthVal = plantWarmthSlider ? Number(plantWarmthSlider.value) : 72;
     var spaceVal = plantSpaceSlider ? Number(plantSpaceSlider.value) : 48;
     var title = (plantTitleInput.value || "Cedar Granular Pad").trim();
@@ -7242,7 +7308,7 @@
   });
 
   // ---------------------------------------------------------------------------
-  // 9A-2. Echoes Drawer: Unlocked Live Set Tape Deck, Frequencies & Firefly Loops
+  // 9A-2. Echoes Drawer: Unlocked Live Set Tape Deck, Frequencies & Tape Loops
   // ---------------------------------------------------------------------------
   function findUnlockedShowDrop() {
     var i, r, j, d;
@@ -7290,7 +7356,7 @@
     });
   }
 
-  function renderEchoesFireflyLoops() {
+  function renderEchoesTapeLoops() {
     if (!echoesLoopsSection || !echoesLoopsList) return;
     var loops = (state.region && Array.isArray(state.region.ghostLoops)) ? state.region.ghostLoops : [];
     echoesLoopsSection.hidden = loops.length === 0;
@@ -7311,7 +7377,7 @@
       mainBtn.type = "button";
       mainBtn.className = "loop-chip-main";
       mainBtn.textContent = "\u2726 " + (glp.author || "Traveler") + " · " + ft + " FT " + dir;
-      mainBtn.title = "Point toward this woven firefly loop";
+      mainBtn.title = "Point toward this tape loop";
       mainBtn.addEventListener("click", function () {
         closeAllSheets();
         syncDockButtons();
@@ -7323,8 +7389,8 @@
         var delBtn = document.createElement("button");
         delBtn.type = "button";
         delBtn.className = "loop-chip-del";
-        delBtn.setAttribute("aria-label", "Remove woven loop");
-        delBtn.title = "Remove your woven loop";
+        delBtn.setAttribute("aria-label", "Remove tape loop");
+        delBtn.title = "Remove your tape loop";
         delBtn.textContent = "\u2715";
         delBtn.addEventListener("click", function (ev) {
           ev.stopPropagation();
@@ -7334,7 +7400,7 @@
           sound.playFoley("crackle");
           saveState();
           syncWeaveButtonUi();
-          renderEchoesFireflyLoops();
+          renderEchoesTapeLoops();
         });
         wrap.appendChild(delBtn);
       }
@@ -7430,7 +7496,7 @@
       nearbySignalList.appendChild(row);
     });
 
-    renderEchoesFireflyLoops();
+    renderEchoesTapeLoops();
     openAnimatedLayer(echoesSheet);
   }
 
@@ -7490,7 +7556,7 @@
 
   function canShowInvitePopupNow() {
     if (!state.entered || !invitePopupModal) return false;
-    if (isLayerOpen(fieldGuideModal) || isLayerOpen(qrModal)) return false;
+    if (isLayerOpen(fieldGuideModal) || isLayerOpen(qrModal) || state.eyesUpOpen) return false;
     if (fpInstrument && !fpInstrument.isLocked()) return false;
     return true;
   }
@@ -7510,6 +7576,7 @@
         (inv.regionName || "their spot") + ".";
     }
     hideWelcomeCard();
+    hideParkArrivalNotification();
     closeAllSheets();
     syncDockButtons();
     openAnimatedLayer(invitePopupModal);
@@ -7591,6 +7658,7 @@
   function handleLocalArriveAtHost(info) {
     if (!info) return;
     closeInvitePopup();
+    hideParkArrivalNotification();
     closeAllSheets();
     syncDockButtons();
 
@@ -7625,7 +7693,7 @@
       fpInstrument.showCustomWhisper(
         "ARRIVED BESIDE " + String((info.hostPeer && info.hostPeer.name) || "FRIEND").toUpperCase(),
         (info.regionName || state.region.shortName || "Shared Spot"),
-        "Landed 7 ft beside them. Toggle Places or Roads in Park / Friends anytime.",
+        "You’re " + Math.round(distanceMeters(info.hostLat, info.hostLon, info.landLat, info.landLon) * 3.28084) + " ft apart. Open Friends for roads and places.",
         4.6
       );
     }
@@ -7756,7 +7824,7 @@
       } else if (f.online) {
         st.textContent = "Online · " + (f.regionName || "In the field");
       } else {
-        st.textContent = "Offline · Invite waits until they open";
+        st.textContent = "Offline · Invite for later";
       }
       copy.appendChild(nm);
       copy.appendChild(st);
@@ -8008,7 +8076,7 @@
       },
       onIncomingInvite: function (inv) {
         syncFriendsPillUi();
-        if (canShowInvitePopupNow()) {
+        if (canShowInvitePopupNow() && !isLayerOpen(invitePopupModal)) {
           openInvitePopup(inv);
         }
       },
@@ -8072,7 +8140,7 @@
     }
 
     if (nearest && bestD <= (nearest.outerM || 46)) {
-      curtainStatusLine.textContent = "Inside " + (nearest.title || nearest.label) + " · audio & GPS live · tap to wake";
+      curtainStatusLine.textContent = "Inside " + (nearest.title || nearest.label) + " · tap to wake";
     } else if (nearest && bestD < 260) {
       curtainStatusLine.textContent = (nearest.label || "Next stem") + " " + Math.round(bestD * 3.28084) + " ft away · follow your ears · tap to wake";
     } else {
@@ -8098,7 +8166,7 @@
     if (curtainModeTag) {
       curtainModeTag.textContent = state.eyesUpMode === "grass"
         ? "GRASS LIGHT FIELD · FACE-UP BLANKET MODE"
-        : "EYES-UP WALK · AUDIO & GPS LIVE";
+        : "EYES-UP";
     }
     updateCurtainLiveStatus(true);
     openAnimatedLayer(eyesUpCurtain);
@@ -8202,7 +8270,7 @@
   // ---------------------------------------------------------------------------
   var QR_STYLE_META = {
     black: {
-      stamp: "PLAIN BLACK CARD · INVITE ONLY",
+      stamp: "SECRET SHOW · INVITE ONLY",
       copy: "Pinned to a pole or slipped into a book. Walk physically inside the show radius during the window to unlock the live set recording."
     },
     stub: {
@@ -8219,63 +8287,17 @@
     }
   };
 
-  function hashStringFnv1a(str) {
-    var h = 2166136261 >>> 0;
-    for (var i = 0; i < str.length; i++) {
-      h ^= str.charCodeAt(i);
-      h = Math.imul(h, 16777619) >>> 0;
-    }
-    return h >>> 0;
-  }
-
-  function renderQrMatrixSvg(urlSeed) {
+  function renderQrMatrixSvg(url) {
     if (!qrMatrixHost) return;
-    var N = 21;
-    var seed = hashStringFnv1a(urlSeed || "secret-cloud");
-    function nextBit() {
-      seed = (seed + 0x6D2B79F5) >>> 0;
-      var z = Math.imul(seed ^ (seed >>> 15), 1 | seed);
-      z ^= z + Math.imul(z ^ (z >>> 7), 61 | z);
-      return (((z ^ (z >>> 14)) >>> 0) & 1) === 1;
+    // Encode the exact link locally. Large custom parks can exceed QR capacity.
+    try {
+      var code = window.qrcode(0, url.length > 2000 ? "L" : "M");
+      code.addData(url);
+      code.make();
+      qrMatrixHost.innerHTML = code.createSvgTag({ scalable: true, title: "Scan to open the show invitation" });
+    } catch (_) {
+      qrMatrixHost.textContent = "Too large for QR. Copy the invite link below.";
     }
-    function inFinder(r, c, r0, c0) {
-      var dr = r - r0;
-      var dc = c - c0;
-      if (dr < 0 || dr > 6 || dc < 0 || dc > 6) return 0;
-      if (dr === 0 || dr === 6 || dc === 0 || dc === 6) return 2;
-      if (dr >= 2 && dr <= 4 && dc >= 2 && dc <= 4) return 2;
-      return 1;
-    }
-    var rects = [];
-    for (var r = 0; r < N; r++) {
-      for (var c = 0; c < N; c++) {
-        // Quiet separator zones around the 3 standard 7x7 finder squares
-        if ((r === 7 && c <= 7) || (c === 7 && r <= 7)) continue;
-        if ((r === 7 && c >= N - 8) || (c === N - 8 && r <= 7)) continue;
-        if ((r === N - 8 && c <= 7) || (c === 7 && r >= N - 8)) continue;
-
-        var fTL = inFinder(r, c, 0, 0);
-        var fTR = inFinder(r, c, 0, N - 7);
-        var fBL = inFinder(r, c, N - 7, 0);
-        var fState = fTL || fTR || fBL;
-        var dark = false;
-        if (fState === 2) dark = true;
-        else if (fState === 1) dark = false;
-        else if (r === 6 || c === 6) dark = ((r + c) % 2 === 0);
-        else if (r >= 9 && r <= 11 && c >= 9 && c <= 11) {
-          dark = (r === 10 && c === 10);
-        } else {
-          dark = nextBit();
-        }
-        if (dark) {
-          rects.push('<rect x="' + (c + 1) + '" y="' + (r + 1) + '" width="0.92" height="0.92" rx="0.16"/>');
-        }
-      }
-    }
-    qrMatrixHost.innerHTML =
-      '<svg viewBox="0 0 23 23" width="132" height="132" fill="currentColor" xmlns="http://www.w3.org/2000/svg">' +
-        rects.join("") +
-      '</svg>';
   }
 
   function setQrCardStyle(styleKey) {
@@ -8294,6 +8316,7 @@
     });
   });
 
+  var qrTargetRegion;
   function openQrInviteModal() {
     var targetReg = state.entered ? state.region : findRegion(state.bootChoice === "my-gps" ? "guthrie" : state.bootChoice);
     var showDrop = null;
@@ -8308,6 +8331,8 @@
     if (copyQrLinkBtn) {
       copyQrLinkBtn.innerHTML = "&#8599; Copy Invite Link";
     }
+    qrTargetRegion = targetReg;
+    qrJumpBeaconBtn.hidden = !showDrop;
     renderQrMatrixSvg(buildShowInviteUrl(targetReg));
     openAnimatedLayer(qrModal);
   }
@@ -8336,7 +8361,11 @@
   });
   qrJumpBeaconBtn.addEventListener("click", function () {
     closeAnimatedLayer(qrModal, 260);
-    if (!state.entered) performEnterExperience();
+    if (!state.entered) {
+      var choice = bootRegBtns.find(function (btn) { return btn.dataset.region === qrTargetRegion.id; });
+      if (choice) choice.click();
+      performEnterExperience();
+    }
     closeAllSheets();
     syncDockButtons();
     var showDrop = null;
@@ -8375,27 +8404,29 @@
       );
     }
     if (artKey === "weave") {
+      var reel =
+        '<circle r="23" fill="#171a32" stroke="#ffb47f" stroke-width="1.6"/>' +
+        '<circle r="15" class="guide-reel" stroke="#ffe2ac" stroke-width="9" stroke-dasharray="20 11.416"/>' +
+        '<circle r="4" fill="#ffb47f"/>';
       var strings = "";
-      var notes = ["D", "E", "F#", "A", "B", "C#", "E"];
-      for (var i = 0; i < 7; i++) {
+      for (var i = 0; i < RIBBON_DEGREES.length; i++) {
         var sx = 34 + i * 21;
         var active = i === 2 || i === 4;
         strings +=
           '<line x1="' + sx + '" y1="22" x2="' + sx + '" y2="90" stroke="' + (active ? "#ebb65b" : "rgba(100,203,176,0.38)") + '" stroke-width="' + (active ? "1.8" : "1.1") + '"/>' +
           (active ? '<circle class="guide-pulse" cx="' + sx + '" cy="' + (i === 2 ? 46 : 38) + '" r="6" stroke="#ffe7ad" stroke-width="1.2"/>' : "") +
-          '<text x="' + sx + '" y="102" text-anchor="middle" fill="' + (active ? "#f8e4b8" : "rgba(239,233,220,0.58)") + '" font-family="DM Mono, monospace" font-size="7.5">' + notes[i] + '</text>';
+          '<text x="' + sx + '" y="102" text-anchor="middle" fill="' + (active ? "#f8e4b8" : "rgba(239,233,220,0.58)") + '" font-family="DM Mono, monospace" font-size="7.5">' + RIBBON_DEGREES[i].note + '</text>';
       }
       return (
         '<svg viewBox="0 0 360 116" fill="none" xmlns="http://www.w3.org/2000/svg">' +
           '<rect x="20" y="16" width="154" height="78" rx="8" stroke="rgba(235,182,91,0.36)" fill="rgba(6,13,17,0.7)"/>' +
           strings +
-          '<path d="M180 52 C206 34, 226 36, 250 48" stroke="#64cbb0" stroke-opacity="0.65" stroke-dasharray="3 3"/>' +
-          '<path d="M278 96 V50 M278 66 L263 52 M278 58 L294 44" stroke="rgba(235,182,91,0.58)" stroke-width="1.6" stroke-linecap="round"/>' +
-          '<ellipse class="guide-pulse" cx="278" cy="54" rx="44" ry="20" stroke="#64cbb0" stroke-opacity="0.65" stroke-width="1.2" stroke-dasharray="3 4"/>' +
-          '<circle class="guide-float" cx="244" cy="48" r="3.2" fill="#9ff2db"/>' +
-          '<circle class="guide-float" cx="284" cy="34" r="3.6" fill="#ffe3a3"/>' +
-          '<circle class="guide-float" cx="314" cy="58" r="2.8" fill="#64cbb0"/>' +
-          '<text x="278" y="103" text-anchor="middle" fill="#8ce7cf" font-family="DM Mono, monospace" font-size="7.8" letter-spacing="1.1">7.5S FIREFLY GPS LOOP</text>' +
+          '<path d="M184 53h26m-6-6 6 6-6 6" stroke="#8ce7cf" stroke-width="1.6" stroke-linecap="round"/>' +
+          '<path d="M226 56 243 81H315L332 56" stroke="#ffb47f" stroke-width="2"/>' +
+          '<g transform="translate(246 44)">' + reel + '</g>' +
+          '<g transform="translate(312 44)">' + reel + '</g>' +
+          '<path d="M261 77h36" stroke="#8ce7cf" stroke-width="4" stroke-linecap="round"/>' +
+          '<text x="279" y="103" text-anchor="middle" fill="#ffe2ac" font-family="DM Mono, monospace" font-size="9" letter-spacing="0.8">7.5 SEC · TAPE LOOP</text>' +
         '</svg>'
       );
     }
@@ -8419,26 +8450,7 @@
         '</svg>'
       );
     }
-    // Default: "arrival" plate (park trees + topographic rings + traveler notification wave)
-    return (
-      '<svg viewBox="0 0 360 116" fill="none" xmlns="http://www.w3.org/2000/svg">' +
-        '<path d="M8 94 Q88 74 178 88 T352 80" stroke="rgba(100,203,176,0.28)" stroke-width="1.1"/>' +
-        '<path d="M8 104 Q108 86 196 98 T352 92" stroke="rgba(235,182,91,0.2)" stroke-dasharray="3 4"/>' +
-        '<g stroke="rgba(100,203,176,0.48)" stroke-width="1.2" stroke-linecap="round">' +
-          '<path d="M56 90 V58 M56 64 L44 76 M56 54 L46 66 M56 64 L68 76 M56 54 L66 66"/>' +
-          '<path d="M84 92 V66 M84 70 L75 80 M84 70 L93 80"/>' +
-          '<path d="M282 88 V54 M282 60 L269 73 M282 50 L271 62 M282 60 L295 73 M282 50 L293 62"/>' +
-          '<path d="M312 91 V64 M312 68 L302 79 M312 68 L322 79"/>' +
-        '</g>' +
-        '<circle class="guide-pulse" cx="180" cy="56" r="44" stroke="rgba(100,203,176,0.36)" stroke-width="1.1" stroke-dasharray="3 4"/>' +
-        '<circle class="guide-pulse" cx="180" cy="56" r="28" stroke="rgba(235,182,91,0.62)" stroke-width="1.3"/>' +
-        '<rect x="167" y="36" width="26" height="40" rx="5" fill="rgba(7,14,18,0.94)" stroke="#ebb65b" stroke-width="1.4"/>' +
-        '<circle cx="180" cy="54" r="4.2" fill="#64cbb0"/>' +
-        '<circle class="guide-float" cx="136" cy="42" r="2.4" fill="#ebb65b"/>' +
-        '<circle class="guide-float" cx="226" cy="38" r="2.6" fill="#8ce7cf"/>' +
-        '<text x="180" y="106" text-anchor="middle" fill="#8ce7cf" font-family="DM Mono, monospace" font-size="8" letter-spacing="1.3">SOUNDSCAPE NEARBY · TAP TO WALK IN</text>' +
-      '</svg>'
-    );
+    return '<img class="guide-float" src="assets/cloud.svg?v=20261213i" width="72" height="66" alt="">';
   }
 
   function createFieldGuideController() {
@@ -8514,7 +8526,9 @@
         d.classList.toggle("is-active", i === pageIdx);
       });
 
+      if (guideContentEl) guideContentEl.scrollTop = 0;
       if (guideArtPlateEl) {
+        guideArtPlateEl.dataset.art = pg.art || pg.id;
         guideArtPlateEl.innerHTML = buildGuideArtSvg(pg.art || pg.id);
       }
       if (guideEyebrowEl) guideEyebrowEl.textContent = pg.eyebrow || "";
@@ -8605,14 +8619,9 @@
       scheduleViewportResync();
     }
 
-    function closeGuide(enterDirectly) {
+    function closeGuide() {
       markSeen();
       closeAnimatedLayer(fieldGuideModal, 300);
-      if (enterDirectly && !state.entered) {
-        // Call performEnterExperience directly inside the trusted click event so iOS Motion + GPS + Web Audio unlock cleanly
-        performEnterExperience();
-        return;
-      }
       syncIntroMusicState();
       scheduleViewportResync();
       if (!state.entered) {
@@ -8624,14 +8633,14 @@
 
     if (closeGuideBtn) {
       closeGuideBtn.addEventListener("click", function () {
-        closeGuide(false);
+        closeGuide();
       });
     }
 
     fieldGuideModal.addEventListener("click", function (e) {
       if (e.target === fieldGuideModal) {
         sound.playFoley("sheetClose");
-        closeGuide(false);
+        closeGuide();
       }
     });
 
@@ -8646,7 +8655,7 @@
         if (pageIdx < pages.length - 1) {
           renderPage(pageIdx + 1, true);
         } else {
-          closeGuide(!state.entered);
+          closeGuide();
         }
       });
     }
@@ -8694,7 +8703,7 @@
       if (!isLayerOpen(fieldGuideModal)) return;
       if (e.key === "Escape") {
         e.preventDefault();
-        closeGuide(false);
+        closeGuide();
       } else if (e.key === "ArrowRight") {
         e.preventDefault();
         if (pageIdx < pages.length - 1) renderPage(pageIdx + 1, true);
@@ -8718,7 +8727,7 @@
 
     return {
       open: openGuide,
-      close: function () { closeGuide(false); }
+      close: function () { closeGuide(); }
     };
   }
 
@@ -8950,7 +8959,7 @@
       hideWelcomeCard();
     }
 
-    // 2. Advance Live-Play Granular Cloud, 3D Ghost Loops, Atmosphere & Vinyl Texture
+    // 2. Advance Live-Play Granular Cloud, 3D Tape Loops, Atmosphere & Vinyl Texture
     var tiltNorm = fpInstrument ? fpInstrument.getTiltNorm() : 0.5;
     sound.stepGranularCloud(dt, tiltNorm);
     stepSpatialGhostLoops(now, dt);
@@ -8978,8 +8987,14 @@
 
     renderHarmonicRibbon(tSec, dt);
 
+    // Keep the intro synth alive while the sleeve covers the WebGL scene.
+    if (!state.entered) {
+      window.requestAnimationFrame(frame);
+      return;
+    }
+
     // 3. Smooth GPS fix / indoor scout glide movement
-    if (state.entered && walker.targetLat !== null && walker.targetLon !== null) {
+    if (walker.targetLat !== null && walker.targetLon !== null) {
       var dN = (walker.targetLat - walker.lat) * 111320;
       var dE = (walker.targetLon - walker.lon) * 111320 * Math.cos((walker.lat * Math.PI) / 180);
       var remM = Math.hypot(dE, dN);
@@ -9042,28 +9057,29 @@
     }
 
     // 5. Sync 3D Ground Camera Heading 1:1 with Instrument Heading & Smooth Altitude Glide
-    if (!state.entered) {
-      viewCam.yaw = wrapAngle(viewCam.yaw + 0.055 * dt);
-    } else if (fpInstrument && pointers.size === 0) {
+    if (fpInstrument && pointers.size === 0) {
       var targetYaw = fpInstrument.getHeading();
       viewCam.yaw = wrapAngle(viewCam.yaw + wrapAngle(targetYaw - viewCam.yaw) * (1 - Math.exp(-10.5 * dt)));
     }
 
-    var anySheetOpen =
-      isLayerOpen(plantSheet) ||
-      isLayerOpen(echoesSheet) ||
-      isLayerOpen(regionSheet) ||
-      isLayerOpen(friendsSheet);
+    var activeSheet = [plantSheet, echoesSheet, regionSheet, friendsSheet].find(isLayerOpen);
+    var anySheetOpen = Boolean(activeSheet);
     var drawerOpen = state.playDeckOpen || (fpInstrument && fpInstrument.isModulatorOpen());
     var zoomFrac = clamp((viewCam.distM - GROUND_FOLLOW_DIST_M) / (GROUND_TOP_DIST_M - GROUND_FOLLOW_DIST_M), 0, 1);
     var smoothFrac = zoomFrac * zoomFrac * (3 - 2 * zoomFrac);
 
     // Lift & tilt Ground camera cleanly into the open upper window whenever ANY bottom sheet is open (zero solid green sky wall!)
     viewCam.sheetPitchBoost = lerp(viewCam.sheetPitchBoost || 0, anySheetOpen ? 0.28 : 0.0, 1 - Math.exp(-5.5 * dt));
-    viewCam.targetCyRatio = anySheetOpen ? 0.25 : drawerOpen ? 0.41 : lerp(0.57, 0.48, smoothFrac);
+    // Follow the usable map window as capture, settings and studio steps change height.
+    if (activeSheet) {
+      var windowBottom = activeSheet.offsetTop;
+      viewCam.targetCyRatio = (windowBottom * 0.58 + 27) / state.vh;
+    } else {
+      viewCam.targetCyRatio = drawerOpen ? 0.35 : lerp(0.56, 0.48, smoothFrac);
+    }
 
     viewCam.distM = lerp(viewCam.distM, viewCam.targetDistM, 1 - Math.exp(-viewCam.zoomRate * dt));
-    viewCam.cyRatio = lerp(viewCam.cyRatio, viewCam.targetCyRatio, 1 - Math.exp(-5.5 * dt));
+    viewCam.cyRatio = lerp(viewCam.cyRatio, viewCam.targetCyRatio, 1 - Math.exp(-(anySheetOpen ? 14 : 7) * dt));
     syncGroundExpandUi();
 
     // 6. Evaluate 3D Ground Drop Topology
@@ -9485,7 +9501,7 @@
       ctx.restore();
     }
 
-    // F. Woven Ghost-Loop Sound Fireflies Orbiting Above Their GPS Spots on 3D Ground
+    // F. Lights orbiting tape loop locations on the ground
     if (state.projectedGhostLoops.length) {
       ctx.save();
       for (var gi = 0; gi < state.projectedGhostLoops.length; gi++) {
@@ -9539,7 +9555,7 @@
     }
 
     // Draw label pills front-to-back (closest stems claim priority) with vertical anti-collision
-    if (camP.distM < 365) {
+    if (camP.distM < 365 && !anySheetOpen) {
       for (var lk = drawList.length - 1; lk >= 0; lk--) {
         var spec = drawList[lk].labelSpec;
         if (spec) {
@@ -9586,7 +9602,7 @@
     ctx.textAlign = "center";
     var crest = "REGIONAL ARCHIVE · SISTER CLOUDS";
     var cw = ctx.measureText(crest).width + 16;
-    var crestY = 98;
+    var crestY = 123;
     ctx.fillStyle = isZine ? "rgba(244, 238, 224, 0.90)" : "rgba(7, 12, 16, 0.86)";
     ctx.strokeStyle = isZine ? "rgba(35, 107, 89, 0.55)" : "rgba(235, 182, 91, 0.45)";
     ctx.lineWidth = 1;
@@ -9615,8 +9631,8 @@
       var tw = ctx.measureText(tag).width + 14;
       var minX = tw * 0.5 + 16;
       var maxX = Math.max(minX, vw - tw * 0.5 - 16);
-      var minY = 120;
-      var maxY = Math.max(minY + 20, vh - 154);
+      var minY = 147;
+      var maxY = Math.max(minY + 20, vh - 218);
 
       var baseX = clamp(cx + Math.sin(rel) * rx, minX, maxX);
       var baseY = clamp(cy - Math.cos(rel) * ry, minY, maxY);
@@ -9762,12 +9778,13 @@
 
   function drawGroundNodeLabelPill(ctx, spec, occupiedRects) {
     ctx.save();
-    ctx.font = (spec.inReach ? "500 9.8px" : "400 9px") + " 'DM Mono', monospace";
+    ctx.font = (spec.inReach ? "500 10.6px" : "400 10px") + " 'DM Mono', monospace";
     ctx.textAlign = "center";
     var text = spec.tag.toUpperCase();
     var tw = ctx.measureText(text).width + 13;
     var lx = clamp(spec.sx, tw * 0.5 + 16, state.vw - tw * 0.5 - 16);
-    var ly = clamp(spec.idealY, 96, state.vh - 162);
+    var minLabelY = state.welcomeVisible || isLayerOpen(friendArrivalAlert) ? 200 : 118;
+    var ly = clamp(spec.idealY, minLabelY, state.vh - 164);
 
     var box = { x0: lx - tw * 0.5 - 3, x1: lx + tw * 0.5 + 3, y0: ly - 11, y1: ly + 8 };
     for (var attempt = 0; attempt < 5; attempt++) {
@@ -9779,7 +9796,11 @@
         }
       }
       if (!hit) break;
-      ly = clamp(ly - 19, 88, state.vh - 162);
+      if (ly - 21 < minLabelY || attempt === 4) {
+        ctx.restore();
+        return;
+      }
+      ly -= 21;
       box.y0 = ly - 11;
       box.y1 = ly + 8;
     }

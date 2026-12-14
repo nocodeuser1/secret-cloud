@@ -190,8 +190,8 @@
     "  bool isDusk = u_atmo > 0.5 && u_atmo <= 1.5;",
 
     "  float skyT = clamp(elev / 1.15, 0.0, 1.0);",
-    "  vec3 skyHor = isZine ? vec3(0.93, 0.89, 0.81) : isDusk ? vec3(0.32, 0.165, 0.112) : isRain ? vec3(0.115, 0.195, 0.235) : vec3(0.095, 0.205, 0.228);",
-    "  vec3 skyZen = isZine ? vec3(0.84, 0.80, 0.71) : isDusk ? vec3(0.068, 0.036, 0.055) : isRain ? vec3(0.022, 0.048, 0.068) : vec3(0.018, 0.040, 0.062);",
+    "  vec3 skyHor = isZine ? vec3(0.93, 0.89, 0.81) : isDusk ? vec3(0.32, 0.165, 0.112) : isRain ? vec3(0.115, 0.195, 0.235) : vec3(0.8, 0.42, 0.38);",
+    "  vec3 skyZen = isZine ? vec3(0.84, 0.80, 0.71) : isDusk ? vec3(0.068, 0.036, 0.055) : isRain ? vec3(0.022, 0.048, 0.068) : vec3(0.078, 0.085, 0.19);",
     "  vec3 arSky = mix(skyHor, skyZen, pow(skyT, 0.72));",
 
     "  float aurN = fbm(vec2(worldAz * 1.9 + u_time * 0.04, elev * 3.4 - u_time * 0.07));",
@@ -217,6 +217,16 @@
     "    arSky += pinpoint * starTw * (isDusk ? vec3(1.0, 0.84, 0.62) : vec3(0.95, 0.87, 0.68)) * (isRain ? 0.32 : 0.78);",
     "  }",
 
+    // The sun and the two ridges stay fixed in the landscape as the listener turns.
+    "  if (!isRain && !isZine && elev > 0.0) {",
+    "    float disc = length(vec2(wrapA(worldAz - 4.26), elev - 0.215));",
+    "    arSky = mix(arSky, vec3(1.,.71,.42), .40 * exp(-disc * 6.) + .60 * (1. - smoothstep(.054,.058,disc)));",
+    "    float ridge = .115 + .045*sin(worldAz*5.) + .021*sin(worldAz*17.) + .08*fbm(vec2(worldAz*15.,7.));",
+    "    arSky = mix(arSky, isDusk ? vec3(.34,.19,.18) : vec3(.30,.24,.40), .8 * (1. - smoothstep(ridge,ridge+.009,elev)));",
+    "    float foothills = .088 + .028*cos(worldAz*9.) + .05*fbm(vec2(worldAz*24.,3.));",
+    "    arSky = mix(arSky, isDusk ? vec3(.21,.12,.16) : vec3(.18,.15,.29), 1. - smoothstep(foothills,foothills+.005,elev));",
+    "    arSky += .048 * (hash(floor(gl_FragCoord.xy))-.5);",
+    "  }",
     "  float farTreeH = 0.036 + 0.030 * fbm(vec2(worldAz * 4.5, 1.7)) + 0.014 * sin(worldAz * 7.0);",
     "  float nearSway = sin(u_time * 0.65 + worldAz * 3.0) * 0.005;",
     "  float trailClear = 1.0 - 0.58 * exp(-pow(wrapA(relViewAz - u_guide.x) * 2.6, 2.0));",
@@ -224,9 +234,9 @@
     "  float inFarCanopy = smoothstep(farTreeH + 0.012, farTreeH - 0.008, elev) * smoothstep(-0.025, 0.004, elev);",
     "  float inMidCanopy = smoothstep(midTreeH + 0.016, midTreeH - 0.012, elev) * smoothstep(-0.032, 0.006, elev);",
     "  float leafTex = fbm(vec2(worldAz * 26.0, elev * 34.0));",
-    "  vec3 farCanCol = isZine ? vec3(0.55, 0.66, 0.60) : isDusk ? vec3(0.11, 0.072, 0.075) : isRain ? vec3(0.044, 0.088, 0.112) : vec3(0.042, 0.085, 0.098);",
-    "  vec3 canopyDark = isZine ? vec3(0.16, 0.36, 0.31) : isDusk ? vec3(0.072, 0.056, 0.052) : isRain ? vec3(0.032, 0.078, 0.096) : vec3(0.035, 0.075, 0.082);",
-    "  vec3 canopyLite = isZine ? vec3(0.28, 0.52, 0.44) : isDusk ? vec3(0.26, 0.18, 0.12) : isRain ? vec3(0.088, 0.215, 0.228) : vec3(0.085, 0.195, 0.178);",
+    "  vec3 farCanCol = isZine ? vec3(0.55, 0.66, 0.60) : isDusk ? vec3(0.11, 0.072, 0.075) : isRain ? vec3(0.044, 0.088, 0.112) : vec3(0.18, 0.15, 0.28);",
+    "  vec3 canopyDark = isZine ? vec3(0.16, 0.36, 0.31) : isDusk ? vec3(0.072, 0.056, 0.052) : isRain ? vec3(0.032, 0.078, 0.096) : vec3(0.066, 0.06, 0.13);",
+    "  vec3 canopyLite = isZine ? vec3(0.28, 0.52, 0.44) : isDusk ? vec3(0.26, 0.18, 0.12) : isRain ? vec3(0.088, 0.215, 0.228) : vec3(0.14, 0.14, 0.24);",
     "  vec3 canopyCol = mix(canopyDark, canopyLite, leafTex);",
     "  arSky = mix(arSky, farCanCol, inFarCanopy * 0.85);",
     "  arSky = mix(arSky, canopyCol, inMidCanopy * 0.92);",
@@ -289,8 +299,8 @@
     "      arGround += rainRing * vec3(0.58, 0.90, 0.95) * 0.52 * groundFog;",
     "      arGround += smoothstep(0.46, 0.82, mistN) * vec3(0.14, 0.34, 0.40) * 0.22 * groundFog;",
     "    } else {",
-    "      arGround = mix(vec3(0.028, 0.062, 0.074), vec3(0.085, 0.225, 0.202), clamp(foliage * 0.75 + satLum * 0.35 + nearDetail * 0.38, 0.0, 1.0));",
-    "      arGround = mix(arGround, satAvg * vec3(0.82, 0.96, 0.90), 0.34 * groundFog);",
+    "      arGround = mix(vec3(0.057, 0.066, 0.158), vec3(0.166, 0.19, 0.30), clamp(foliage * 0.75 + satLum * 0.35 + nearDetail * 0.38, 0.0, 1.0));",
+    "      arGround = mix(arGround, satAvg * vec3(0.76, 0.76, 0.97), 0.34 * groundFog);",
     "      arGround = mix(arGround, vec3(0.18, 0.24, 0.23), sunClearing * 0.42);",
     "      arGround += contour * mix(vec3(0.24, 0.68, 0.58), vec3(0.92, 0.72, 0.38), sunClearing + 0.25) * (0.34 + 0.26 * smoothstep(3.0, 14.0, rGround)) * groundFog;",
     "      arGround += smoothstep(0.46, 0.82, mistN) * vec3(0.14, 0.34, 0.32) * 0.22 * groundFog;",
@@ -1419,7 +1429,7 @@
     function setMotionUi(on) {
       fp.motionActive = on;
       compassBtn.setAttribute("aria-pressed", on ? "true" : "false");
-      if (motionModeLabel) motionModeLabel.textContent = on ? "Motion On" : "Motion";
+      if (motionModeLabel) motionModeLabel.textContent = "Motion";
     }
 
     function attachMotionListeners() {
@@ -1776,7 +1786,7 @@
     });
 
     window.addEventListener("keydown", function (e) {
-      if (!fp.active) return;
+      if (!fp.active || document.querySelector('[role="dialog"].is-open')) return;
       if (document.activeElement && document.activeElement.tagName === "INPUT") return;
       fp.keys[e.key.toLowerCase()] = true;
       if (e.key === "Escape" && fp.subMode === "encounter") {
@@ -2315,7 +2325,7 @@
     }
 
     // -------------------------------------------------------------------------
-    // 2D Vector HUD, Welcome Threshold Spores, Ghost-Loop Fireflies & Modulator
+    // 2D Vector HUD, Welcome Threshold Spores, Tape Loop Lights & Modulator
     // -------------------------------------------------------------------------
     function projectFirstPerson(relAngle, distM, upM, w, h, activePitch) {
       var tanHalfV = 0.64;
@@ -2353,7 +2363,7 @@
         drawHorizonRainStreaks(ctx, w, h, tSec);
       }
 
-      // Rising bioluminescent firefly spores when entering a sound area!
+      // Lights rise on entering a sound area.
       if (!isCompact && playVis && playVis.welcomeBloom > 0.02) {
         drawWelcomeThresholdSpores(ctx, w, h, tSec, playVis.welcomeBloom, playVis.welcomeHue);
       }
@@ -2363,7 +2373,7 @@
         drawLivePlayHorizonWaves(ctx, w, h, horizonY, playVis.ripples, tSec);
       }
 
-      // GPS-anchored woven Ghost-Loop Sound Fireflies hovering in the trees!
+      // Show the lights marking nearby tape loops.
       if (!isCompact && playVis && playVis.ghostLoops && playVis.ghostLoops.length) {
         drawHorizonGhostLoops(ctx, w, h, activePitch, tSec, playVis.ghostLoops, bottomClearPx, !welcomeOpen);
       }
@@ -2947,7 +2957,7 @@
       ctx.fillStyle = isDevice ? "rgba(5, 11, 15, 0.94)" : "rgba(6, 13, 17, 0.78)";
       ctx.fillRect(cx - r, cy - r, r * 2, r * 2);
 
-      if (earthSurface && earthSurface.canvas) {
+      if (!isDevice && earthSurface && earthSurface.canvas) {
         ctx.save();
         ctx.translate(cx, cy);
         ctx.rotate(-fp.heading);
@@ -2956,6 +2966,14 @@
         ctx.restore();
       }
 
+      // Etched distance rings keep the miniature compass legible at night.
+      ctx.strokeStyle = "rgba(255,224,181,.42)";
+      ctx.lineWidth = 0.8;
+      for (var ring = 1; ring <= 3; ring++) {
+        ctx.beginPath();
+        ctx.arc(cx, cy, r * ring / 4, 0, Math.PI * 2);
+        ctx.stroke();
+      }
       var fovHalf = (34 * Math.PI) / 180;
       ctx.fillStyle = "rgba(235, 182, 91, 0.14)";
       ctx.beginPath();

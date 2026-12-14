@@ -212,7 +212,7 @@
     return null;
   }
 
-  window.createSecretCloudMapLabels = function () {
+  window.createSecretCloudMapLabels = function (useParkAtlas) {
     var showPlaces = readBoolPref(PLACES_PREF_KEY, false);
     var showRoads = readBoolPref(ROADS_PREF_KEY, false);
 
@@ -222,9 +222,12 @@
     var lastFetchLon = null;
     var lastFetchAt = 0;
     var fetchInFlight = false;
+    var unavailable = false;
 
     function maybeFetchOsmAround(lat, lon) {
       if (!showPlaces && !showRoads) return;
+      // The featured park previews already ship with their own street and place plates.
+      if (unavailable || (useParkAtlas && useParkAtlas())) return;
       if (typeof window.fetch !== "function") return;
       var now = Date.now();
       if (fetchInFlight) return;
@@ -245,16 +248,20 @@
         'way(around:440,' + lat.toFixed(5) + "," + lon.toFixed(5) + ')["name"]["building"];' +
         'way(around:480,' + lat.toFixed(5) + "," + lon.toFixed(5) + ')["name"]["leisure"~"park|garden|nature_reserve"];' +
         'way(around:440,' + lat.toFixed(5) + "," + lon.toFixed(5) + ')["name"]["highway"~"residential|secondary|tertiary|primary|unclassified|pedestrian|footway|path|service"];' +
-        ");out center geom 90;";
+        ");out geom 90;";
 
       window.fetch(OVERPASS_URL, {
         method: "POST",
         headers: { "Content-Type": "application/x-www-form-urlencoded" },
         body: "data=" + encodeURIComponent(q)
       })
-        .then(function (r) { return r.ok ? r.json() : null; })
+        .then(function (r) {
+          if (r.status === 403 || r.status === 429) unavailable = true;
+          return r.ok ? r.json() : null;
+        })
         .then(function (data) {
           fetchInFlight = false;
+          if (data && data.error) unavailable = true;
           if (!data || !Array.isArray(data.elements)) return;
           var nextPlaces = [];
           var nextRoads = [];
@@ -282,6 +289,16 @@
             if (seenPlaceNames.has(pKey)) continue;
             var pLat = typeof el.lat === "number" ? el.lat : (el.center ? el.center.lat : null);
             var pLon = typeof el.lon === "number" ? el.lon : (el.center ? el.center.lon : null);
+            if (pLat === null && el.geometry && el.geometry.length) {
+              // Geometry supplies street paths as well as the outlines of parks and buildings.
+              var latSum = 0, lonSum = 0;
+              el.geometry.forEach(function (pt) {
+                latSum += pt.lat;
+                lonSum += pt.lon;
+              });
+              pLat = latSum / el.geometry.length;
+              pLon = lonSum / el.geometry.length;
+            }
             if (pLat === null || pLon === null) continue;
             seenPlaceNames.add(pKey);
             nextPlaces.push({

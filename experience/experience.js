@@ -31,13 +31,13 @@
 
   // D Major 9 / Lydian Mistake-Free Harmonic Ribbon Plates
   var RIBBON_DEGREES = [
-    { note: "D",        sub: "I",  freq: 146.83, hue: [100, 203, 176] },
-    { note: "E",        sub: "9",  freq: 164.81, hue: [124, 216, 186] },
-    { note: "F\u266F",  sub: "3",  freq: 185.00, hue: [235, 182, 91]  },
-    { note: "A",        sub: "5",  freq: 220.00, hue: [108, 210, 180] },
-    { note: "B",        sub: "6",  freq: 246.94, hue: [224, 194, 118] },
-    { note: "C\u266F",  sub: "7",  freq: 277.18, hue: [238, 176, 94]  },
-    { note: "D'",       sub: "8",  freq: 293.66, hue: [146, 230, 200] }
+    { note: "D",        sub: "I",  freq: 146.83, hue: [151, 149, 247] },
+    { note: "E",        sub: "9",  freq: 164.81, hue: [188, 146, 238] },
+    { note: "F\u266F",  sub: "3",  freq: 185.00, hue: [231, 148, 207]  },
+    { note: "A",        sub: "5",  freq: 220.00, hue: [255, 158, 149] },
+    { note: "B",        sub: "6",  freq: 246.94, hue: [255, 197, 130] },
+    { note: "C\u266F",  sub: "7",  freq: 277.18, hue: [248, 165, 180]  },
+    { note: "D'",       sub: "8",  freq: 293.66, hue: [186, 164, 255] }
   ];
 
   var isMobile = Boolean(
@@ -1033,6 +1033,8 @@
     var ctx = null;
     var master = null;
     var masterComp = null;
+    var monitor = null;
+    var monitorSamples = new Float32Array(1024);
     var uiFxBus = null;
     var uiFxWarmShelf = null;
     var grainBus = null;
@@ -1072,6 +1074,7 @@
     // Indie-Synth Intro Underscore State (Dmaj9 -> Bm11 -> Gmaj9(#11) -> A6sus4/Aadd9)
     var introBus = null;
     var introDryOut = null;
+    var introKeys = null;
     var introHallSend = null;
     var introGrainSend = null;
     var introAirGain = null;
@@ -1085,7 +1088,7 @@
     var introCycleCount = 0;
     var introNextNoteTime = 0;
 
-    var INTRO_STEP_SEC = 60 / 94 / 2; // 94 BPM eighth-note grid
+    var INTRO_STEP_SEC = 60 / 80 / 2; // 80 BPM eighth notes
     var INTRO_CHORDS = [
       {
         // I: Dmaj9
@@ -1823,9 +1826,106 @@
       }
     }
 
-    // --- Generative Indie-Synth Intro Underscore Scheduler ---
-    function scheduleIntroChordPad(chord, time, durSec) {
-      if (!ctx || !introBus) return;
+    // A short-lived output tap for the pocket recorder during entry.
+    function readMonitor() {
+      if (!ctx || muted || ctx.state !== "running" || !ctx.createAnalyser) return null;
+      if (!monitor) {
+        monitor = ctx.createAnalyser();
+        monitor.fftSize = monitorSamples.length;
+        (masterComp || master).connect(monitor);
+      }
+      monitor.getFloatTimeDomainData(monitorSamples);
+      return monitorSamples;
+    }
+
+    function stopMonitor() {
+      if (!monitor) return;
+      (masterComp || master).disconnect(monitor);
+      monitor = null;
+    }
+
+    // A soft electric key and a picked string share the same pitch and room.
+    // The hammer or pick dies away much faster than the body of the note.
+    function strikeNote(output, freq, time, level, position, picked) {
+      var pan = ctx.createStereoPanner ? ctx.createStereoPanner() : null;
+      if (pan) {
+        pan.pan.value = position;
+        pan.connect(output);
+      }
+      var partials = picked
+        ? [[1, 1, 0.32], [2.004, 0.42, 0.16], [3.01, 0.23, 0.095], [5.02, 0.11, 0.054]]
+        : [[1, 1, 0.46], [1.997, 0.21, 0.23], [3.015, 0.17, 0.12], [6.92, 0.052, 0.044]];
+      partials.forEach(function (p) {
+        var osc = ctx.createOscillator();
+        var amp = ctx.createGain();
+        var attack = picked ? 0.005 : 0.011;
+        var end = time + attack + 6 * p[2];
+        osc.frequency.value = freq * p[0];
+        osc.detune.setValueAtTime(picked ? 11 : 3, time);
+        osc.detune.exponentialRampToValueAtTime(0.1, time + 0.047);
+        osc.detune.linearRampToValueAtTime(position * 7 - 2.5, time + 0.62);
+        osc.detune.linearRampToValueAtTime(2.8, time + 1.55);
+        amp.gain.setValueAtTime(0, time);
+        amp.gain.linearRampToValueAtTime(level * p[1], time + attack);
+        amp.gain.setTargetAtTime(0, time + attack, p[2]);
+        amp.gain.setValueAtTime(0, end);
+        osc.connect(amp);
+        amp.connect(pan || output);
+        osc.start(time);
+        osc.stop(end + 0.01);
+      });
+    }
+
+    // Dotted-eighth echoes alternate sides. The direct attack stays centered
+    // and clear, with successively darker repeats and no feedback loop.
+    function addTapeReturns(source, destination) {
+      [0.26, 0.13].forEach(function (level, i) {
+        var delay = ctx.createDelay(1.5);
+        delay.delayTime.value = INTRO_STEP_SEC * 1.5 * (i + 1);
+        var tone = ctx.createBiquadFilter();
+        tone.type = "lowpass";
+        tone.frequency.value = i ? 950 : 1750;
+        var tap = ctx.createGain();
+        tap.gain.value = level;
+        source.connect(delay);
+        delay.connect(tone);
+        tone.connect(tap);
+        if (ctx.createStereoPanner) {
+          var pan = ctx.createStereoPanner();
+          pan.pan.value = i ? 0.64 : -0.64;
+          tap.connect(pan);
+          pan.connect(destination);
+        } else {
+          tap.connect(destination);
+        }
+      });
+    }
+
+    function playRecorderChord() {
+      if (!ctx || muted) return;
+      // Let the lower keys settle before the picking comes into view.
+      var start = ctx.currentTime + 0.06;
+      var phrase = ctx.createGain();
+      phrase.gain.value = 1.12;
+      phrase.connect(master);
+      var room = ctx.createGain();
+      room.gain.value = 0.33;
+      phrase.connect(room);
+      room.connect(velvetConvolver);
+      addTapeReturns(phrase, master);
+      // Sustain a quiet low D and A through the turn into the park.
+      scheduleChordPad({ pad: [73.42, 110, 146.83, 220] }, start + 0.12, 2.82, phrase);
+      strikeNote(phrase, 146.83, start, 0.135, -0.16, false);
+      strikeNote(phrase, 220, start + 0.062, 0.104, 0.13, false);
+      strikeNote(phrase, 277.18, start + 0.14, 0.078, 0.26, false);
+      strikeNote(phrase, 329.63, start + 0.72, 0.104, -0.35, true);
+      strikeNote(phrase, 369.99, start + 1.10, 0.095, 0.33, true);
+      strikeNote(phrase, 293.66, start + 1.66, 0.09, -0.14, true);
+      strikeNote(phrase, 73.42, start + 1.69, 0.087, 0, false);
+    }
+
+    function scheduleChordPad(chord, time, durSec, output) {
+      if (!ctx || !output) return;
       var chordFilt = ctx.createBiquadFilter();
       chordFilt.type = "lowpass";
       chordFilt.Q.setValueAtTime(1.22, time);
@@ -1840,7 +1940,7 @@
       chordGain.gain.exponentialRampToValueAtTime(0.0001, time + durSec + 1.55);
 
       chordFilt.connect(chordGain);
-      chordGain.connect(introBus);
+      chordGain.connect(output);
 
       // Subscribe this chord's voices to the 0.42 Hz analog tape-wow LFO, then detach cleanly on end
       var wowTap = ctx.createGain();
@@ -1937,54 +2037,6 @@
       oSub.stop(time + durSec + 0.02);
     }
 
-    function scheduleIntroArpDroplet(freq, time, accent, panPos) {
-      if (!ctx || !introBus) return;
-      var dur = INTRO_STEP_SEC * 1.65;
-      var filt = ctx.createBiquadFilter();
-      filt.type = "lowpass";
-      filt.Q.setValueAtTime(1.4, time);
-      filt.frequency.setValueAtTime(accent ? 2450 : 1850, time);
-      filt.frequency.exponentialRampToValueAtTime(520, time + dur);
-
-      var g = ctx.createGain();
-      var peak = accent ? 0.078 : 0.054;
-      g.gain.setValueAtTime(0.0001, time);
-      g.gain.linearRampToValueAtTime(peak, time + 0.012);
-      g.gain.exponentialRampToValueAtTime(0.0001, time + dur);
-
-      var oMain = ctx.createOscillator();
-      oMain.type = "triangle";
-      oMain.frequency.setValueAtTime(freq, time);
-      oMain.detune.setValueAtTime((Math.random() * 2 - 1) * 4.5, time);
-
-      var oBell = ctx.createOscillator();
-      oBell.type = "sine";
-      oBell.frequency.setValueAtTime(freq * 2, time);
-      var bellG = ctx.createGain();
-      bellG.gain.setValueAtTime(0.16, time);
-      oBell.connect(bellG);
-
-      oMain.connect(filt);
-      bellG.connect(filt);
-
-      if (ctx.createStereoPanner) {
-        var pan = ctx.createStereoPanner();
-        pan.pan.setValueAtTime(panPos, time);
-        filt.connect(pan);
-        pan.connect(g);
-      } else {
-        filt.connect(g);
-      }
-
-      g.connect(introBus);
-      if (introGrainSend) g.connect(introGrainSend);
-
-      oMain.start(time);
-      oBell.start(time);
-      oMain.stop(time + dur + 0.03);
-      oBell.stop(time + dur + 0.03);
-    }
-
     function scheduleIntroPercPocket(kind, time, vel) {
       if (!ctx || !introBus) return;
       if (kind === "kick") {
@@ -2036,7 +2088,7 @@
 
       // 1. Analog tape-chorus polysynth chord bloom on beat 1 of each 2-bar chord
       if (local === 0) {
-        scheduleIntroChordPad(chord, time, INTRO_STEP_SEC * 16);
+        scheduleChordPad(chord, time, INTRO_STEP_SEC * 16, introBus);
       }
 
       // 2. Syncopated Juno pulse/sub bass groove
@@ -2052,15 +2104,24 @@
         scheduleIntroBassPluck(chord.pickup, time, INTRO_STEP_SEC * 0.95, false);
       }
 
-      // 3. Indie tape-synth / felt-celeste melodic arpeggio motif
+      // 3. Roll open voicings over the pad. On the second bar, let the
+      // suspended chord resolve and answer it with a softer voicing.
+      if (local === 0 || local === 8) {
+        var answer = local === 8;
+        var notes = answer ? [1, 3, chord.pad.length - 1] : [0, 2, 3, chord.pad.length - 1];
+        notes.forEach(function (index, i) {
+          var f = answer && index === chord.resolveIdx ? chord.resolveFreq : chord.pad[index];
+          strikeNote(introKeys, f, time + 0.028 * i, (answer ? 0.119 : 0.18) / (1 + 0.18 * i), (i - 1.4) * 0.19, false);
+        });
+      }
       var arpNotes = (introCycleCount + chordIdx) % 2 === 0 ? chord.arpA : chord.arpB;
-      var arpMap = { 1: 0, 2: 1, 4: 2, 7: 3, 9: 4, 10: 5, 12: 6, 14: 7 };
+      var arpMap = { 2: 0, 4: 1, 7: 3, 10: 4, 12: 5, 14: 7 };
       if (Object.prototype.hasOwnProperty.call(arpMap, local)) {
         var noteSlot = arpMap[local];
         var arpFreq = arpNotes[noteSlot % arpNotes.length];
         var isAccent = local === 4 || local === 12 || local === 7;
         var pan = ((noteSlot % 4) - 1.5) * 0.26;
-        scheduleIntroArpDroplet(arpFreq, time, isAccent, pan);
+        strikeNote(introKeys, arpFreq, time + (local % 2 ? 0.018 : 0), isAccent ? 0.133 : 0.096, pan, true);
       }
 
       // 4. Whisper-soft analog drum-machine heartbeat (CR-78 pocket)
@@ -2178,8 +2239,8 @@
 
       master = ctx.createGain();
       master.gain.setValueAtTime(0.0005, ctx.currentTime);
-      // Smooth 1.5-second musical bloom for background synth & park stems
-      master.gain.exponentialRampToValueAtTime(muted ? 0.0005 : 0.78, ctx.currentTime + 1.5);
+      // Bring up the first key even if the entry tap also unlocks audio.
+      master.gain.setTargetAtTime(muted ? 0.0005 : 0.78, ctx.currentTime, 0.18);
 
       // Dedicated zero-latency warm analog foley bus so every pop, crackle, and click sounds velvety
       uiFxBus = ctx.createGain();
@@ -2241,7 +2302,11 @@
       introBus = ctx.createGain();
       introBus.gain.setValueAtTime(introDesired ? 0.66 * introLevel : 0.0001, ctx.currentTime);
       introDryOut = ctx.createGain();
-      introDryOut.gain.value = 0.76;
+      introDryOut.gain.value = 0.90;
+      introKeys = ctx.createGain();
+      introKeys.gain.value = 1.16;
+      introKeys.connect(introBus);
+      addTapeReturns(introKeys, introBus);
       introHallSend = ctx.createGain();
       introHallSend.gain.value = 0.44;
       introGrainSend = ctx.createGain();
@@ -2474,6 +2539,8 @@
       var auxNodes = [];
 
       if (playVoicePreset === "pad") {
+        // Even a very short tap gets a soft key attack before the pad swells.
+        strikeNote(playDryOut, baseFreq, now, 0.11 + 0.14 * y, (degreeIdx - 3) * 0.085, false);
         [
           { type: "triangle", mult: 1.0,    gain: 0.20 },
           { type: "sawtooth", mult: 0.9962, gain: 0.10 },
@@ -2492,7 +2559,7 @@
           oscs.push(o);
           auxNodes.push(g);
         });
-        env.gain.exponentialRampToValueAtTime(0.32, now + 0.28);
+        env.gain.linearRampToValueAtTime(0.29, now + 0.35);
       } else if (playVoicePreset === "glass") {
         var vib = ctx.createOscillator();
         vib.frequency.setValueAtTime(4.7, now);
@@ -2607,6 +2674,9 @@
       var deg = RIBBON_DEGREES[clamp(degreeIdx, 0, RIBBON_DEGREES.length - 1)];
       var freq = deg.freq * 2; // Shimmering upper register so tape loops float above bass pads
       var now = ctx.currentTime;
+      if (preset === "pad") {
+        strikeNote(playDryOut, freq / 2, now, (0.11 + 0.14 * yNorm) * gainScale, panVal, false);
+      }
       var dur = preset === "glass" ? 1.15 : 0.78;
 
       var o1 = ctx.createOscillator();
@@ -3788,6 +3858,8 @@
       playTypewriterClick: playTypewriterClick,
       playFoley: playFoley,
       stepVinylTexture: stepVinylTexture,
+      readMonitor: readMonitor,
+      stopMonitor: stopMonitor,
       setIntroActive: setIntroActive,
       isIntroDesired: function () { return introDesired; },
       silenceAllSpatialStems: silenceAllSpatialStems,
@@ -3812,6 +3884,7 @@
       applyDropParams: applyDropParams,
       playChime: playChime,
       playWelcomeBreath: playWelcomeBreath,
+      playRecorderChord: playRecorderChord,
       playSpatialGhostNote: playSpatialGhostNote,
       setMuted: setMuted,
       isMuted: function () { return muted; },
@@ -4363,7 +4436,6 @@
 
   // Multiplayer Friends, Incoming Invite Modal, Arrival Alert, Edge Indicator & Map Labels DOM
   var friendsPillBtn = document.getElementById("friends-pill-btn");
-  var friendsOnlinePip = document.getElementById("friends-online-pip");
   var friendsBadge = document.getElementById("friends-badge");
   var friendsSheet = document.getElementById("friends-sheet");
   var closeFriendsSheetBtn = document.getElementById("close-friends-sheet");
@@ -4585,6 +4657,7 @@
     state.welcomeTargetDrop = opts.drop || null;
     state.welcomeActionKind = opts.actionKind || "weave";
 
+    welcomeCard.querySelector(".cutout").className = "cutout art-" + (opts.drop ? soundArt(opts.drop) : "sun");
     if (welcomeEyebrow) welcomeEyebrow.textContent = opts.eyebrow;
     if (welcomeTitle) welcomeTitle.textContent = opts.title;
     if (welcomeLine) welcomeLine.textContent = opts.line;
@@ -4647,7 +4720,7 @@
         drop: drop,
         eyebrow: "NOW PLAYING",
         title: drop.title,
-        line: "Walk closer to bring this part up in the mix.",
+        line: "Walk closer to turn it up.",
         depthPct: depthPct,
         hue: drop.hue || [100, 203, 176],
         actionKind: "weave",
@@ -4940,8 +5013,51 @@
     }
   });
 
+  // These are also the icons in the dock, Drop Studio and Echoes. The two
+  // sheets are both three by three. Draw directly at the current canvas DPR.
+  var fieldIcons = new Image();
+  var soundIcons = new Image();
+  fieldIcons.src = "assets/field-icons.webp";
+  soundIcons.src = "assets/sound-icons.webp";
+  var cutouts = {
+    keys: [fieldIcons, 2], tape: [fieldIcons, 4], dial: [fieldIcons, 6], swallow: [fieldIcons, 7],
+    violin: [soundIcons, 0], song: [soundIcons, 1], bell: [soundIcons, 2],
+    mic: [soundIcons, 3], stage: [soundIcons, 4], shell: [soundIcons, 5],
+    trail: [soundIcons, 6], leaves: [soundIcons, 7], lamp: [soundIcons, 8]
+  };
+
+  function soundArt(d) {
+    if (d.kind === "show") return "stage";
+    if (d.kind === "easter-egg") return "shell";
+    if (d.hasCustomAudio) return "mic";
+    if (d.stem === "breeze") return d.id === "g-post" ? "trail" : "leaves";
+    if (d.kind === "loop") return "tape";
+    switch (d.stem) {
+      case "pad": return "keys";
+      case "violin": return "violin";
+      case "voice": return "song";
+      case "pluck": return "bell";
+      default: return "lamp";
+    }
+  }
+
+  function paintCutout(ctx, name, x, y, size) {
+    var tile = cutouts[name];
+    var img = tile[0];
+    if (!img.complete || !img.naturalWidth) return false;
+    var unit = img.naturalWidth / 3;
+    ctx.imageSmoothingQuality = "high";
+    ctx.drawImage(img, (tile[1] % 3) * unit, Math.floor(tile[1] / 3) * unit, unit, unit,
+      x - size / 2, y - size / 2, size, size);
+    return true;
+  }
+
   var fpInstrument = window.createFirstPersonInstrument
     ? window.createFirstPersonInstrument({
+        paintCutout: paintCutout,
+        soundArt: soundArt,
+        readMonitor: sound.readMonitor,
+        stopMonitor: sound.stopMonitor,
         getPosition: function () {
           return { lat: walker.lat, lon: walker.lon };
         },
@@ -5551,7 +5667,7 @@
 
     sound.init();
     syncIntroMusicState();
-    sound.playWelcomeBreath([293.66, 369.99, 440.0, 554.37]);
+    sound.playRecorderChord();
     requestScreenWakeLock();
 
     if (isMobile && fpInstrument) {
@@ -6308,7 +6424,7 @@
       var freqVis = 2 + i * 0.65;
       ctx.strokeStyle = st.active
         ? "rgba(255, 244, 212, 0.92)"
-        : "rgba(" + rgb + ", 0.30)";
+        : "rgba(" + rgb + ", 0.76)";
       ctx.lineWidth = st.active ? 1.65 : 1.0;
       ctx.beginPath();
       for (var sy = 10; sy <= h - 24; sy += 5) {
@@ -6331,11 +6447,11 @@
 
       ctx.textAlign = "center";
       ctx.font = "500 12px 'DM Mono', monospace";
-      ctx.fillStyle = st.active ? "#fff5da" : "rgba(239, 233, 220, 0.82)";
+      ctx.fillStyle = st.active ? "#fff5da" : "#fff2de";
       ctx.fillText(deg.note, cx, h - 9);
 
-      ctx.font = "400 8px 'DM Mono', monospace";
-      ctx.fillStyle = st.active ? "#8ce7cf" : "rgba(235, 182, 91, 0.52)";
+      ctx.font = "500 9px 'DM Mono', monospace";
+      ctx.fillStyle = st.active ? "#fff5cd" : "#ffe2b6";
       ctx.fillText(deg.sub, cx, 13);
     }
 
@@ -7451,6 +7567,10 @@
       var row = document.createElement("button");
       row.type = "button";
       row.className = "nearby-item" + (inRing ? " is-audible" : "");
+      var icon = document.createElement("span");
+      icon.className = "cutout art-" + (veiled ? "leaves" : soundArt(d));
+      icon.setAttribute("aria-hidden", "true");
+      row.appendChild(icon);
       row.setAttribute("role", "listitem");
 
       var main = document.createElement("div");
@@ -9778,12 +9898,12 @@
 
   function drawGroundNodeLabelPill(ctx, spec, occupiedRects) {
     ctx.save();
-    ctx.font = (spec.inReach ? "500 10.6px" : "400 10px") + " 'DM Mono', monospace";
+    ctx.font = (spec.inReach ? "500 12px" : "400 11px") + " 'Fraunces', Georgia, serif";
     ctx.textAlign = "center";
-    var text = spec.tag.toUpperCase();
+    var text = spec.tag;
     var tw = ctx.measureText(text).width + 13;
     var lx = clamp(spec.sx, tw * 0.5 + 16, state.vw - tw * 0.5 - 16);
-    var minLabelY = state.welcomeVisible || isLayerOpen(friendArrivalAlert) ? 200 : 118;
+    var minLabelY = state.welcomeVisible || isLayerOpen(friendArrivalAlert) ? 207 : 118;
     var ly = clamp(spec.idealY, minLabelY, state.vh - 164);
 
     var box = { x0: lx - tw * 0.5 - 3, x1: lx + tw * 0.5 + 3, y0: ly - 11, y1: ly + 8 };
@@ -9806,7 +9926,7 @@
     }
     occupiedRects.push(box);
 
-    ctx.fillStyle = spec.inReach ? "rgba(10, 18, 22, 0.90)" : "rgba(7, 12, 16, 0.78)";
+    ctx.fillStyle = spec.inReach ? "#22142dea" : "#171426db";
     ctx.strokeStyle = spec.inReach ? "rgba(235, 182, 91, 0.75)" : "rgba(239, 233, 220, 0.22)";
     ctx.lineWidth = 1;
     ctx.beginPath();
@@ -9852,7 +9972,7 @@
     var sy = baseP.sy;
     var ty = topP.sy;
     var hPx = Math.max(16, sy - ty);
-    var rIcon = clamp(hPx * 0.27, 7, 18);
+    var rIcon = clamp(hPx * 0.39, 11, 17);
 
     if (!dm.veiled && sx >= 16 && sx <= state.vw - 16) {
       var beam = ctx.createLinearGradient(sx, sy, sx, ty - rIcon);
@@ -9897,50 +10017,23 @@
         ctx.fill();
       }
 
-      ctx.fillStyle = "rgba(8, 14, 18, 0.85)";
-      ctx.strokeStyle = inReach ? "#fff2cf" : "rgba(" + rgb + ", 0.92)";
-      ctx.lineWidth = inReach ? 1.75 : 1.3;
-
-      if (d.kind === "easter-egg") {
+      ctx.save();
+      ctx.shadowColor = "#1c0d28";
+      ctx.shadowBlur = 5;
+      ctx.shadowOffsetY = 2;
+      if (!paintCutout(ctx, soundArt(d), sx, crownY, rIcon * 2.25)) {
         ctx.beginPath();
-        ctx.moveTo(sx, crownY - rIcon * 1.12);
-        ctx.lineTo(sx + rIcon * 0.82, crownY - rIcon * 0.2);
-        ctx.lineTo(sx + rIcon * 0.66, crownY + rIcon);
-        ctx.lineTo(sx - rIcon * 0.66, crownY + rIcon);
-        ctx.lineTo(sx - rIcon * 0.82, crownY - rIcon * 0.2);
-        ctx.closePath();
+        ctx.arc(sx, crownY, rIcon * 0.72, 0, Math.PI * 2);
+        ctx.fillStyle = "rgb(" + rgb + ")";
         ctx.fill();
-        ctx.stroke();
-      } else if (d.kind === "show") {
-        ctx.save();
-        ctx.translate(sx, crownY);
-        ctx.rotate(tSec * 0.85);
-        ctx.fillRect(-rIcon * 0.78, -rIcon * 0.78, rIcon * 1.56, rIcon * 1.56);
-        ctx.strokeRect(-rIcon * 0.78, -rIcon * 0.78, rIcon * 1.56, rIcon * 1.56);
-        ctx.restore();
-      } else if (d.stem === "violin") {
-        ctx.beginPath();
-        ctx.moveTo(sx, crownY - rIcon * 1.18);
-        ctx.lineTo(sx + rIcon * 0.88, crownY);
-        ctx.lineTo(sx, crownY + rIcon * 1.18);
-        ctx.lineTo(sx - rIcon * 0.88, crownY);
-        ctx.closePath();
-        ctx.fill();
-        ctx.stroke();
-      } else {
-        ctx.beginPath();
-        ctx.arc(sx, crownY, rIcon * 0.86, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.stroke();
-        ctx.beginPath();
-        ctx.ellipse(sx, crownY, rIcon * 1.32, rIcon * 0.48, Math.sin(tSec + dm.eastM) * 0.4, 0, Math.PI * 2);
-        ctx.stroke();
       }
-
-      ctx.fillStyle = d.heard || d.liveTapeUnlocked ? "#ebb65b" : "rgba(" + rgb + ", 0.98)";
-      ctx.beginPath();
-      ctx.arc(sx, crownY, rIcon * 0.3, 0, Math.PI * 2);
-      ctx.fill();
+      ctx.restore();
+      if (d.heard || d.liveTapeUnlocked) {
+        ctx.fillStyle = "#ffe6ab";
+        ctx.font = "14px serif";
+        ctx.textAlign = "center";
+        ctx.fillText("\u2726", sx + rIcon, crownY - rIcon * .54);
+      }
 
       if (occupiedRects) {
         occupiedRects.push({

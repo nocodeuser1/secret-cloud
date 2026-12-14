@@ -2,7 +2,7 @@
    The Secret Cloud — First-Person Musician's Horizon Lens & Stem Modulator
    (experience/instrument.js)
    Operates inside the unified inner phone bezel (#device-bezel):
-     - Gloved-wrist astrolabe portal zoom into fullscreen Horizon sound-light
+     - Pocket recorder display opens into the full-screen sound field
      - Native mobile Motion / Compass orientation (iOS & Android) + optional
        1-tap AR Camera optical overlay (off by default; World / Device modes)
      - In-place Stem Modulator & Quiet Stones drawer (#encounter-panel)
@@ -51,39 +51,8 @@
     { semitones: 12, label: "+12 Oct" }
   ];
 
-  // Exact normalized inner-aperture bounds of experience/assets/wrist-artifact.webp
-  var APERTURE = {
-    u0: 0.38574,
-    v0: 0.40820,
-    u1: 0.61328,
-    v1: 0.58887,
-    uw: 0.22754,
-    vh: 0.18066,
-    uc: 0.49951,
-    vc: 0.49854
-  };
-
-  var PARK_TREES = (function () {
-    var arr = [];
-    var seed = 4217;
-    function rnd() {
-      seed = (seed * 16807) % 2147483647;
-      return (seed - 1) / 2147483646;
-    }
-    for (var i = 0; i < 38; i++) {
-      var ang = (i / 38) * Math.PI * 2 + (rnd() - 0.5) * 0.11;
-      var dist = 7 + rnd() * 44;
-      if (Math.abs(wrapAngle(ang - 3.92)) < 0.24 && dist < 24) dist += 22;
-      arr.push({
-        angle: wrapAngle(ang),
-        dist: dist,
-        height: 5.8 + rnd() * 7.2,
-        crownW: 3.4 + rnd() * 4.8
-      });
-    }
-    arr.sort(function (a, b) { return b.dist - a.dist; });
-    return arr;
-  })();
+  // Visible glass on the 1254 px recorder artwork, inset just inside the brass trim.
+  var DISPLAY = { width: 397 / 1254, height: 228 / 1254, radius: 39 / 1254 };
 
   // ---------------------------------------------------------------------------
   // WebGL First-Person 3D Real-Earth + Volumetric Sound-Light + AR Shader
@@ -101,6 +70,8 @@
     "precision highp float;",
     "varying vec2 v_uv;",
     "uniform sampler2D u_earth;",
+    "uniform sampler2D u_lake;",
+    "uniform float u_lakeReady;",
     "uniform sampler2D u_camTex;",
     "uniform vec2 u_res;",
     "uniform vec2 u_earthSpanM;",
@@ -157,6 +128,26 @@
     "  return mod(a + 3.14159265, 6.2831853) - 3.14159265;",
     "}",
 
+    "// Join four views at the pines. Reflect alternate shores and vary",
+    "// the slope of the hills so the treeline stays continuous on every bearing.",
+    "vec3 lakePrint(float az, float elev) {",
+    "  float angle = wrapA(az - 3.978);",
+    "  float sector = angle * .63661977 + .5;",
+    "  float across = 1. - 2. * abs(fract(sector * .5) * 2. - 1.);",
+    "  float x = .5 + across * (.567 - .080 * across * across);",
+    "  float v = .622 - elev * 1.16;",
+    "  float night = smoothstep(.47, 1.25, abs(angle));",
+    "  v += night * .055 * sin(az * 6. + elev) * smoothstep(.0,.18,elev);",
+    "  vec3 scene = texture2D(u_lake, vec2(x,v)).rgb;",
+    "  if (night > .0) {",
+    "    // Leave a single sun and its reflection to the southwest.",
+    "    float glow = 1. - smoothstep(.028,.084,abs(x - .706));",
+    "    vec3 shade = texture2D(u_lake, vec2(x - .24, v)).rgb;",
+    "    scene = mix(scene, shade, glow * night);",
+    "    scene *= mix(vec3(1.), vec3(.61, .69, .92), night);",
+    "  }",
+    "  return scene;",
+    "}",
     "void main() {",
     "  float tanHalfV = 0.64;",
     "  float aspect = u_res.x / max(1.0, u_res.y);",
@@ -241,6 +232,16 @@
     "  arSky = mix(arSky, farCanCol, inFarCanopy * 0.85);",
     "  arSky = mix(arSky, canopyCol, inMidCanopy * 0.92);",
 
+    "  float sunset = u_lakeReady * (1. - smoothstep(1.0, 1.5, u_atmo));",
+    "  if (sunset > .001 && elev > -.04) {",
+    "    vec3 printSky = lakePrint(worldAz, max(0.,elev));",
+    "    printSky *= mix(vec3(1.04,.96,1.05),vec3(1.06,.72,.60),min(u_atmo,1.));",
+    "    vec3 night = mix(vec3(.105,.092,.195), vec3(.062,.045,.13), skyT);",
+    "    vec3 highSky = mix(night, arSky, .23);",
+    "    vec3 sky = mix(highSky, printSky, 1. - smoothstep(.36,.53,elev));",
+    "    sky += vec3(.038,.008,.032) * smoothstep(.18,.52,elev);",
+    "    arSky = mix(arSky, sky, sunset);",
+    "  }",
     "  float hBand = exp(-abs(elev) * 9.5);",
     "  vec3 devVoid = vec3(0.016, 0.030, 0.041) + hBand * mix(vec3(0.04, 0.13, 0.13), u_guideHue * 0.16, 0.45);",
     "  vec3 col = mix(devVoid, arSky, u_arMix);",
@@ -306,9 +307,25 @@
     "      arGround += smoothstep(0.46, 0.82, mistN) * vec3(0.14, 0.34, 0.32) * 0.22 * groundFog;",
     "    }",
 
-    "    // Blend between crisp Raw Satellite imagery and Living Veil atmosphere",
+    "    // Short streaks catch the last light. The world bearing, not screen",
+    "    // position, determines which part of the sky each ripple reflects.",
+    "    if (sunset > .001) {",
+    "      float depth = max(.0, -elev);",
+    "      vec2 water = vec2(worldAz * 34., sqrt(depth + .002) * 197.);",
+    "      float swell = noise(water + vec2(u_time*.26, -u_time*.65)) - .5;",
+    "      float glint = noise(water * vec2(2.4,2.2) - vec2(u_time*.46,u_time*.31));",
+    "      float drift = swell * (.036 + depth * .14);",
+    "      float v = -.006 - min(.133,depth * .56) + .008 * swell;",
+    "      vec3 lake = lakePrint(worldAz + drift, v);",
+    "      float reflection = exp(-abs(wrapA(worldAz - 4.26 + drift))*13.);",
+    "      lake *= (1. - smoothstep(.055,.54,depth)*.68);",
+    "      lake += vec3(1.,.4,.26) * reflection * smoothstep(.48,.91,glint) * .52;",
+    "      lake *= mix(vec3(1.,.91,1.02),vec3(1.11,.77,.61),min(u_atmo,1.));",
+    "      lake += vec3(.05,.044,.108) + (glint-.5)*.056;",
+    "      arGround = mix(arGround, lake, .96 * sunset);",
+    "    }",
     "    if (u_camMix < 0.05) {",
-    "      arGround = mix(satAvg, arGround, clamp(u_dreamMix, 0.0, 1.0));",
+    "      arGround = mix(satAvg, arGround, mix(u_dreamMix, 1. - pow(1. - u_dreamMix, 2.), sunset));",
     "    }",
 
     "    // Subtle glowing sanctuary ring right beneath your feet when you tilt down",
@@ -334,8 +351,9 @@
     "    devGround += (contour * 0.62 + isoLine * 0.34 + gridR * 0.16) * mix(vec3(0.22, 0.68, 0.58), u_guideHue, 0.36) * groundFog;",
 
     "    vec3 groundMix = mix(devGround, arGround, u_arMix);",
-    "    float skyHorizonDim = isZine ? 1.0 : 0.74;",
-    "    groundMix = mix(mix(devVoid, arSky * skyHorizonDim, u_arMix), groundMix, groundFog);",
+    "    float skyHorizonDim = isZine ? 1.0 : mix(.74, 1., sunset);",
+    "    float bankFog = mix(groundFog, smoothstep(.0, .002, -elev), sunset * u_arMix);",
+    "    groundMix = mix(mix(devVoid, arSky * skyHorizonDim, u_arMix), groundMix, bankFog);",
     "    col = mix(col, groundMix, isGround);",
     "  }",
 
@@ -452,7 +470,7 @@
     "      float meander = sin(rGround * 0.34 - u_time * 2.1) * 0.042 * (1.0 - reach * 0.5);",
     "      float targetAng = u_guide.x * pow(reach, 0.78) + meander;",
     "      float dLateralM = abs(wrapA(aG - targetAng)) * rGround;",
-    "      float ribbonCore = exp(-dLateralM * 2.35);",
+    "      float ribbonCore = exp(-dLateralM * 4.7);",
     "      float ribbonHalo = exp(-dLateralM * 0.62);",
     "      float pulseWave = 0.55 + 0.45 * sin(rGround * 0.92 - u_time * 4.8);",
     "      float endFade = 1.0 - smoothstep(u_guide.y * 0.85, u_guide.y + 3.5, rGround);",
@@ -462,7 +480,8 @@
     "      if (isZine) {",
     "        col = mix(col, riverCol, clamp((ribbonCore * 0.72 + ribbonHalo * 0.24) * riverMask * isGround, 0.0, 0.85));",
     "      } else {",
-    "        col += riverCol * (ribbonCore * (0.55 + 0.42 * pulseWave) + ribbonHalo * 0.24) * riverMask * isGround;",
+    "        float flecks = noise(vec2(aG * 19., sqrt(rGround) * 55. - u_time * 1.7));",
+    "        col += mix(riverCol,vec3(1.,.66,.34),.54) * (ribbonCore * (.34 + .41*pulseWave) + ribbonHalo*.09) * riverMask * isGround * (.18 + .92*flecks);",
     "      }",
     "    }",
     "  }",
@@ -487,7 +506,7 @@
     "        if (isZine) {",
     "          col = mix(col, vec3(0.18, 0.45, 0.38), clamp((cymatic * 0.26 + corePool * 0.45) * ringEnv * isGround * wayMix, 0.0, 0.65));",
     "        } else {",
-    "          col += dHue * (cymatic * 0.32 + corePool * 0.55) * ringEnv * isGround * wayMix;",
+    "          col += dHue * (cymatic * 0.14 + corePool * 0.38) * ringEnv * isGround * wayMix;",
     "        }",
     "      }",
 
@@ -496,7 +515,7 @@
     "        float perpM = length(rHoriz * tH - dropH);",
     "        float hitY = eyeH + pRay.y * tH;",
     "        float colHeight = clamp(12.5 + distM * 0.14, 12.0, 28.0);",
-    "        float colRad = clamp(1.25 + distM * 0.044, 1.25, 5.4);",
+    "        float colRad = clamp(0.64 + distM * 0.025, 0.84, 3.2);",
     "        float vFrac = hitY / colHeight;",
     "        if (vFrac > -0.10 && vFrac < 1.22 && perpM < colRad * 4.2) {",
     "          float curl = fbm(vec2((perpM / colRad) * 1.35, vFrac * 3.6 + u_time * 0.56 + float(i) * 2.1)) - 0.5;",
@@ -511,8 +530,8 @@
     "            col = mix(col, inkPlume, clamp((xGauss * 0.68 + xWide * 0.22) * yEnv * striation * distAtten, 0.0, 0.82));",
     "          } else {",
     "            vec3 plumeCore = mix(dHue, vec3(1.0, 0.96, 0.88), xGauss * 0.62);",
-    "            col += plumeCore * xGauss * yEnv * striation * distAtten * 0.78;",
-    "            col += dHue * xWide * yEnv * distAtten * 0.26;",
+    "            col += plumeCore * xGauss * yEnv * striation * distAtten * 0.39;",
+    "            col += dHue * xWide * yEnv * distAtten * 0.105;",
     "            float devBeam = (1.0 - u_arMix) * xWide * exp(-abs(elev) * 3.4) * distAtten;",
     "            col += dHue * devBeam * 0.32;",
     "          }",
@@ -555,7 +574,8 @@
     "    gl_FragColor = vec4(clamp(col, 0.0, 1.0), 1.0);",
     "  } else {",
     "    col *= (0.76 + 0.24 * vig);",
-    "    col = col / (1.0 + col * 0.28);",
+    "    col += (hash(floor(gl_FragCoord.xy)) - .5) * .046;",
+    "    col = col / (1.0 + col * 0.23);",
     "    gl_FragColor = vec4(clamp(col * 1.16, 0.0, 1.0), 1.0);",
     "  }",
     "}"
@@ -606,11 +626,25 @@
     }
 
     var earthTex = makeTex();
+    gl.activeTexture(gl.TEXTURE1);
     var camTex = makeTex();
+    gl.activeTexture(gl.TEXTURE2);
+    var lakeTex = makeTex();
+    var lakeReady = false;
+    var lake = new Image();
+    lake.onload = function () {
+      gl.activeTexture(gl.TEXTURE2);
+      gl.bindTexture(gl.TEXTURE_2D, lakeTex);
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, lake);
+      lakeReady = true;
+    };
+    lake.src = "assets/lake.webp";
 
     var locs = {
       earth: gl.getUniformLocation(prog, "u_earth"),
       camTex: gl.getUniformLocation(prog, "u_camTex"),
+      lake: gl.getUniformLocation(prog, "u_lake"),
+      lakeReady: gl.getUniformLocation(prog, "u_lakeReady"),
       res: gl.getUniformLocation(prog, "u_res"),
       earthSpanM: gl.getUniformLocation(prog, "u_earthSpanM"),
       earthStep: gl.getUniformLocation(prog, "u_earthStep"),
@@ -678,6 +712,8 @@
 
       gl.uniform1i(locs.earth, 0);
       gl.uniform1i(locs.camTex, 1);
+      gl.uniform1i(locs.lake, 2);
+      gl.uniform1f(locs.lakeReady, lakeReady ? 1 : 0);
       gl.uniform2f(locs.res, params.w, params.h);
       gl.uniform2f(
         locs.earthSpanM,
@@ -737,8 +773,6 @@
   window.createFirstPersonInstrument = function (bridge) {
     var fpLayer = document.getElementById("fp-layer");
     var deviceBezel = document.getElementById("device-bezel");
-    var streetCanvas = document.getElementById("street-bg-canvas");
-    var streetCtx = streetCanvas.getContext("2d");
     var deviceWin = document.getElementById("device-window");
     var deviceGlCanvas = document.getElementById("device-gl-canvas");
     var deviceCanvas = document.getElementById("device-canvas");
@@ -769,6 +803,7 @@
 
     // In-Place Stem Modulator & Quiet Stones Drawer DOM (#encounter-panel)
     var encounterPanel = document.getElementById("encounter-panel");
+    var encIcon = document.getElementById("enc-icon");
     var encKindTag = document.getElementById("enc-kind-tag");
     var encObjectName = document.getElementById("enc-object-name");
     var encTabSculpt = document.getElementById("enc-tab-sculpt");
@@ -882,8 +917,6 @@
       fp.dpr = Math.min(window.devicePixelRatio || 1, 2);
       document.documentElement.style.setProperty("--app-vw", fp.vw + "px");
       document.documentElement.style.setProperty("--app-vh", fp.vh + "px");
-      streetCanvas.width = Math.max(1, Math.round(fp.vw * fp.dpr));
-      streetCanvas.height = Math.max(1, Math.round(fp.vh * fp.dpr));
       if (fp.phase === "locked") {
         deviceWin.style.width = fp.vw + "px";
         deviceWin.style.height = fp.vh + "px";
@@ -912,8 +945,8 @@
     }
 
     function syncCanvases(cssW, cssH) {
-      var capW = Math.min(fp.vw, Math.max(180, cssW));
-      var capH = Math.min(fp.vh, Math.max(180, cssH));
+      var capW = Math.min(fp.vw, Math.max(1, cssW));
+      var capH = Math.min(fp.vh, Math.max(1, cssH));
       var tw = Math.round(capW * fp.dpr);
       var th = Math.round(capH * fp.dpr);
       if (Math.abs(deviceCanvas.width - tw) > 2 || Math.abs(deviceCanvas.height - th) > 2) {
@@ -925,31 +958,18 @@
       }
     }
 
-    function placeWristPortal(imgSize, cx, cy, rotX, rotZ, padFrac, radiusPx) {
-      var apW = imgSize * APERTURE.uw;
-      var apH = imgSize * APERTURE.vh;
-      var pad = imgSize * padFrac;
-      var winW = apW + pad * 2;
-      var winH = apH + pad * 2;
-      var left = cx - winW * 0.5;
-      var top = cy - winH * 0.5;
-
-      deviceWin.style.left = left.toFixed(1) + "px";
-      deviceWin.style.top = top.toFixed(1) + "px";
-      deviceWin.style.width = winW.toFixed(1) + "px";
-      deviceWin.style.height = winH.toFixed(1) + "px";
-      deviceWin.style.borderRadius = radiusPx.toFixed(1) + "px";
-      deviceWin.style.transform =
-        "rotateX(" + rotX.toFixed(2) + "deg) rotateZ(" + rotZ.toFixed(2) + "deg)";
-
-      if (wristIllust) {
-        wristIllust.style.width = imgSize.toFixed(1) + "px";
-        wristIllust.style.height = imgSize.toFixed(1) + "px";
-        wristIllust.style.left = (pad - APERTURE.u0 * imgSize).toFixed(1) + "px";
-        wristIllust.style.top = (pad - APERTURE.v0 * imgSize).toFixed(1) + "px";
-      }
-
-      syncCanvases(winW, winH);
+    function placeRecorder(size, cy, tilt, roll, zoom) {
+      // Stop expanding the live canvases once their edges are offscreen.
+      var w = Math.min(size * DISPLAY.width, fp.vw + 4);
+      var h = Math.min(size * DISPLAY.height, fp.vh + 4);
+      deviceWin.style.left = ((fp.vw - w) / 2).toFixed(1) + "px";
+      deviceWin.style.top = (cy - h / 2).toFixed(1) + "px";
+      deviceWin.style.width = w.toFixed(1) + "px";
+      deviceWin.style.height = h.toFixed(1) + "px";
+      deviceWin.style.borderRadius = (size * DISPLAY.radius * (1 - zoom)).toFixed(1) + "px";
+      deviceWin.style.transform = "rotateX(" + tilt.toFixed(2) + "deg) rotateZ(" + roll.toFixed(2) + "deg)";
+      wristIllust.style.width = wristIllust.style.height = size.toFixed(1) + "px";
+      syncCanvases(w, h);
     }
 
     // -------------------------------------------------------------------------
@@ -1012,8 +1032,8 @@
     function syncEncounterGestureHint() {
       if (!encGestureHint) return;
       encGestureHint.textContent = fp.lens === "ground"
-        ? "Dial this ring's grain, warmth, voicing, and radius in real time:"
-        : "Swipe the floating wave above or dial this stem's sound in the field:";
+        ? "Slide to hear your changes as you go."
+        : "Swipe the wave or use the sliders to shape this sound.";
     }
 
     var encAnimToken = 0;
@@ -1026,6 +1046,7 @@
         : "";
       var audioFlag = drop.hasCustomAudio ? " · \u266B FIELD AUDIO" : "";
       encKindTag.textContent = callsign + kindLabelFor(drop) + audioFlag;
+      encIcon.className = "cutout art-" + bridge.soundArt(drop);
       encObjectName.textContent = drop.title || drop.label;
       syncEncounterGestureHint();
 
@@ -1485,7 +1506,7 @@
     modeDevBtn.addEventListener("click", function () { setMode("device"); });
 
     // -------------------------------------------------------------------------
-    // Gloved-Wrist Portal Dive & Lens Switching (Horizon <-> Ground)
+    // Recorder Lift & Lens Switching (Horizon <-> Ground)
     // -------------------------------------------------------------------------
     function pointTowardCoord(lat, lon) {
       var pos = bridge.getPosition();
@@ -1616,6 +1637,7 @@
     }
 
     function resetToThreshold() {
+      bridge.stopMonitor();
       if (lensHideTimer !== null) {
         clearTimeout(lensHideTimer);
         lensHideTimer = null;
@@ -1842,51 +1864,41 @@
 
       var vw = fp.vw;
       var vh = fp.vh;
-      var cyWrist = vh * (vw < 640 ? 0.635 : 0.56);
-      var minCuffSize = (vh - cyWrist + 22) / (1 - APERTURE.vc);
-      var imgSize0 = Math.max(minCuffSize, clamp(Math.min(vw * 1.04, vh * 0.92), 480, 760));
-
-      var streetPitch = fp.pitch;
-      var showStreetBg = false;
+      // Keep the sweater cuffs below the bottom edge on tall phones and wide screens.
+      var size = Math.min(vw * 1.04, vh * 1.10);
+      var raisedY = Math.max(vh * 0.60, vh - size * 0.495);
+      var startY = vh + size * 0.36;
+      var reveal = 1;
 
       if (fp.phase === "diving") {
-        showStreetBg = true;
-        var fade = clamp((elapsed - 0.22) / 0.50, 0, 1);
-        fpLayer.style.opacity = fade.toFixed(3);
-        placeWristPortal(imgSize0 * 0.94, vw * 0.5, vh + imgSize0 * 0.48, 28, -5.5, 0.016, 22);
-        if (elapsed >= 0.76) {
+        fpLayer.style.opacity = "1";
+        placeRecorder(size, startY, 15, -4, 0);
+        if (elapsed >= 0.48) {
           fp.phase = "wrist";
           fp.phaseStart = now;
-          fpLayer.style.opacity = "";
           document.body.classList.add("is-fp");
           document.body.classList.remove("is-diving");
         }
       } else if (fp.phase === "wrist") {
-        showStreetBg = true;
-        var wristDur = 1.25;
-        var liftT = easeOutQuart(clamp(elapsed / 0.92, 0, 1));
-        var leanIn = clamp((elapsed - wristDur * 0.5) / (wristDur * 0.5), 0, 1) * 0.06;
-        streetPitch = lerp(0.02, -0.20, liftT);
-        var curCy = lerp(vh + imgSize0 * 0.38, cyWrist, liftT);
-        placeWristPortal(imgSize0 * (1 + leanIn), vw * 0.5, curCy, lerp(26, 11, liftT), lerp(-5, -1.3, liftT), 0.016, 22);
-        if (elapsed >= wristDur) {
+        var lift = easeOutQuart(clamp(elapsed / 0.88, 0, 1));
+        var settle = easeInOutCubic(clamp((elapsed - 0.58) / 0.87, 0, 1));
+        reveal = 0;
+        placeRecorder(size * (1 + 0.035 * settle), lerp(startY, raisedY, lift),
+          lerp(15, 4, lift), lerp(-4, 0.8, lift) - 1.2 * settle, 0);
+        if (elapsed >= 1.45) {
           fp.phase = "zooming";
           fp.phaseStart = now;
         }
       } else if (fp.phase === "zooming") {
-        showStreetBg = true;
-        var zoomDur = 0.98;
-        var zt = easeInOutCubic(clamp(elapsed / zoomDur, 0, 1));
-        var imgSize1 = Math.max(vw / APERTURE.uw, vh / APERTURE.vh) * 1.14;
-        var curImg = lerp(imgSize0 * 1.06, imgSize1, zt);
-        streetPitch = lerp(-0.20, 0.0, zt);
-        fp.pitch = streetPitch;
-        placeWristPortal(curImg, vw * 0.5, lerp(cyWrist, vh * 0.5, zt), lerp(11, 0, zt), lerp(-1.3, 0, zt), lerp(0.016, 0.002, zt), lerp(22, 0, zt));
+        var zt = easeInOutCubic(clamp(elapsed / 1.02, 0, 1));
+        var fullSize = Math.max(vw / DISPLAY.width, vh / DISPLAY.height) * 1.04;
+        var startSize = size * 1.035;
+        var currentSize = startSize * Math.pow(fullSize / startSize, zt);
+        reveal = clamp(zt * 5, 0, 1);
+        placeRecorder(currentSize, lerp(raisedY, vh * 0.5, zt), 4 * (1 - zt), -0.4 * (1 - zt), zt);
 
-        if (zt > 0.62 && deviceBezel) {
-          deviceBezel.classList.add("is-ready");
-        }
         if (zt >= 1) {
+          bridge.stopMonitor();
           fp.phase = "locked";
           fp.lockedAt = now;
           fpLayer.style.opacity = "";
@@ -2081,9 +2093,6 @@
       }
 
       var earthSurface = bridge.getEarthSurface ? bridge.getEarthSurface(now) : null;
-      if (showStreetBg) {
-        renderStreetBackdrop(streetCtx, vw, vh, fp.dpr, tSec, fp.heading, streetPitch);
-      }
 
       var playVis = bridge.getLivePlayVisuals ? bridge.getLivePlayVisuals() : null;
       var playEnergy = playVis ? Math.max(playVis.energy || 0, (playVis.tapeEnergy || 0) * 0.85) : 0;
@@ -2120,7 +2129,11 @@
         });
       }
 
-      renderInstrumentHud(devCtx, winW, winH, fp.dpr, tSec, horizonNorm, activePitch, metrics, earthSurface, playVis);
+      if (fp.phase !== "locked") {
+        drawRecorderTrace(devCtx, winW, winH, fp.dpr, 1 - reveal);
+      } else {
+        renderInstrumentHud(devCtx, winW, winH, fp.dpr, tSec, horizonNorm, activePitch, metrics, earthSurface, playVis);
+      }
       return true;
     }
 
@@ -2244,46 +2257,31 @@
       };
     }
 
-    function renderStreetBackdrop(ctx, w, h, dpr, tSec, heading, pitch) {
+    // The recorder monitors the output mix. It never opens the microphone.
+    function drawRecorderTrace(ctx, w, h, dpr, opacity) {
+      var samples = opacity > 0.01 ? bridge.readMonitor() : null;
       ctx.save();
       ctx.scale(dpr, dpr);
-      var horizonNorm = clamp(0.44 + pitch * 0.5, 0.16, 0.76);
-      var horizonY = h * horizonNorm;
-      var focal = (w * 0.5) / Math.tan((34 * Math.PI) / 180);
-
-      // Single continuous full-height twilight gradient so no hard horizontal seam ever appears behind the wrist
-      var skyGround = ctx.createLinearGradient(0, 0, 0, Math.max(80, h));
-      skyGround.addColorStop(0, "#04080c");
-      skyGround.addColorStop(clamp(horizonNorm - 0.16, 0.04, 0.84), "#0d1f24");
-      skyGround.addColorStop(horizonNorm, "#173136");
-      skyGround.addColorStop(clamp(horizonNorm + 0.14, 0.16, 0.94), "#0b191c");
-      skyGround.addColorStop(1, "#050b0e");
-      ctx.fillStyle = skyGround;
-      ctx.fillRect(0, 0, w, h);
-
-      var mist = ctx.createRadialGradient(w * 0.5, horizonY, 8, w * 0.5, horizonY, Math.max(w, h) * 0.62);
-      mist.addColorStop(0, "rgba(100, 203, 176, 0.11)");
-      mist.addColorStop(0.48, "rgba(24, 54, 58, 0.08)");
-      mist.addColorStop(1, "rgba(5, 11, 14, 0)");
-      ctx.fillStyle = mist;
-      ctx.fillRect(0, 0, w, h);
-
-      for (var i = 0; i < PARK_TREES.length; i++) {
-        var tr = PARK_TREES[i];
-        var rel = wrapAngle(tr.angle - heading);
-        var zCam = tr.dist * Math.cos(rel);
-        if (zCam <= 1.2) continue;
-        var sx = w * 0.5 + ((tr.dist * Math.sin(rel)) / zCam) * focal;
-        var crownPx = (tr.crownW / zCam) * focal;
-        var topY = horizonY - ((tr.height - 1.65) / zCam) * focal;
-        var fog = clamp(1 - tr.dist / 56, 0.14, 0.75);
-        var treeGlow = ctx.createRadialGradient(sx, topY + crownPx * 0.3, crownPx * 0.08, sx, topY + crownPx * 0.3, crownPx * 0.95);
-        treeGlow.addColorStop(0, "rgba(26, 66, 60, " + (fog * 0.42).toFixed(3) + ")");
-        treeGlow.addColorStop(1, "rgba(12, 32, 30, 0)");
-        ctx.fillStyle = treeGlow;
+      ctx.clearRect(0, 0, w, h);
+      if (samples) {
+        ctx.globalAlpha = opacity;
+        var fade = ctx.createLinearGradient(0, h * 0.42, 0, h);
+        fade.addColorStop(0, "rgba(34, 14, 53, 0)");
+        fade.addColorStop(1, "rgba(27, 10, 49, .88)");
+        ctx.fillStyle = fade;
+        ctx.fillRect(0, 0, w, h);
+        ctx.strokeStyle = "#ffe2a3";
+        ctx.lineWidth = Math.max(1.25, h / 100);
+        ctx.lineJoin = "round";
+        ctx.shadowBlur = 5;
+        ctx.shadowColor = "#ff9272";
         ctx.beginPath();
-        ctx.arc(sx, topY + crownPx * 0.3, crownPx * 0.95, 0, Math.PI * 2);
-        ctx.fill();
+        for (var i = 0; i < samples.length; i += 2) {
+          var t = i / (samples.length - 2);
+          var value = clamp(samples[i] * 4, -1, 1) * Math.sin(t * Math.PI);
+          ctx.lineTo(w * (0.085 + t * 0.83), h * (0.73 - value * 0.17));
+        }
+        ctx.stroke();
       }
       ctx.restore();
     }
@@ -2303,7 +2301,7 @@
       var rr = pillH * 0.5;
       var alpha = o.alpha === undefined ? 1 : clamp(o.alpha, 0, 1);
 
-      ctx.fillStyle = "rgba(5, 10, 14, " + (0.74 * alpha).toFixed(3) + ")";
+      ctx.fillStyle = "rgba(31, 18, 44, " + (0.92 * alpha).toFixed(3) + ")";
       ctx.strokeStyle = o.border || ("rgba(235, 182, 91, " + (0.34 * alpha).toFixed(3) + ")");
       ctx.lineWidth = 1;
       ctx.beginPath();
@@ -2354,7 +2352,7 @@
       var isCompact = w < 300 || h < 250;
       var playDeckOpen = Boolean(playVis && playVis.deckOpen);
       var welcomeOpen = Boolean(playVis && playVis.welcomeVisible);
-      var bottomClearPx = playDeckOpen ? 404 : 154;
+      var bottomClearPx = playDeckOpen ? 426 : (w > 820 ? 183 : 164);
       lastProjectedDrops = [];
       lastProjectedLoops = [];
 
@@ -2408,7 +2406,7 @@
             var clampedGround = clamp(groundY, 56, h - bottomClearPx + 24);
             var clampedTop = clamp(topY, 64, Math.max(76, clampedGround - 24));
             lastProjectedDrops.push({ ref: d.ref, inFront: true, sx: sx, groundY: clampedGround, topY: clampedTop });
-            if (!isCompact && fp.phase === "locked") {
+            if (!isCompact && fp.phase === "locked" && (!playDeckOpen || clampedGround < h - bottomClearPx)) {
               drawBeaconReticleAndCallout(ctx, w, h, sx, clampedGround, clampedTop, tSec, d, guide && guide.ref === d.ref, bottomClearPx, !welcomeOpen);
             }
           }
@@ -2429,7 +2427,7 @@
           var astrolabeY = isCompact
             ? h * 0.64
             : h - bottomClearPx - astrolabeR - 8;
-          drawCymaticAstrolabe(ctx, w * 0.5, astrolabeY, astrolabeR, tSec, drops, guide, earthSurface, isDevice, isCompact);
+          drawCymaticAstrolabe(ctx, w * 0.5, astrolabeY, astrolabeR, drops, guide, earthSurface, isDevice, isCompact);
         }
       }
 
@@ -2835,7 +2833,12 @@
       ctx.save();
       if (isGuide) {
         var alignLock = clamp(1 - Math.abs(d.relAngle) / 0.38, 0, 1);
-        var retR = lerp(30, 19, alignLock) + Math.sin(tSec * 2.6) * 1.5;
+        var retR = lerp(30, 24, alignLock) + Math.sin(tSec * 2.6) * 1.5;
+        ctx.shadowColor = "#331833d9";
+        ctx.shadowBlur = 5;
+        ctx.shadowOffsetY = 2;
+        bridge.paintCutout(ctx, "swallow", sx, heartY, 37);
+        ctx.shadowBlur = ctx.shadowOffsetY = 0;
         ctx.strokeStyle = "rgba(235, 182, 91, " + (0.35 + 0.45 * alignLock).toFixed(3) + ")";
         ctx.lineWidth = 1.15;
         for (var seg = 0; seg < 2; seg++) {
@@ -2863,8 +2866,8 @@
         var whisperActive = poemWhisper && poemWhisper.classList.contains("is-visible");
         var minY = whisperActive ? 170 : 108;
         var maxY = Math.max(minY + 12, h - bottomClearPx - 110);
-        var labelY = clamp(topY - 12, minY, maxY);
-        var fontSpec = (isGuide ? "500 9.5px" : "400 9px") + " 'DM Mono', monospace";
+        var labelY = clamp(Math.max(topY - 12, heartY - 57), minY, maxY);
+        var fontSpec = (isGuide ? "500 11px" : "400 10px") + " 'DM Mono', monospace";
         ctx.save();
         ctx.font = fontSpec;
         var labelText = d.ref.label.toUpperCase() + " · " + ft + " FT";
@@ -2874,8 +2877,8 @@
         var pillAlpha = isGuide ? edgeFade : distAlpha * 0.85 * edgeFade;
         drawHudPillLabel(ctx, labelText, textX, labelY, {
           font: fontSpec,
-          pillH: 16,
-          padX: 7,
+          pillH: 21,
+          padX: 9,
           alpha: pillAlpha,
           color: isGuide
             ? "rgba(250, 234, 194, " + (0.97 * edgeFade).toFixed(3) + ")"
@@ -2926,48 +2929,40 @@
       );
     }
 
-    function drawCymaticAstrolabe(ctx, cx, cy, r, tSec, drops, guide, earthSurface, isDevice, isCompact) {
+    function drawCymaticAstrolabe(ctx, cx, cy, r, drops, guide, earthSurface, isDevice, isCompact) {
       var maxRangeM = 215;
       function radarNorm(meters) {
-        return Math.pow(clamp(meters / maxRangeM, 0, 1), 0.72) * 0.88;
+        return Math.pow(clamp(meters / maxRangeM, 0, 1), 0.60) * 0.81;
       }
-      var alignLock = guide ? clamp(1 - Math.abs(guide.relAngle) / 0.32, 0, 1) : 0;
-
       ctx.save();
-      var waveSteps = isCompact ? 56 : 96;
-      var amp = (2.2 + alignLock * 2.2) * (isCompact ? 0.55 : 1.0);
-      ctx.beginPath();
-      for (var s = 0; s <= waveSteps; s++) {
-        var th = (s / waveSteps) * Math.PI * 2;
-        var rr = r * 1.06 + Math.cos(th * 8) * alignLock * amp + Math.sin(th * 7 + tSec * 3.8) * (1 - alignLock * 0.65) * amp * 0.7;
-        var wx = cx + Math.cos(th) * rr;
-        var wy = cy + Math.sin(th) * rr;
-        if (s === 0) ctx.moveTo(wx, wy);
-        else ctx.lineTo(wx, wy);
-      }
-      ctx.closePath();
-      ctx.strokeStyle = alignLock > 0.55 ? "rgba(235, 182, 91, 0.55)" : "rgba(100, 203, 176, 0.34)";
-      ctx.lineWidth = 1.1;
-      ctx.stroke();
+      ctx.save();
+      ctx.shadowColor = "#12082499";
+      ctx.shadowBlur = 10;
+      ctx.shadowOffsetY = 3;
+      var painted = bridge.paintCutout(ctx, "dial", cx, cy, r * 2.12);
+      ctx.restore();
 
       ctx.save();
       ctx.beginPath();
-      ctx.arc(cx, cy, r, 0, Math.PI * 2);
+      ctx.arc(cx, cy, r * .85, 0, Math.PI * 2);
+      if (!painted) {
+        ctx.fillStyle = "#221a36";
+        ctx.strokeStyle = "#ffc580";
+        ctx.fill();
+        ctx.stroke();
+      }
       ctx.clip();
-      ctx.fillStyle = isDevice ? "rgba(5, 11, 15, 0.94)" : "rgba(6, 13, 17, 0.78)";
-      ctx.fillRect(cx - r, cy - r, r * 2, r * 2);
-
       if (!isDevice && earthSurface && earthSurface.canvas) {
         ctx.save();
         ctx.translate(cx, cy);
         ctx.rotate(-fp.heading);
-        ctx.globalAlpha = 0.34;
+        ctx.globalAlpha = 0.15;
         ctx.drawImage(earthSurface.canvas, -r * 1.15, -r * 1.15, r * 2.3, r * 2.3);
         ctx.restore();
       }
 
       // Etched distance rings keep the miniature compass legible at night.
-      ctx.strokeStyle = "rgba(255,224,181,.42)";
+      ctx.strokeStyle = "rgba(255,224,181,.32)";
       ctx.lineWidth = 0.8;
       for (var ring = 1; ring <= 3; ring++) {
         ctx.beginPath();
@@ -2983,11 +2978,18 @@
       ctx.fill();
       ctx.restore();
 
-      ctx.strokeStyle = "rgba(235, 182, 91, 0.62)";
-      ctx.lineWidth = 1.4;
+      // North moves with the map while the viewing wedge stays ahead.
+      ctx.save();
+      ctx.translate(cx, cy);
+      ctx.rotate(-fp.heading);
+      ctx.fillStyle = "#fff1bf";
       ctx.beginPath();
-      ctx.arc(cx, cy, r, 0, Math.PI * 2);
-      ctx.stroke();
+      ctx.moveTo(0, -r * .95);
+      ctx.lineTo(3.6, -r * .72);
+      ctx.lineTo(0, -r * .76);
+      ctx.lineTo(-3.6, -r * .72);
+      ctx.fill();
+      ctx.restore();
 
       if (guide) {
         var gTheta = guide.relAngle - Math.PI * 0.5;
@@ -3019,8 +3021,14 @@
         }
         ctx.fillStyle = "rgba(" + d.hue[0] + "," + d.hue[1] + "," + d.hue[2] + ",0.95)";
         ctx.beginPath();
-        ctx.arc(bx, by, guide && guide.ref === d.ref ? 3.8 : 2.6, 0, Math.PI * 2);
+        var selected = guide && guide.ref === d.ref;
+        ctx.arc(bx, by, selected ? 4 : 2.9, 0, Math.PI * 2);
         ctx.fill();
+        if (selected) {
+          ctx.strokeStyle = "#ffe5ac";
+          ctx.lineWidth = 1;
+          ctx.stroke();
+        }
       }
 
       ctx.fillStyle = "#081116";

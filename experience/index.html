@@ -11,12 +11,12 @@
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <meta name="apple-mobile-web-app-title" content="Secret Cloud">
-  <link rel="manifest" href="manifest.webmanifest?v=20261213k">
-  <link rel="apple-touch-icon" href="assets/icon-192.png?v=20261213k">
-  <link rel="icon" href="assets/favicon.png?v=20261213k" type="image/png" sizes="64x64">
+  <link rel="manifest" href="manifest.webmanifest?v=20261213p">
+  <link rel="apple-touch-icon" href="assets/icon-192.png?v=20261213p">
+  <link rel="icon" href="assets/favicon.png?v=20261213p" type="image/png" sizes="64x64">
   <link rel="preload" as="image" href="assets/lake-portrait.webp" media="(max-aspect-ratio: 4/5)">
   <link rel="preload" as="image" href="assets/lake.webp" media="(aspect-ratio > 4/5)">
-  <link rel="stylesheet" href="experience.css?v=20261213k">
+  <link rel="stylesheet" href="experience.css?v=20261213p">
 </head>
 <body class="is-threshold">
   <div id="vh-probe" class="vh-probe" aria-hidden="true"></div>
@@ -120,19 +120,19 @@
   </section>
 
   <!-- ========================================================================
-       2. FIRST-PERSON WRIST PORTAL & HORIZON SOUND-LIGHT STAGE
+       2. FIRST-PERSON FIELD RECORDER & HORIZON SOUND-LIGHT STAGE
        (Opens seamlessly to #world-stage when user switches to Ground lens)
        ======================================================================== -->
   <section id="fp-layer" class="fp-layer" aria-label="First-person harmonic field lens" hidden>
     <video id="ar-video" class="ar-video" playsinline webkit-playsinline muted autoplay></video>
-    <canvas id="street-bg-canvas" class="street-bg-canvas"></canvas>
+    <div class="recorder-backdrop" aria-hidden="true"></div>
 
     <div id="wrist-rig" class="wrist-rig">
       <div id="device-window" class="device-window">
         <canvas id="device-gl-canvas" class="device-gl-canvas"></canvas>
         <canvas id="device-canvas" class="device-canvas"></canvas>
         <div id="wrist-screen-glow" class="wrist-screen-glow" aria-hidden="true"></div>
-        <img id="wrist-illust" class="wrist-illust" src="assets/wrist-artifact.webp" alt="" aria-hidden="true" draggable="false">
+        <img id="wrist-illust" class="wrist-illust" src="assets/field-recorder.webp" width="1254" height="1254" alt="" aria-hidden="true" draggable="false">
       </div>
     </div>
   </section>
@@ -195,7 +195,7 @@
           </svg>
         </button>
 
-        <button type="button" id="open-guide-btn" class="icon-bezel-btn guide-bezel-btn" aria-label="Open Field Guide instructions" title="How It Works · Field Guide">?</button>
+        <button type="button" id="open-guide-btn" class="icon-bezel-btn guide-bezel-btn" aria-label="Open Field Guide instructions" title="How It Works · Field Guide"><span aria-hidden="true" class="cutout art-book"></span></button>
       </div>
     </div>
 
@@ -213,7 +213,7 @@
 
         <button type="button" id="friends-pill-btn" class="micro-pill friends-pill" aria-expanded="false" aria-controls="friends-sheet" title="Friends online, invites &amp; co-presence">
           <span id="friends-online-pip" class="sensor-pip" aria-hidden="true"></span>
-          <span>Friends</span>
+          <span aria-hidden="true" class="cutout art-friends"></span><span>Friends</span>
           <span id="friends-badge" class="friends-badge" hidden>1</span>
         </button>
       </div>
@@ -253,11 +253,7 @@
 
     <!-- Welcoming Area-Entry Threshold Ceremony (Blooms when GPS crosses into a park or sound ring) -->
     <div id="area-welcome-card" class="area-welcome-card" aria-live="polite">
-      <div class="welcome-filigree-row" aria-hidden="true">
-        <span class="welcome-rule"></span>
-        <span class="welcome-star">&#10022;</span>
-        <span class="welcome-rule"></span>
-      </div>
+      <span aria-hidden="true" class="cutout art-song"></span>
       <p id="welcome-eyebrow" class="welcome-eyebrow">ENTERING SOUND AREA · GRADUAL SWELL</p>
       <h2 id="welcome-title" class="welcome-title">Cottonwood Creek Pad</h2>
       <p id="welcome-line" class="welcome-line">The music rises gently as you walk deeper. Follow your ears toward the center or chime in.</p>
@@ -287,7 +283,7 @@
         <div class="play-deck-top">
           <div class="play-deck-bar">
             <div class="play-key-tag">
-              <span class="play-live-dot" aria-hidden="true"></span>
+              <span aria-hidden="true" class="cutout art-keys"></span>
               <span id="play-scale-label">D MAJ9</span>
             </div>
 
@@ -335,6 +331,7 @@
            ================================================================== -->
       <div id="encounter-panel" class="encounter-panel" hidden>
         <div class="enc-header">
+          <span id="enc-icon" class="cutout art-keys" aria-hidden="true"></span>
           <div class="enc-title-wrap">
             <span id="enc-kind-tag" class="enc-kind-tag">SOUNDSCAPE STEM</span>
             <h3 id="enc-object-name" class="enc-object-name">Creek Granular Pad</h3>
@@ -349,7 +346,7 @@
         </div>
 
         <div id="enc-pane-sculpt" class="enc-pane">
-          <p id="enc-gesture-hint" class="enc-gesture-hint">Swipe the floating wave above or dial this stem's sound in the field:</p>
+          <p id="enc-gesture-hint" class="enc-gesture-hint">Swipe the wave or use the sliders to shape this sound.</p>
           <div class="enc-sliders-grid">
             <div class="enc-param">
               <label for="param-granular"><span>Microcosm Grain</span><span id="val-granular">48%</span></label>
@@ -429,44 +426,27 @@
       <!-- 5-Mode Musician's Real-World Field Dock -->
       <nav id="lens-dock" class="lens-dock" aria-label="Musician field views">
         <button type="button" id="tab-ground-btn" class="lens-tab is-active" aria-pressed="true">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true">
-            <ellipse cx="12" cy="14" rx="9" ry="5.5"/>
-            <ellipse cx="12" cy="14" rx="4.2" ry="2.5" stroke-dasharray="2 2"/>
-            <path d="M12 4v10"/>
-          </svg>
+          <span aria-hidden="true" class="cutout art-map"></span>
           <span>Ground</span>
         </button>
 
         <button type="button" id="tab-horizon-btn" class="lens-tab" aria-pressed="false">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true">
-            <circle cx="12" cy="12" r="8.5"/>
-            <circle cx="12" cy="12" r="3"/>
-            <path d="M12 3.5V6M12 18v2.5M3.5 12H6M18 12h2.5"/>
-          </svg>
+          <span aria-hidden="true" class="cutout art-sun"></span>
           <span>Horizon</span>
         </button>
 
         <button type="button" id="tab-play-btn" class="lens-tab lens-tab-play" aria-pressed="false" title="Play live ethereal granular pad in key with the soundscape">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true">
-            <path d="M4 17V7M8 19V5M12 16V8M16 19V5M20 17V7" stroke-linecap="round"/>
-          </svg>
+          <span aria-hidden="true" class="cutout art-keys"></span>
           <span>Play</span>
         </button>
 
         <button type="button" id="tab-drop-btn" class="lens-tab" aria-pressed="false">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true">
-            <circle cx="12" cy="12" r="8.5" stroke-dasharray="2.5 2.5"/>
-            <path d="M12 8v8M8 12h8"/>
-          </svg>
+          <span aria-hidden="true" class="cutout art-drop"></span>
           <span>+ Drop</span>
         </button>
 
         <button type="button" id="tab-echoes-btn" class="lens-tab" aria-pressed="false">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true">
-            <path d="M4 12c2.2-4 5.2-4 7.5 0s5.3 4 8.5 0"/>
-            <path d="M4 16.5c2.2-3 5.2-3 7.5 0s5.3 3 8.5 0" stroke-opacity="0.6"/>
-            <path d="M4 7.5c2.2-3 5.2-3 7.5 0s5.3 3 8.5 0" stroke-opacity="0.6"/>
-          </svg>
+          <span aria-hidden="true" class="cutout art-tape"></span>
           <span>Echoes</span>
         </button>
       </nav>
@@ -480,6 +460,7 @@
   <aside id="region-sheet" class="bottom-sheet" aria-label="Regions and weather layers" hidden>
     <div class="sheet-handle" aria-hidden="true"></div>
     <div class="sheet-head">
+      <span aria-hidden="true" class="cutout art-map"></span>
       <div>
         <p class="sheet-eyebrow">LISTENING GROUND</p>
         <h2 class="sheet-title">Parks &amp; atmosphere</h2>
@@ -548,6 +529,7 @@
   <aside id="plant-sheet" class="bottom-sheet drop-studio-sheet" aria-label="3-step interactive sound drop studio" hidden>
     <div class="sheet-handle" aria-hidden="true"></div>
     <div class="sheet-head drop-studio-head">
+      <span aria-hidden="true" class="cutout art-drop"></span>
       <div>
         <p class="sheet-eyebrow">DROP AT YOUR SPOT · <span id="plant-coord-preview">35.8690° N</span></p>
         <h2 id="plant-step-heading" class="sheet-title">Choose a Sound</h2>
@@ -591,18 +573,22 @@
 
       <div id="plant-synth-row" class="synth-card-grid" role="group" aria-label="Synth voice timbre">
         <button type="button" class="timbre-chip timbre-card" data-stem="pad" aria-pressed="true">
+          <span aria-hidden="true" class="cutout art-keys"></span>
           <span class="timbre-name">Warm Pad</span>
           <span class="timbre-sub">Lush fifth swell</span>
         </button>
         <button type="button" class="timbre-chip timbre-card" data-stem="violin" aria-pressed="false">
+          <span aria-hidden="true" class="cutout art-violin"></span>
           <span class="timbre-name">Bowed Violin</span>
           <span class="timbre-sub">Expressive high bow</span>
         </button>
         <button type="button" class="timbre-chip timbre-card" data-stem="voice" aria-pressed="false">
+          <span aria-hidden="true" class="cutout art-song"></span>
           <span class="timbre-name">Wind Choir</span>
           <span class="timbre-sub">Airy vocal drift</span>
         </button>
         <button type="button" class="timbre-chip timbre-card" data-stem="pluck" aria-pressed="false">
+          <span aria-hidden="true" class="cutout art-bell"></span>
           <span class="timbre-name">Bell Pluck</span>
           <span class="timbre-sub">Crystalline pulse</span>
         </button>
@@ -719,6 +705,7 @@
   <aside id="echoes-sheet" class="bottom-sheet" aria-label="Echoes: nearby frequencies, live tapes, and notes" hidden>
     <div class="sheet-handle" aria-hidden="true"></div>
     <div class="sheet-head">
+      <span aria-hidden="true" class="cutout art-tape"></span>
       <div>
         <p class="sheet-eyebrow">ECHOES · <span id="echoes-walker-name">TRAVELER</span></p>
         <h2 id="echoes-region-heading" class="sheet-title">Frequencies Around You</h2>
@@ -761,6 +748,7 @@
   <aside id="friends-sheet" class="bottom-sheet friends-sheet" aria-label="Friends online and multiplayer invites" hidden>
     <div class="sheet-handle" aria-hidden="true"></div>
     <div class="sheet-head">
+      <span aria-hidden="true" class="cutout art-friends"></span>
       <div>
         <p class="sheet-eyebrow">SIGNED IN AS <span id="friends-self-name">ISRAEL</span></p>
         <h2 class="sheet-title">Friends &amp; Invites</h2>
@@ -920,11 +908,11 @@
     </div>
   </div>
 
-  <script src="qrcode.js?v=20261213k"></script>
-  <script src="guide-content.js?v=20261213k"></script>
-  <script src="multiplayer.js?v=20261213k"></script>
-  <script src="map-labels.js?v=20261213k"></script>
-  <script src="instrument.js?v=20261213k"></script>
-  <script src="experience.js?v=20261213k"></script>
+  <script src="qrcode.js?v=20261213p"></script>
+  <script src="guide-content.js?v=20261213p"></script>
+  <script src="multiplayer.js?v=20261213p"></script>
+  <script src="map-labels.js?v=20261213p"></script>
+  <script src="instrument.js?v=20261213p"></script>
+  <script src="experience.js?v=20261213p"></script>
 </body>
 </html>

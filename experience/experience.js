@@ -8450,7 +8450,7 @@
         '</svg>'
       );
     }
-    return '<img class="guide-float" src="assets/cloud.svg?v=20261213i" width="72" height="66" alt="">';
+    return '<img src="assets/cloud-paper.webp" width="120" height="80" alt="">';
   }
 
   function createFieldGuideController() {

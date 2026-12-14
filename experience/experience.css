@@ -389,7 +389,7 @@ body:has(.park-arrival-banner.is-shown) :is(.area-welcome-card, .fp-poem-whisper
   overscroll-behavior: contain;
   color-scheme: dark;
   color: #fff0d7;
-  background: #1c2039;
+  background: #422139;
   transition: opacity .72s ease, visibility .72s;
 }
 .threshold.is-entered {
@@ -407,6 +407,17 @@ body:has(.park-arrival-banner.is-shown) :is(.area-welcome-card, .fp-poem-whisper
   padding: max(env(safe-area-inset-top), 14px) max(20px, env(safe-area-inset-right))
     max(env(safe-area-inset-bottom), 2.8dvh) max(20px, env(safe-area-inset-left));
   background: url(assets/lake.webp) center 48% / cover;
+}
+.pass-card::before {
+  content: "";
+  position: absolute;
+  inset: 0 0 52%;
+  z-index: -1;
+  pointer-events: none;
+  background: url(assets/plum-paper.webp) center / cover;
+  opacity: .72;
+  -webkit-mask-image: linear-gradient(black, #000b 42%, transparent);
+  mask-image: linear-gradient(black, #000b 42%, transparent);
 }
 .pass-card svg {
   width: 18px;
@@ -439,9 +450,9 @@ body:has(.park-arrival-banner.is-shown) :is(.area-welcome-card, .fp-poem-whisper
 }
 .pass-emblem {
   width: auto;
-  height: clamp(80px, 12.5dvh, 136px);
-  margin-bottom: 1.8dvh;
-  filter: drop-shadow(0 0 12px #ffbd6836);
+  height: clamp(86px, 14dvh, 156px);
+  margin-bottom: 1dvh;
+  filter: drop-shadow(0 4px 3px #210e27a6) drop-shadow(0 0 18px #ff99b435);
 }
 .threshold-title {
   margin: 0;
@@ -618,7 +629,7 @@ body:has(.park-arrival-banner.is-shown) :is(.area-welcome-card, .fp-poem-whisper
   }
   .pass-card-header { padding: 0; }
   .pass-sky { margin-top: clamp(0px, 8dvh - 45px, 45px); }
-  .pass-emblem { height: clamp(68px,11.3dvh,118px); margin-bottom: 1.2dvh; }
+  .pass-emblem { height: clamp(76px,13dvh,128px); margin-bottom: .8dvh; }
   .threshold-title { font-size: min(11.3vw, 8dvh); }
   .threshold-poem { font-size: clamp(15px, 4.2vw, 22px); margin-top: 1.4dvh; }
   .pass-form {
@@ -4792,7 +4803,7 @@ body:has(.friend-arrival-alert.is-open) .fp-poem-whisper { display: none; }
 .ribbon-wrap { background: linear-gradient(#2a2a47, #1e1c35); }
 .macro-val { color: #ffe1bf; }
 
-/* A pocket guide with a landscape frontispiece and illustrated plates. */
+/* A pocket guide with a paper cover and illustrated plates. */
 .guide-modal, .qr-modal { background: #101225af; -webkit-backdrop-filter: blur(9px); backdrop-filter: blur(9px); }
 .guide-zine-card { width: min(508px,100%); padding: 18px 20px; gap: 10px; max-height: min(94dvh, 800px); }
 .guide-head-meta .pass-stamp { font: 450 21px/1.15 var(--font-display); letter-spacing: -.04em; color: #fff0d7; }
@@ -4803,9 +4814,16 @@ body:has(.friend-arrival-alert.is-open) .fp-poem-whisper { display: none; }
 .guide-tab.is-active { color: #261e31; background: var(--peach); border-color: transparent; }
 .guide-art-plate { background: #101329; border-color: var(--ink-border); height: 134px; }
 .guide-art-plate[data-art="arrival"] {
-  background: linear-gradient(#20213b35,#14152c4f), url(assets/lake.webp) center 55% / cover;
+  background: #422139 url(assets/plum-paper.webp) center / cover;
 }
-.guide-art-plate img { filter: drop-shadow(0 2px 6px #131225); }
+.guide-art-plate img {
+  position: absolute;
+  inset: 0;
+  margin: auto;
+  width: auto;
+  height: 85%;
+  filter: drop-shadow(0 3px 3px #250d22aa);
+}
 .guide-zine-content { gap: 8px; }
 .guide-eyebrow { color: var(--peach); font-size: 10px; letter-spacing: .08em; }
 .guide-title { font-size: 28px; letter-spacing: -.035em; }
